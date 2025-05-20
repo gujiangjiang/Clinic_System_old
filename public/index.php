@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本7 - 添加项目分类路由)
+// 描述: 应用程序主入口文件 (版本8 - 添加挂号收费路由)
 
 // 引入应用程序配置
 require_once __DIR__ . '/../config/app.php';
@@ -12,6 +12,7 @@ require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
+require_once __DIR__ . '/../app/controllers/ReceptionController.php'; // 新增挂号控制器
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -87,9 +88,9 @@ $current_user_id = get_current_user_id();
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者登记</a></li>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_manage" class="<?php echo ($page === 'reception_manage') ? 'active' : ''; ?>">挂号管理</a></li>
-                    <?php endif; ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" 
+                               class="<?php echo (strpos($page, 'reception_') !== false) ? 'active' : ''; ?>">患者挂号</a></li>
+                        <?php endif; ?>
                      <?php if (user_has_role('doctor')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patients" class="<?php echo ($page === 'doctor_patients') ? 'active' : ''; ?>">我的患者</a></li>
                     <?php endif; ?>
@@ -120,75 +121,80 @@ $current_user_id = get_current_user_id();
                 // 路由逻辑
                 if (user_has_role('admin')) {
                     switch ($page) {
+                        // ... (admin routes from previous step) ...
                         case 'dashboard': admin_dashboard($pdo); break;
-                        // 用户管理
                         case 'admin_users': admin_users_list($pdo); break;
                         case 'admin_add_user': admin_add_user_form($pdo); break;
                         case 'admin_create_user_action': admin_create_user($pdo); break;
                         case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_user_action': admin_update_user($pdo); break;
                         case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break;
-
-                        // 科室管理
                         case 'admin_departments': admin_departments_list($pdo); break;
                         case 'admin_add_department': admin_add_department_form($pdo); break;
                         case 'admin_create_department_action': admin_create_department($pdo); break;
                         case 'admin_edit_department': admin_edit_department_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_department_action': admin_update_department($pdo); break;
                         case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
-
-                        // 系统设置
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
                         case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
-                        
-                        // 项目设置 (主页)
                         case 'admin_items_dashboard': admin_items_dashboard($pdo); break;
-                        
-                        // 检验项目分类管理
                         case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
                         case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
                         case 'admin_create_lab_test_category_action': admin_create_lab_test_category($pdo); break;
                         case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_lab_test_category_action': admin_update_lab_test_category($pdo); break;
                         case 'admin_delete_lab_test_category_action': admin_delete_lab_test_category($pdo, (int)($_GET['id'] ?? 0)); break;
-
-                        // 检验项目管理
                         case 'admin_lab_test_items': admin_lab_test_items_list($pdo); break;
                         case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); break;
                         case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
                         case 'admin_edit_lab_test_item': admin_edit_lab_test_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
                         case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
-                        
-                        // 检查项目分类管理
                         case 'admin_imaging_exam_categories': admin_imaging_exam_categories_list($pdo); break;
                         case 'admin_add_imaging_exam_category': admin_add_imaging_exam_category_form($pdo); break;
                         case 'admin_create_imaging_exam_category_action': admin_create_imaging_exam_category($pdo); break;
                         case 'admin_edit_imaging_exam_category': admin_edit_imaging_exam_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_imaging_exam_category_action': admin_update_imaging_exam_category($pdo); break;
                         case 'admin_delete_imaging_exam_category_action': admin_delete_imaging_exam_category($pdo, (int)($_GET['id'] ?? 0)); break;
-
-                        // 检查项目管理
                         case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); break;
                         case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); break;
                         case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
                         case 'admin_edit_imaging_exam_item': admin_edit_imaging_exam_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_imaging_exam_item_action': admin_update_imaging_exam_item($pdo); break;
                         case 'admin_delete_imaging_exam_item_action': admin_delete_imaging_exam_item($pdo, (int)($_GET['id'] ?? 0)); break;
-
                         default:
                             if ($page === 'dashboard') admin_dashboard($pdo);
                             else echo "<p>管理员页面 '" . htmlspecialchars($page) . "' 未找到或正在建设中。</p>";
                             break;
                     }
-                } elseif ($user_role === 'receptionist') {
+                } elseif (user_has_role('receptionist')) {
                      switch ($page) {
-                        case 'dashboard': echo "<h2>挂号收费员仪表盘</h2><p>欢迎！</p>"; break;
-                        default: echo "<p>挂号员页面未找到。</p>"; break;
+                        case 'dashboard': // 挂号员的仪表盘可以就是挂号页面
+                        case 'reception_register':
+                            reception_register_form($pdo);
+                            break;
+                        case 'reception_search_patient_action': // 处理患者查询的动作
+                            reception_search_patient($pdo); // 此函数会重定向
+                            break;
+                        case 'reception_process_registration_action': // 处理登记和挂号的动作
+                            reception_process_registration($pdo); // 此函数会重定向
+                            break;
+                        case 'reception_confirm_payment_action': // 处理确认缴费的动作
+                            reception_confirm_payment($pdo); // 此函数会重定向
+                            break;
+                        // case 'reception_manage': // 挂号管理列表 (后续添加)
+                        //     echo "<h2>挂号管理</h2><p>此功能正在建设中。</p>";
+                        //     break;
+                        default: 
+                            echo "<p>挂号员请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
+                            // 如果默认是挂号页面:
+                            // reception_register_form($pdo);
+                            break;
                     }
-                } elseif ($user_role === 'doctor') {
+                } elseif (user_has_role('doctor')) {
                      switch ($page) {
-                        case 'dashboard': echo "<h2>医生工作台</h2><p>欢迎！</p>"; break;
+                        case 'dashboard': echo "<h2>医生工作台</h2><p>欢迎！此功能正在建设中。</p>"; break;
+                        case 'doctor_patients': echo "<h2>我的患者列表</h2><p>此功能正在建设中。</p>"; break;
                         default: echo "<p>医生页面未找到。</p>"; break;
                     }
                 } else {
