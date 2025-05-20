@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本3 - 添加搜索、取消、退费功能)
+// 描述: 挂号/就诊记录模型 (版本4 - 统一 getAppointmentDetailsByIdWithPatient 返回的患者信息键名)
 
 /**
  * 生成新的门诊号。
@@ -54,12 +54,12 @@ function createAppointment(PDO $pdo, array $appointmentData) {
             ':full_outpatient_id' => $full_outpatient_id,
             ':registered_by_user_id' => (int)$appointmentData['registered_by_user_id'],
             ':status' => 'pending_payment', 
-            ':payment_status' => 'pending' // 初始支付状态也为 pending
+            ':payment_status' => 'pending'
         ]);
         $lastId = $pdo->lastInsertId();
         if ($lastId && $lastId !== "0") {
             return [
-                'id' => $lastId,
+                'id' => $lastId, // 挂号记录ID
                 'full_outpatient_id' => $full_outpatient_id,
                 'patient_id' => $appointmentData['patient_id'],
                 'department_id' => $appointmentData['department_id'],
@@ -85,7 +85,6 @@ function createAppointment(PDO $pdo, array $appointmentData) {
  */
 function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
     try {
-        // 只能从未缴费状态更新为等待就诊，同时更新支付状态为已支付
         $stmt = $pdo->prepare("UPDATE appointments 
                                SET status = 'awaiting_consultation', 
                                    payment_status = 'paid',
@@ -122,18 +121,26 @@ function getAppointmentByOutpatientId(PDO $pdo, string $outpatientId) {
 }
 
 /**
- * 获取指定科室下等待就诊的患者列表。
+ * 获取指定科室下特定状态的当天患者列表。
  * @param PDO $pdo
  * @param int $departmentId
- * @return array
+ * @param array $statuses 要查询的预约状态数组, e.g., ['awaiting_consultation', 'in_consultation']
+ * @return array 返回患者列表。
  */
-function getPatientsAwaitingConsultationByDept(PDO $pdo, int $departmentId): array {
+function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $statuses): array {
+    if (empty($statuses)) {
+        return [];
+    }
     try {
+        $status_placeholders = implode(',', array_fill(0, count($statuses), '?'));
+        $today_date = date('Y-m-d');
+
         $sql = "SELECT 
                     a.id as appointment_id, 
                     a.full_outpatient_id,
                     a.appointment_date,
                     a.created_at as registration_time,
+                    a.status as appointment_status, 
                     p.id as patient_id,
                     p.name as patient_name,
                     p.age as patient_age,
@@ -141,20 +148,29 @@ function getPatientsAwaitingConsultationByDept(PDO $pdo, int $departmentId): arr
                     p.id_card_number as patient_id_card
                 FROM appointments a
                 JOIN patients p ON a.patient_id = p.id
-                WHERE a.department_id = :department_id 
-                  AND a.status = 'awaiting_consultation'
-                ORDER BY a.created_at ASC"; 
+                WHERE a.department_id = ?
+                  AND a.appointment_date = ? 
+                  AND a.status IN ({$status_placeholders})
+                ORDER BY CASE a.status 
+                            WHEN 'in_consultation' THEN 1
+                            WHEN 'awaiting_consultation' THEN 2
+                            WHEN 'consultation_completed' THEN 3
+                            ELSE 4 
+                         END, a.created_at ASC"; 
+
+        $params = array_merge([$departmentId, $today_date], $statuses);
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([':department_id' => $departmentId]);
+        $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
-        error_log("获取科室 {$departmentId} 待就诊患者列表失败: " . $e->getMessage());
+        error_log("获取科室 {$departmentId} 特定状态患者列表失败: " . $e->getMessage());
         return [];
     }
 }
 
 /**
  * 根据预约ID获取预约详细信息，并包含患者信息。
+ * 确保返回的患者信息键名清晰一致。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array|false
@@ -162,7 +178,13 @@ function getPatientsAwaitingConsultationByDept(PDO $pdo, int $departmentId): arr
 function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
         $sql = "SELECT 
-                    a.*, 
+                    a.id as appointment_id, 
+                    a.full_outpatient_id,
+                    a.status as appointment_status,
+                    a.payment_status,
+                    a.appointment_date,
+                    a.department_id,
+                    a.patient_id, -- 确保 patient_id 被选取
                     p.name as patient_name, 
                     p.age as patient_age, 
                     p.gender as patient_gender,
@@ -207,13 +229,7 @@ function updateAppointmentStatus(PDO $pdo, int $appointmentId, string $newStatus
     }
 }
 
-/**
- * 根据条件搜索挂号记录。
- * @param PDO $pdo
- * @param string $date (YYYY-MM-DD)
- * @param string $query (可选) 姓名、门诊号或身份证号的部分或全部
- * @return array
- */
+// ... (searchAppointments, cancelAppointment, processRefundForAppointment 函数保持不变) ...
 function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
     try {
         $sql = "SELECT 
@@ -231,7 +247,7 @@ function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
             $sql .= " AND (p.name LIKE :query OR a.full_outpatient_id LIKE :query OR p.id_card_number LIKE :query)";
             $params[':query'] = '%' . $query . '%';
         }
-        $sql .= " ORDER BY a.created_at DESC"; // 按创建时间降序
+        $sql .= " ORDER BY a.created_at DESC"; 
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -241,65 +257,35 @@ function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
         return [];
     }
 }
-
-/**
- * 取消一个挂号预约。
- * 只有在特定状态下（如 pending_payment, awaiting_consultation）才允许取消。
- * @param PDO $pdo
- * @param int $appointmentId
- * @return bool
- */
 function cancelAppointment(PDO $pdo, int $appointmentId): bool {
     try {
-        // 检查当前状态是否允许取消
         $stmt_check = $pdo->prepare("SELECT status, payment_status FROM appointments WHERE id = ?");
         $stmt_check->execute([$appointmentId]);
         $current_appt = $stmt_check->fetch(PDO::FETCH_ASSOC);
-
-        if (!$current_appt) return false; // 预约不存在
-
-        // 允许取消的条件：未付款，或已付款但未开始就诊
+        if (!$current_appt) return false; 
         if ($current_appt['status'] === 'pending_payment' || $current_appt['status'] === 'awaiting_consultation') {
             $new_status = 'cancelled';
-            // 如果已付款，取消后支付状态可以变为 'refund_requested' 或直接 'refunded' (取决于业务流程)
-            // 这里我们先简单地只改就诊状态，退费是独立操作
-            // $new_payment_status = ($current_appt['payment_status'] === 'paid') ? 'refund_requested' : $current_appt['payment_status'];
-
             $stmt = $pdo->prepare("UPDATE appointments SET status = ? WHERE id = ?");
             $stmt->execute([$new_status, $appointmentId]);
             return $stmt->rowCount() > 0;
         }
-        return false; // 不允许取消的状态
+        return false;
     } catch (PDOException $e) {
         error_log("取消挂号 (ID: {$appointmentId}) 失败: " . $e->getMessage());
         return false;
     }
 }
-
-/**
- * 处理挂号退费。
- * 只有已支付且状态为已取消或某些特定情况下允许退费。
- * @param PDO $pdo
- * @param int $appointmentId
- * @param int $refundedByUserId 操作员ID
- * @return bool
- */
 function processRefundForAppointment(PDO $pdo, int $appointmentId, int $refundedByUserId): bool {
     try {
         $stmt_check = $pdo->prepare("SELECT status, payment_status FROM appointments WHERE id = ?");
         $stmt_check->execute([$appointmentId]);
         $current_appt = $stmt_check->fetch(PDO::FETCH_ASSOC);
-
         if (!$current_appt) return false;
-
-        // 允许退费的条件：已支付，并且就诊状态是 'cancelled' 或 'awaiting_consultation' (如果业务允许未就诊直接退)
-        // 并且支付状态不是 'refunded' 或 'refund_requested' (避免重复退费)
         if ($current_appt['payment_status'] === 'paid' && 
             ($current_appt['status'] === 'cancelled' || $current_appt['status'] === 'awaiting_consultation') ) {
-            
             $stmt = $pdo->prepare("UPDATE appointments 
                                    SET payment_status = 'refunded', 
-                                       status = 'refunded', -- 同时更新就诊状态为已退费
+                                       status = 'refunded', 
                                        refunded_at = CURRENT_TIMESTAMP, 
                                        refunded_by_user_id = ? 
                                    WHERE id = ?");
@@ -313,5 +299,4 @@ function processRefundForAppointment(PDO $pdo, int $appointmentId, int $refunded
         return false;
     }
 }
-
 ?>
