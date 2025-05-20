@@ -1,27 +1,16 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本3 - 修复手机号样式，身份证查询后自动填充到登记表)
-
-// 由 ReceptionController 中的 reception_register_form 函数加载
-// $departments, $patient_data, $search_message, 
-// $appointment_success_message, $appointment_error_message,
-// $appointment_for_payment_confirmation, $id_card_to_autofill (新) 由控制器传递
+// 描述: 挂号收费主界面 (版本5 - 确保禁用的性别字段在提交时可用)
 
 $form_input = $_SESSION['form_input_data'] ?? [];
 
-// 优先顺序: 已查询到的患者数据 -> 表单回填数据 -> 查询未找到时用于自动填充的身份证号 -> 空
 $patient_id_val = $patient_data['id'] ?? ($form_input['patient_id'] ?? '');
 
-// 对于身份证号，如果 $id_card_to_autofill 存在 (表示查询未找到，应填充新患者表单)
-// 且 $patient_data 为空 (确保不是找到了老患者的情况)
-// 且 $form_input['id_card_number'] 也为空 (确保不是表单提交错误回填)
-// 则使用 $id_card_to_autofill
 if (!empty($id_card_to_autofill) && empty($patient_data) && empty($form_input['id_card_number'])) {
     $id_card_val = $id_card_to_autofill;
 } else {
     $id_card_val = $patient_data['id_card_number'] ?? ($form_input['id_card_number'] ?? '');
 }
-// 查询框的身份证号也应考虑 $id_card_to_autofill
 $id_card_search_val = $id_card_to_autofill ?? ($patient_data['id_card_number'] ?? ($form_input['id_card_number_search'] ?? ''));
 
 
@@ -38,6 +27,8 @@ $selected_department_id = $form_input['department_id_to_register'] ?? null;
 
 $gender_options = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorced' => '离异', 'widowed' => '丧偶', 'unknown' => '未知'];
+
+$is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 
 ?>
 <div class="reception-content">
@@ -82,11 +73,11 @@ $marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorce
                 </div>
                 <div class="form-group">
                     <label for="age">年龄 <span class="required">*</span></label>
-                    <input type="number" id="age" name="age" value="<?php echo htmlspecialchars($age_val); ?>" required min="0" max="150" <?php echo (!empty($id_card_val) && strlen($id_card_val) == 18) ? 'readonly' : ''; ?>>
+                    <input type="number" id="age" name="age" value="<?php echo htmlspecialchars($age_val); ?>" required min="0" max="150" <?php echo $is_id_card_valid_for_lock ? 'readonly' : ''; ?>>
                 </div>
                 <div class="form-group">
                     <label for="gender">性别 <span class="required">*</span></label>
-                    <select id="gender" name="gender" required>
+                    <select id="gender" name="gender" required <?php echo $is_id_card_valid_for_lock ? 'disabled' : ''; ?>>
                         <option value="">--选择--</option>
                         <?php foreach($gender_options as $key => $value): ?>
                             <option value="<?php echo $key; ?>" <?php echo ($gender_val === $key) ? 'selected' : ''; ?>><?php echo $value; ?></option>
@@ -161,29 +152,18 @@ $marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorce
 </div>
 
 <style>
-    /* reception_view.php 特定样式 */
+    /* ... (内联CSS样式保持不变) ... */
     .reception-content h2 { margin-bottom: 20px; }
     .form-fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
     .form-fieldset legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
-    
     .form-inline { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
     .form-inline .form-group { margin-bottom: 0; flex-grow: 1; }
     .form-inline input[type="text"] { min-width: 200px; }
     .form-inline button { flex-shrink: 0; }
-
-    .form-styled.patient-registration-form .form-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 15px 20px;
-    }
-    .form-styled.patient-registration-form .form-group-full-width {
-        grid-column: 1 / -1;
-    }
-    /* 手机号输入框将通过全局 .form-group input[type="tel"] 获得样式 */
-
+    .form-styled.patient-registration-form .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px 20px; }
+    .form-styled.patient-registration-form .form-group-full-width { grid-column: 1 / -1; }
     .form-actions { text-align: center; margin-top: 20px; }
     .btn-lg { padding: 12px 25px; font-size: 1.1em; }
-
     .payment-confirmation-section { margin-top: 30px; background-color: var(--bg-color-table-row-even); }
     .payment-confirmation-section p { margin-bottom: 15px; }
 </style>
@@ -194,6 +174,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const ageInput = document.getElementById('age');
     const genderSelect = document.getElementById('gender');
     const idCardSearchInput = document.getElementById('id_card_number_search');
+    const registrationForm = document.querySelector('.patient-registration-form');
 
     function calculateAgeAndSetGender(idCardValue) {
         if (idCardValue && idCardValue.length === 18) {
@@ -208,6 +189,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     birthDate.getMonth() !== month - 1 || 
                     birthDate.getDate() !== day) {
                     ageInput.readOnly = false;
+                    genderSelect.disabled = false;
                     return;
                 }
 
@@ -227,13 +209,18 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else { 
                         genderSelect.value = 'female';
                     }
+                    genderSelect.disabled = true; 
+                } else {
+                    genderSelect.disabled = false; 
                 }
             } catch (e) {
                 console.error("Error parsing ID card for age/gender:", e);
-                ageInput.readOnly = false;
+                ageInput.readOnly = false; 
+                genderSelect.disabled = false;
             }
         } else {
             ageInput.readOnly = false;
+            genderSelect.disabled = false;
         }
     }
 
@@ -245,25 +232,34 @@ document.addEventListener('DOMContentLoaded', function() {
     
     if (idCardSearchInput && idCardInput) {
         idCardSearchInput.addEventListener('change', function() {
-            // 当查询框内容改变后，如果登记表单的身份证框为空，或者与查询框不同，则同步
             if (idCardInput.value === '' || idCardInput.value !== this.value) {
                  idCardInput.value = this.value;
                  calculateAgeAndSetGender(this.value);
             }
         });
-        // 页面加载时，如果查询框有值（例如来自 $id_card_search_val），也尝试同步一次
         if (idCardSearchInput.value && (idCardInput.value === '' || idCardInput.value !== idCardSearchInput.value)) {
             idCardInput.value = idCardSearchInput.value;
             calculateAgeAndSetGender(idCardSearchInput.value);
         }
     }
 
-    const registrationForm = document.querySelector('.patient-registration-form');
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
+            // 在表单提交前，如果性别选择框是禁用的，则临时启用它，以确保其值能被提交
+            if (genderSelect && genderSelect.disabled) {
+                genderSelect.disabled = false;
+                // 注意：如果表单提交因其他原因失败并重新显示表单，
+                // 我们需要确保JS再次运行时能正确地重新禁用它（如果身份证号仍然有效）。
+                // 当前的 calculateAgeAndSetGender 函数在页面加载时会处理这个。
+            }
+            
             if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
                 alert('请输入有效的年龄 (0-150)。');
-                event.preventDefault();
+                event.preventDefault(); // 阻止表单提交
+                if (genderSelect.hasAttribute('data-reenable-on-error')) { // 重新禁用，如果之前被临时启用了
+                    genderSelect.disabled = true;
+                    genderSelect.removeAttribute('data-reenable-on-error');
+                }
                 return;
             }
         });
