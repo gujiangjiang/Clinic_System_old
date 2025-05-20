@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本4 - 包含科室管理路由)
+// 描述: 应用程序主入口文件 (版本5 - 添加系统设置路由)
 
 // 引入应用程序配置
 require_once __DIR__ . '/../config/app.php';
@@ -10,23 +10,29 @@ require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
 // 引入控制器
 require_once __DIR__ . '/../app/controllers/AdminController.php';
-require_once __DIR__ . '/../app/controllers/DepartmentController.php'; // 新增科室控制器
+require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
 try {
-    $stmt = $pdo->query("SELECT initial_setup_complete, timezone, hospital_name, hospital_secondary_name, hospital_logo_path FROM settings WHERE id = 1");
-    $settings = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$settings) { die("系统配置错误，请联系管理员。"); }
+    // 在每次页面加载时都从数据库获取最新的设置，以确保LOGO等信息是最新的
+    $stmt_settings_load = $pdo->query("SELECT initial_setup_complete, timezone, hospital_name, hospital_secondary_name, hospital_logo_path FROM settings WHERE id = 1");
+    $current_db_settings = $stmt_settings_load->fetch(PDO::FETCH_ASSOC);
 
-    if (!empty($settings['timezone'])) { date_default_timezone_set($settings['timezone']); }
-    define('HOSPITAL_NAME', $settings['hospital_name'] ?? APP_NAME);
-    define('HOSPITAL_SECONDARY_NAME', $settings['hospital_secondary_name'] ?? '');
-    $logo_filename = $settings['hospital_logo_path'] ?? '';
+    if (!$current_db_settings) { die("系统配置错误，请联系管理员。"); }
+
+    if (!empty($current_db_settings['timezone'])) { date_default_timezone_set($current_db_settings['timezone']); }
+    
+    // 使用从数据库实时获取的设置
+    define('HOSPITAL_NAME', $current_db_settings['hospital_name'] ?? APP_NAME);
+    define('HOSPITAL_SECONDARY_NAME', $current_db_settings['hospital_secondary_name'] ?? '');
+    $logo_filename = $current_db_settings['hospital_logo_path'] ?? '';
+    // LOGO 存储在 public/storage/uploads/logos/ 目录下
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
 
-    if ((int)$settings['initial_setup_complete'] === 0) {
+
+    if ((int)$current_db_settings['initial_setup_complete'] === 0) {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
         exit;
     }
@@ -61,7 +67,7 @@ $current_user_id = get_current_user_id();
         <aside class="sidebar">
             <div class="sidebar-header">
                 <?php if (HOSPITAL_LOGO_PATH): ?>
-                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>" alt="<?php echo HOSPITAL_NAME; ?> Logo" class="logo">
+                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); // 防缓存 ?>" alt="<?php echo HOSPITAL_NAME; ?> Logo" class="logo">
                 <?php else: ?>
                     <div class="logo-placeholder"><?php echo mb_substr(HOSPITAL_NAME, 0, 1, 'UTF-8'); ?></div>
                 <?php endif; ?>
@@ -77,7 +83,7 @@ $current_user_id = get_current_user_id();
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items" class="<?php echo ($page === 'admin_items') ? 'active' : ''; ?>">项目设置</a></li>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings') ? 'active' : ''; ?>">系统设置</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者登记</a></li>
@@ -130,10 +136,13 @@ $current_user_id = get_current_user_id();
                         case 'admin_update_department_action': admin_update_department($pdo); break;
                         case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
 
+                        // 系统设置
+                        case 'admin_system_settings': admin_system_settings_form($pdo); break;
+                        case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
+                        
                         // case 'admin_items': /* ... */ break;
-                        // case 'admin_system_settings': /* ... */ break;
                         default:
-                            if ($page === 'dashboard') admin_dashboard($pdo); // 确保 dashboard 总能访问
+                            if ($page === 'dashboard') admin_dashboard($pdo);
                             else echo "<p>管理员页面 '" . htmlspecialchars($page) . "' 未找到或正在建设中。</p>";
                             break;
                     }
@@ -162,13 +171,8 @@ $current_user_id = get_current_user_id();
 <script>
     function toggleSidebar() {
         const sidebar = document.querySelector('.sidebar');
-        // const pageWrapper = document.querySelector('.page-wrapper'); // 如果需要推主内容
-        sidebar.classList.toggle('collapsed'); // 直接控制侧边栏的 collapsed 类
-        // 如果侧边栏是固定定位且覆盖内容，则不需要操作 page-wrapper
-        // 如果侧边栏是推开主内容区，则需要：
-        // pageWrapper.classList.toggle('sidebar-collapsed');
-        // 当前CSS实现是让侧边栏宽度为0来隐藏，所以不需要操作page-wrapper
-        if (window.innerWidth <= 768) { // 小屏幕下，用 open 类控制 left 属性
+        sidebar.classList.toggle('collapsed');
+        if (window.innerWidth <= 768) {
              sidebar.classList.toggle('open');
         }
     }
@@ -209,13 +213,10 @@ $current_user_id = get_current_user_id();
         } else if (darkModeMediaQuery.addListener) {
             darkModeMediaQuery.addListener(applySystemThemePreference);
         }
-
-        // 确保小屏幕下侧边栏默认是收起的 (通过CSS的left: -250px实现)
-        // JS主要用来切换 .open 类
         if (window.innerWidth <= 768) {
             const sidebar = document.querySelector('.sidebar');
-            if (sidebar && !sidebar.classList.contains('open')) { // 如果不是明确打开状态
-                 sidebar.classList.add('collapsed'); // 确保宽度为0的样式也应用
+            if (sidebar && !sidebar.classList.contains('open')) {
+                 sidebar.classList.add('collapsed');
             }
         }
     });
