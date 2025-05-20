@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本14 - 更健壮的默认版权文本逻辑)
+// 描述: 应用程序主入口文件 (版本15 - 添加医生转科路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -31,10 +31,8 @@ try {
     $logo_filename = $site_settings['hospital_logo_path'] ?? '';
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
     
-    // 更健壮的默认版权文本逻辑
     $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
     define('COPYRIGHT_TEXT', (trim($copyright_text_from_db) !== '') ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
-
 
     if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin') {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
@@ -127,8 +125,8 @@ $current_user_id = get_current_user_id();
             <main class="content-area">
                 <div class="content-container">
                 <?php
-                // 路由逻辑 (保持不变)
                 if (user_has_role('admin')) {
+                    // ... (admin routes) ...
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -176,6 +174,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
+                    // ... (receptionist routes) ...
                      switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -224,8 +223,15 @@ $current_user_id = get_current_user_id();
                         case 'doctor_save_medical_record_action': 
                             doctor_save_medical_record_action($pdo);
                             break;
+                        case 'doctor_show_transfer_form': // 新增：显示转科表单
+                            doctor_show_transfer_department_form($pdo);
+                            break;
+                        case 'doctor_process_transfer_department_action': // 新增：处理转科操作
+                            doctor_process_transfer_department_action($pdo);
+                            break;
                         default: 
-                            echo "<p>医生请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
+                            doctor_dashboard_or_select_department($pdo); // 默认到医生仪表盘
+                            // echo "<p>医生请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
                             break;
                     }
                 } else {
@@ -241,7 +247,7 @@ $current_user_id = get_current_user_id();
         </div>
     </div>
 <script>
-    // ... (JavaScript 主题和侧边栏逻辑保持不变) ...
+    // ... (JavaScript 保持不变) ...
     function toggleSidebar() {
         const sidebar = document.querySelector('.sidebar');
         sidebar.classList.toggle('collapsed');
@@ -265,7 +271,7 @@ $current_user_id = get_current_user_id();
     }
     function applySystemThemePreference() {
         const themeSelect = document.getElementById('theme_select');
-        if (!themeSelect) return; // 如果元素不存在，则不执行后续操作 (例如在 setup_admin.php)
+        if (!themeSelect) return; 
         const currentSelectedTheme = themeSelect.value;
         if (currentSelectedTheme === 'auto') {
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {

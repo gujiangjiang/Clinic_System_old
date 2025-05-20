@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本4 - 统一 getAppointmentDetailsByIdWithPatient 返回的患者信息键名)
+// 描述: 挂号/就诊记录模型 (版本5 - 添加转科功能)
 
 /**
  * 生成新的门诊号。
@@ -59,7 +59,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $lastId = $pdo->lastInsertId();
         if ($lastId && $lastId !== "0") {
             return [
-                'id' => $lastId, // 挂号记录ID
+                'id' => $lastId,
                 'full_outpatient_id' => $full_outpatient_id,
                 'patient_id' => $appointmentData['patient_id'],
                 'department_id' => $appointmentData['department_id'],
@@ -124,8 +124,8 @@ function getAppointmentByOutpatientId(PDO $pdo, string $outpatientId) {
  * 获取指定科室下特定状态的当天患者列表。
  * @param PDO $pdo
  * @param int $departmentId
- * @param array $statuses 要查询的预约状态数组, e.g., ['awaiting_consultation', 'in_consultation']
- * @return array 返回患者列表。
+ * @param array $statuses 要查询的预约状态数组
+ * @return array
  */
 function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $statuses): array {
     if (empty($statuses)) {
@@ -170,7 +170,6 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
 
 /**
  * 根据预约ID获取预约详细信息，并包含患者信息。
- * 确保返回的患者信息键名清晰一致。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array|false
@@ -184,7 +183,7 @@ function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
                     a.payment_status,
                     a.appointment_date,
                     a.department_id,
-                    a.patient_id, -- 确保 patient_id 被选取
+                    a.patient_id,
                     p.name as patient_name, 
                     p.age as patient_age, 
                     p.gender as patient_gender,
@@ -228,6 +227,71 @@ function updateAppointmentStatus(PDO $pdo, int $appointmentId, string $newStatus
         return false;
     }
 }
+
+/**
+ * 将指定的预约转到新的科室。
+ * @param PDO $pdo
+ * @param int $appointmentId 要转科的预约ID。
+ * @param int $newDepartmentId 新的科室ID。
+ * @param int $transferByUserId 执行转科操作的医生ID。
+ * @return bool 成功返回true，失败返回false。
+ */
+function transferAppointmentDepartment(PDO $pdo, int $appointmentId, int $newDepartmentId, int $transferByUserId): bool {
+    try {
+        // 1. 获取当前预约信息，确保它存在且状态允许转科
+        $currentAppointment = getAppointmentDetailsByIdWithPatient($pdo, $appointmentId);
+        if (!$currentAppointment) {
+            error_log("转科失败：找不到预约ID {$appointmentId}。");
+            return false;
+        }
+        if ($currentAppointment['department_id'] == $newDepartmentId) {
+            error_log("转科失败：不能转到当前相同的科室 (预约ID {$appointmentId}, 科室ID {$newDepartmentId})。");
+            return false; // 不能转到相同科室
+        }
+        // 允许转科的状态：例如 'awaiting_consultation', 'in_consultation'
+        // 如果是 'consultation_completed', 'cancelled', 'refunded' 则不应允许转科
+        $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
+        if (!in_array($currentAppointment['appointment_status'], $allowed_transfer_statuses)) {
+            error_log("转科失败：预约ID {$appointmentId} 当前状态 ({$currentAppointment['appointment_status']}) 不允许转科。");
+            return false;
+        }
+
+        // 2. 更新预约记录的科室ID和状态
+        // 转科后，状态通常应重置为 'awaiting_consultation' 以便新科室医生接诊
+        // 也可以考虑添加一个字段记录原始科室ID和转科医生ID、转科时间等，作为转科日志（本次简化，不加）
+        $new_status = 'awaiting_consultation'; 
+        // 如果原先是 'in_consultation'，转科后医生也应该从 'awaiting_consultation' 开始
+        
+        $sql = "UPDATE appointments 
+                SET department_id = :new_department_id, 
+                    status = :new_status,
+                    doctor_id = NULL, -- 清除原接诊医生，让新科室重新分配或医生自行接诊
+                    updated_at = CURRENT_TIMESTAMP 
+                    -- 可以考虑添加字段: original_department_id, transferred_by_user_id, transferred_at
+                WHERE id = :appointment_id";
+        
+        $stmt = $pdo->prepare($sql);
+        $success = $stmt->execute([
+            ':new_department_id' => $newDepartmentId,
+            ':new_status' => $new_status,
+            ':appointment_id' => $appointmentId
+        ]);
+        
+        if ($success && $stmt->rowCount() > 0) {
+            // 可选：记录转科日志到单独的表或系统日志
+            error_log("预约ID {$appointmentId} 已由用户ID {$transferByUserId} 从科室ID {$currentAppointment['department_id']} 转至科室ID {$newDepartmentId}。");
+            return true;
+        } else {
+            error_log("转科更新数据库失败 (预约ID {$appointmentId})。");
+            return false;
+        }
+
+    } catch (PDOException $e) {
+        error_log("转科操作数据库错误 (预约ID {$appointmentId}): " . $e->getMessage());
+        return false;
+    }
+}
+
 
 // ... (searchAppointments, cancelAppointment, processRefundForAppointment 函数保持不变) ...
 function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
