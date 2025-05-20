@@ -1,20 +1,29 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本24 - 添加删除医嘱/处方路由)
+// 描述: 应用程序主入口文件 (版本25 - 添加打印病历路由，完整无省略代码)
 
+// 引入应用程序全局配置文件，此文件应包含会话启动等
 require_once __DIR__ . '/../config/app.php';
+// 引入数据库连接和初始化辅助函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
+// 引入认证相关的辅助函数 (如登录检查、获取用户角色等)
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-require_once __DIR__ . '/../app/controllers/AdminController.php';
-require_once __DIR__ . '/../app/controllers/DepartmentController.php';
-require_once __DIR__ . '/../app/controllers/ItemController.php';
-require_once __DIR__ . '/../app/controllers/ReceptionController.php';
-require_once __DIR__ . '/../app/controllers/DoctorController.php';
-require_once __DIR__ . '/../app/controllers/DrugController.php';
 
+// 引入所有模块的控制器文件
+require_once __DIR__ . '/../app/controllers/AdminController.php'; // 管理员模块控制器
+require_once __DIR__ . '/../app/controllers/DepartmentController.php'; // 科室管理控制器
+require_once __DIR__ . '/../app/controllers/ItemController.php'; // 检查/检验项目管理控制器
+require_once __DIR__ . '/../app/controllers/ReceptionController.php'; // 挂号收费模块控制器
+require_once __DIR__ . '/../app/controllers/DoctorController.php'; // 医生工作站模块控制器
+require_once __DIR__ . '/../app/controllers/DrugController.php'; // 药品管理控制器
+
+// 获取数据库连接实例 (此函数内部处理数据库和表的自动创建)
 $pdo = get_pdo_connection();
-if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
+if (!$pdo) { 
+    die("发生严重错误，无法连接到数据库。请联系管理员。"); 
+}
 
+// 初始化站点设置变量
 $site_settings = []; 
 try {
     if (!function_exists('getSystemSettings')) {
@@ -22,9 +31,13 @@ try {
     }
     $site_settings = getSystemSettings($pdo);
 
-    if (!$site_settings) { die("系统配置错误，请联系管理员。"); }
+    if (!$site_settings) { 
+        die("系统配置错误，无法加载基本设置，请联系管理员。"); 
+    }
 
-    if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
+    if (!empty($site_settings['timezone'])) { 
+        date_default_timezone_set($site_settings['timezone']); 
+    }
     
     $hospital_name_const = $site_settings['hospital_name'] ?? APP_NAME;
     define('HOSPITAL_NAME', $hospital_name_const);
@@ -35,7 +48,7 @@ try {
     $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
     define('COPYRIGHT_TEXT', (trim($copyright_text_from_db) !== '') ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
 
-    if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin') {
+    if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin' && basename($_SERVER['PHP_SELF']) !== 'setup_admin.php') {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
         exit;
     }
@@ -46,8 +59,21 @@ try {
 
 $page = $_GET['page'] ?? 'dashboard';
 
+// 对于打印页面，我们可能不需要完整的布局和登录检查
+if ($page === 'doctor_print_medical_record') {
+    if (!is_logged_in() || !user_has_role('doctor')) { // 确保是医生且已登录才能打印
+        // 可以重定向到登录页或显示错误
+        $_SESSION['error_message'] = "您没有权限访问此页面或未登录。";
+        header('Location: ' . APP_BASE_URL . 'login.php');
+        exit;
+    }
+    doctor_print_medical_record_page($pdo); // 直接调用打印页面函数并退出
+    exit;
+}
+
+
 if ($page !== 'login' && $page !== 'setup_admin') {
-    if (!is_logged_in()) {
+    if (!is_logged_in()) { 
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
@@ -82,6 +108,7 @@ $current_user_id = get_current_user_id();
             <nav> 
                 <ul>
                     <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
+                    
                     <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
@@ -93,6 +120,7 @@ $current_user_id = get_current_user_id();
                                                 $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目与药品</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
+                    
                     <?php if (user_has_role('receptionist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" 
                                class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者挂号</a></li>
@@ -101,9 +129,10 @@ $current_user_id = get_current_user_id();
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" 
                                class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
+
                      <?php if (user_has_role('doctor')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" 
-                               class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">我的工作台</a></li>
+                               class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard' || $page === 'doctor_print_medical_record') ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
@@ -129,6 +158,7 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
+                // 路由逻辑：根据用户角色和页面参数调用相应的控制器函数
                 if (user_has_role('admin')) {
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
@@ -258,7 +288,6 @@ $current_user_id = get_current_user_id();
                         case 'doctor_order_prescription_action': 
                             doctor_order_prescription_action($pdo);
                             break;
-                        // 新增删除医嘱/处方的路由
                         case 'doctor_delete_ordered_lab_test_action':
                             doctor_delete_ordered_lab_test_action($pdo);
                             break;
@@ -268,6 +297,9 @@ $current_user_id = get_current_user_id();
                         case 'doctor_delete_prescription_action':
                             doctor_delete_prescription_action($pdo);
                             break;
+                        // case 'doctor_print_medical_record': // 这个路由已在文件顶部特殊处理
+                        //    doctor_print_medical_record_page($pdo); 
+                        //    break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
                             break;
