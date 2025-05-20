@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本10 - 改进默认页脚版权逻辑)
+// 描述: 应用程序主入口文件 (版本12 - 添加医生保存病历路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -9,6 +9,7 @@ require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
 require_once __DIR__ . '/../app/controllers/ReceptionController.php';
+require_once __DIR__ . '/../app/controllers/DoctorController.php';
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -30,7 +31,6 @@ try {
     $logo_filename = $site_settings['hospital_logo_path'] ?? '';
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
     
-    // 定义版权文本常量，如果数据库中为空，则使用 "医院名称 版权所有"
     $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
     define('COPYRIGHT_TEXT', !empty($copyright_text_from_db) ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
 
@@ -96,7 +96,8 @@ $current_user_id = get_current_user_id();
                                class="<?php echo (strpos($page, 'reception_') !== false) ? 'active' : ''; ?>">患者挂号</a></li>
                     <?php endif; ?>
                      <?php if (user_has_role('doctor')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patients" class="<?php echo ($page === 'doctor_patients') ? 'active' : ''; ?>">我的患者</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" 
+                               class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
@@ -122,8 +123,9 @@ $current_user_id = get_current_user_id();
             <main class="content-area">
                 <div class="content-container">
                 <?php
-                // 路由逻辑 (保持不变，省略)
+                // 路由逻辑
                 if (user_has_role('admin')) {
+                    // ... (admin routes - unchanged) ...
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -171,6 +173,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
+                    // ... (receptionist routes - unchanged) ...
                      switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -191,9 +194,28 @@ $current_user_id = get_current_user_id();
                     }
                 } elseif (user_has_role('doctor')) {
                      switch ($page) {
-                        case 'dashboard': echo "<h2>医生工作台</h2><p>欢迎！此功能正在建设中。</p>"; break;
-                        case 'doctor_patients': echo "<h2>我的患者列表</h2><p>此功能正在建设中。</p>"; break;
-                        default: echo "<p>医生页面未找到。</p>"; break;
+                        case 'dashboard': 
+                        case 'doctor_dashboard':
+                            doctor_dashboard_or_select_department($pdo);
+                            break;
+                        case 'doctor_set_working_department_action': 
+                            doctor_set_working_department($pdo);
+                            break;
+                        case 'doctor_switch_department': 
+                            doctor_switch_department($pdo);
+                            break;
+                        case 'doctor_patient_list': 
+                            doctor_patient_list($pdo);
+                            break;
+                        case 'doctor_consultation': 
+                            doctor_consultation_page($pdo);
+                            break;
+                        case 'doctor_save_medical_record_action': // 新增路由
+                            doctor_save_medical_record_action($pdo);
+                            break;
+                        default: 
+                            echo "<p>医生请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
+                            break;
                     }
                 } else {
                     echo "<p>您的角色 (".htmlspecialchars($user_role).") 的专属页面正在建设中。</p>";
