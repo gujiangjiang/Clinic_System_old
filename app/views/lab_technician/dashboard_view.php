@@ -1,21 +1,30 @@
 <?php
 // 文件路径: app/views/lab_technician/dashboard_view.php
-// 描述: 检验科工作台 - 待处理检验申请列表视图
+// 描述: 检验科工作台 - 待处理检验申请列表视图 (版本2 - 添加状态筛选)
 
 // 由 LabTechnicianController 中的 lab_technician_dashboard 函数加载
 // 控制器应传递:
 // $page_title
-// $pending_lab_orders (待处理的检验单列表)
+// $pending_lab_orders (根据当前筛选状态获取的检验单列表)
+// $current_status_filter (当前激活的筛选器键名)
 
 $status_map_display = [
-    'awaiting_sample' => '等待采样',
-    'sampled' => '已采样/待检验',
-    'processing' => '检验中',
-    'completed' => '已完成',
-    'cancelled' => '已取消',
-    'pending' => '待收费' // 理论上检验科不应看到此状态的单据
+    'awaiting_sample' => '等待采样', // 已缴费，等待检验科处理的第一步
+    'sampled' => '已采样/待检验',   // 已采样，等待开始实际检验过程
+    'processing' => '检验中',       // 正在进行检验
+    'completed' => '已完成',       // 检验完成，结果已出
+    'cancelled' => '已取消',       // 申请被取消
+    'pending' => '待收费'         // 理论上检验科不应直接看到此状态
 ];
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+
+// 定义筛选器
+$status_filters_lab = [
+    'awaiting_sample' => '等待采样',
+    'sampled_and_processing' => '检验中', // 合并 'sampled' 和 'processing'
+    'completed' => '今日已完成' // 通常只看当天的已完成，或可加日期选择
+];
+$current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
 
 ?>
 <div class="lab-technician-content dashboard-container">
@@ -28,9 +37,24 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
         <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
     <?php endif; ?>
 
-    <div class="table-actions">
-        <button onclick="window.location.reload();" class="btn btn-sm btn-info">刷新列表</button>
+    <div class="table-actions filter-controls">
+        <div class="status-filters">
+            <span>筛选状态:</span>
+            <?php foreach ($status_filters_lab as $key => $label): ?>
+                <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard&status_filter=<?php echo $key; ?>"
+                   class="btn btn-sm <?php echo ($current_filter === $key) ? 'btn-primary active' : 'btn-outline-primary'; ?>">
+                    <?php echo htmlspecialchars($label); ?>
+                </a>
+            <?php endforeach; ?>
         </div>
+        <button onclick="window.location.href = '<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard&status_filter=<?php echo $current_filter; ?>';" class="btn btn-sm btn-info">
+             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;">
+                <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
+                <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
+            </svg>
+            刷新列表
+        </button>
+    </div>
 
     <?php if (!empty($pending_lab_orders)): ?>
         <div class="table-responsive">
@@ -82,7 +106,7 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                                 <?php elseif ($order['status'] === 'processing'): ?>
                                     <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_enter_result&ordered_lab_test_id=<?php echo $order['ordered_lab_test_id']; ?>" class="btn btn-xs btn-success">录入/修改结果</a>
                                 <?php elseif ($order['status'] === 'completed'): ?>
-                                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_enter_result&ordered_lab_test_id=<?php echo $order['ordered_lab_test_id']; ?>" class="btn btn-xs btn-outline-info">查看/修改结果</a>
+                                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_enter_result&ordered_lab_test_id=<?php echo $order['ordered_lab_test_id']; ?>" class="btn btn-xs btn-outline-info">查看结果</a>
                                 <?php else: ?>
                                     <span class="text-muted">--</span>
                                 <?php endif; ?>
@@ -93,21 +117,18 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
             </table>
         </div>
     <?php else: ?>
-        <div class="message info-message" style="margin-top: 20px;">当前没有待处理的检验申请。</div>
+        <div class="message info-message" style="margin-top: 20px;">当前筛选条件下没有检验申请。</div>
     <?php endif; ?>
 </div>
 <style>
-    .dashboard-container .table-actions { margin-bottom: 15px; text-align: right; }
+    .dashboard-container .table-actions { margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
+    .dashboard-container .status-filters { display: flex; gap: 10px; }
     .lab-orders-table th, .lab-orders-table td { font-size: 0.9em; white-space: nowrap; }
-    .btn-xs {
-        padding: 0.2rem 0.4rem;
-        font-size: 0.75rem;
-        line-height: 1.5;
-        border-radius: 0.2rem;
-    }
-     /* 可以在全局 style.css 中为不同的 status- class 定义颜色 */
-    .status-awaiting_sample { color: #ffc107; /* 黄色 */ }
-    .status-sampled { color: #17a2b8; /* 青色 */ }
-    .status-processing { color: #007bff; /* 蓝色 */ }
-    .status-completed { color: #28a745; /* 绿色 */ }
+    .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }
+    .status-awaiting_sample { color: #ffc107; font-weight: bold; }
+    .status-sampled { color: #17a2b8; font-weight: bold; }
+    .status-processing { color: #007bff; font-weight: bold; }
+    .status-completed { color: #28a745; font-weight: bold; }
+    .btn-outline-primary { color: var(--link-color); border-color: var(--link-color); }
+    .btn-outline-primary:hover, .btn-outline-primary.active { color: #fff; background-color: var(--link-color); border-color: var(--link-color); }
 </style>

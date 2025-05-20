@@ -1,9 +1,6 @@
 <?php
 // 文件路径: app/controllers/LabTechnicianController.php
-// 描述: 检验科模块的控制器 (版本2 - 检查header前是否有输出)
-
-// 确保在所有 require_once 语句之前没有输出
-// 并且所有被包含的文件末尾没有之后的空行或空格
+// 描述: 检验科模块的控制器 (版本3 - 实现状态筛选)
 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../models/LabTestItem.php'; 
@@ -20,11 +17,33 @@ function lab_technician_dashboard(PDO $pdo): void {
         exit;
     }
 
-    $page_title = "检验科工作台 - 待处理申请";
+    $page_title = "检验科工作台";
+    
+    // 获取状态筛选参数
+    $current_status_filter = $_GET['status_filter'] ?? 'awaiting_sample'; // 默认显示等待采样的
+    $statuses_to_fetch = [];
+
+    switch ($current_status_filter) {
+        case 'sampled_and_processing':
+            $statuses_to_fetch = ['sampled', 'processing'];
+            $page_title .= " - 检验中";
+            break;
+        case 'completed':
+            $statuses_to_fetch = ['completed'];
+            $page_title .= " - 今日已完成"; // 注意：getLabOrdersByStatus 可能需要按日期筛选
+            break;
+        case 'awaiting_sample':
+        default:
+            $statuses_to_fetch = ['awaiting_sample'];
+            $page_title .= " - 等待采样";
+            $current_status_filter = 'awaiting_sample'; // 确保默认值正确
+            break;
+    }
     
     $pending_lab_orders = [];
     if (function_exists('getLabOrdersByStatus')) { 
-        $statuses_to_fetch = ['awaiting_sample', 'sampled', 'processing'];
+        // 注意：getLabOrdersByStatus 模型函数需要能处理 $statuses_to_fetch 数组
+        // 如果是 'completed'，可能还需要按日期（例如当天）筛选，这需要在模型函数中实现
         $pending_lab_orders = getLabOrdersByStatus($pdo, $statuses_to_fetch);
     } else {
         error_log("LabTechnicianController: CRITICAL - getLabOrdersByStatus 函数未找到。");
@@ -35,7 +54,7 @@ function lab_technician_dashboard(PDO $pdo): void {
 }
 
 /**
- * 更新检验申请单的状态 (例如：从未采样到已采样，从已采样到检验中)。
+ * 更新检验申请单的状态。
  * @param PDO $pdo PDO数据库连接对象
  */
 function lab_technician_update_order_status_action(PDO $pdo): void {
@@ -69,7 +88,9 @@ function lab_technician_update_order_status_action(PDO $pdo): void {
         error_log("LabTechnicianController: CRITICAL - updateOrderedLabTestStatus 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法更新检验单状态。";
     }
-    header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+    // 重定向时保留之前的筛选条件
+    $status_filter_redirect = $_POST['current_filter'] ?? 'awaiting_sample'; // 假设表单会提交当前筛选器
+    header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard&status_filter=' . $status_filter_redirect);
     exit;
 }
 
@@ -109,7 +130,7 @@ function lab_technician_enter_result_form(PDO $pdo): void {
     }
     
     $can_edit_result = in_array($lab_order_details['status'], ['processing', 'sampled', 'completed']);
-    if (!$can_edit_result && $lab_order_details['status'] !== 'completed') { // 如果不是可编辑也不是已完成，则提示
+    if (!$can_edit_result && $lab_order_details['status'] !== 'completed') { 
          $_SESSION['info_message'] = "检验单 (ID: {$ordered_lab_test_id}) 当前状态 ({$lab_order_details['status']}) 不允许录入结果。";
     }
 
@@ -122,15 +143,13 @@ function lab_technician_enter_result_form(PDO $pdo): void {
  * @param PDO $pdo PDO数据库连接对象
  */
 function lab_technician_submit_result_action(PDO $pdo): void {
-    // 确保在任何输出之前执行权限检查和方法检查
     if (!user_has_role('lab_technician') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) { // 只有在头部未发送时才能设置会话和重定向
+        if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) { 
             $_SESSION['error_message'] = "非法操作。";
             header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
         } else {
-            // 如果头部已发送，只能记录错误或显示简单错误信息
             error_log("lab_technician_submit_result_action: Headers already sent or invalid request method/role.");
-            echo "操作失败，请重试。"; // 避免进一步的 header 调用
+            echo "操作失败，请重试。"; 
         }
         exit;
     }
@@ -139,17 +158,19 @@ function lab_technician_submit_result_action(PDO $pdo): void {
     $result_text = trim($_POST['result_text'] ?? '');
     $current_user_id = get_current_user_id();
 
-    // 准备重定向URL，以便在任何分支中都能使用
-    $redirect_url = APP_BASE_URL . 'index.php?page=lab_technician_dashboard';
+    $redirect_url = APP_BASE_URL . 'index.php?page=lab_technician_dashboard'; // 默认重定向到工作台
     if (!empty($ordered_lab_test_id) && ctype_digit((string)$ordered_lab_test_id)) {
-        $redirect_url = APP_BASE_URL . 'index.php?page=lab_technician_enter_result&ordered_lab_test_id=' . $ordered_lab_test_id;
+        // 如果有ID，失败时可以重定向回结果录入页
+        $redirect_url_on_error = APP_BASE_URL . 'index.php?page=lab_technician_enter_result&ordered_lab_test_id=' . $ordered_lab_test_id;
+    } else {
+        $redirect_url_on_error = $redirect_url; // 如果ID无效，也回工作台
     }
 
 
     if (empty($ordered_lab_test_id) || !ctype_digit((string)$ordered_lab_test_id) || empty($result_text)) {
         if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
             $_SESSION['error_message'] = "无效的检验单ID或结果内容为空。";
-            header('Location: ' . $redirect_url);
+            header('Location: ' . $redirect_url_on_error);
         } else {
             error_log("lab_technician_submit_result_action: Invalid parameters and headers sent.");
             echo "提交数据无效。";
@@ -160,7 +181,6 @@ function lab_technician_submit_result_action(PDO $pdo): void {
 
     $save_success = false;
     if (function_exists('saveLabTestResult')) {
-        // 附件路径暂时为null
         $save_success = saveLabTestResult($pdo, $ordered_lab_test_id, $result_text, null, $current_user_id);
     } else {
         error_log("LabTechnicianController: CRITICAL - saveLabTestResult 函数未找到。");
@@ -172,21 +192,16 @@ function lab_technician_submit_result_action(PDO $pdo): void {
     if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
         if ($save_success) {
             $_SESSION['success_message'] = "检验单 (ID: {$ordered_lab_test_id}) 结果已成功保存并标记为完成。";
-            // 成功后重定向回工作台
-            header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+            header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard'); // 成功后重定向回工作台
         } else {
-            // 如果 saveLabTestResult 内部没有设置具体的错误信息，这里设置一个通用的
-            if (!isset($_SESSION['error_message'])) {
+            if (!isset($_SESSION['error_message'])) { // 如果模型层没有设置具体错误
                  $_SESSION['error_message'] = "保存检验结果失败。";
             }
-            header('Location: ' . $redirect_url); // 失败则重定向回结果录入页
+            header('Location: ' . $redirect_url_on_error); // 失败则重定向回结果录入页
         }
     } else if (!$save_success) {
-        // 如果头部已发送且保存失败，至少记录日志
          error_log("lab_technician_submit_result_action: Failed to save result and headers already sent.");
     }
     exit;
 }
-
-// 确保文件末尾没有之后的空行或空格
 ?>
