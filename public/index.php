@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本9 - 可自定义页脚版权)
+// 描述: 应用程序主入口文件 (版本10 - 改进默认页脚版权逻辑)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -13,10 +13,8 @@ require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
-// 从数据库获取最新的系统设置，包括版权文本
-$site_settings = []; // 初始化
+$site_settings = []; 
 try {
-    // 确保 Setting.php 模型文件已包含 (通常在控制器中包含，或者在这里直接包含)
     if (!function_exists('getSystemSettings')) {
         require_once __DIR__ . '/../app/models/Setting.php';
     }
@@ -26,13 +24,15 @@ try {
 
     if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
     
-    // 使用从数据库实时获取的设置
-    // 这些常量主要用于在PHP脚本中方便访问，HTML部分可以直接使用 $site_settings 数组
-    define('HOSPITAL_NAME', $site_settings['hospital_name'] ?? APP_NAME);
+    $hospital_name_const = $site_settings['hospital_name'] ?? APP_NAME;
+    define('HOSPITAL_NAME', $hospital_name_const);
     define('HOSPITAL_SECONDARY_NAME', $site_settings['hospital_secondary_name'] ?? '');
     $logo_filename = $site_settings['hospital_logo_path'] ?? '';
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
-    define('COPYRIGHT_TEXT', $site_settings['copyright_text'] ?? '版权所有'); // 定义版权文本常量
+    
+    // 定义版权文本常量，如果数据库中为空，则使用 "医院名称 版权所有"
+    $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
+    define('COPYRIGHT_TEXT', !empty($copyright_text_from_db) ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
 
     if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin') {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
@@ -203,7 +203,7 @@ $current_user_id = get_current_user_id();
                 </div>
             </main>
             <footer>
-                &copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(COPYRIGHT_TEXT); // 使用新的常量 ?>
+                &copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(COPYRIGHT_TEXT); ?>
             </footer>
         </div>
     </div>

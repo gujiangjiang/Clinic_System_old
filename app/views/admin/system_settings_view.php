@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/admin/system_settings_view.php
-// 描述: 系统设置表单视图 (版本2 - 添加页脚版权字段)
+// 描述: 系统设置表单视图 (版本3 - 改进页脚版权字段显示)
 
 $current_settings = $settings ?? [];
 $available_timezones = DateTimeZone::listIdentifiers(DateTimeZone::ALL);
@@ -8,7 +8,13 @@ $logo_url = '';
 if (!empty($current_settings['hospital_logo_path'])) {
     $logo_url = APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($current_settings['hospital_logo_path']);
 }
-$current_copyright_text = $current_settings['copyright_text'] ?? '版权所有，翻版必究。'; // 提供默认值
+
+// 如果数据库中的 copyright_text 为空或未设置，则生成一个基于当前医院名称的默认提示
+$hospital_name_for_copyright = $current_settings['hospital_name'] ?? APP_NAME;
+$default_copyright_placeholder = $hospital_name_for_copyright . ' 版权所有';
+$current_copyright_text = $current_settings['copyright_text'] ?? ''; // 如果数据库为空，则输入框为空
+$placeholder_copyright = empty($current_copyright_text) ? $default_copyright_placeholder : $current_copyright_text;
+
 ?>
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '系统设置'); ?></h2>
@@ -69,9 +75,11 @@ $current_copyright_text = $current_settings['copyright_text'] ?? '版权所有�
         <fieldset>
             <legend>页脚信息</legend>
             <div class="form-group">
-                <label for="copyright_text">版权信息 (© <?php echo date('Y'); ?> 之后的部分)</label>
-                <input type="text" id="copyright_text" name="copyright_text" value="<?php echo htmlspecialchars($current_copyright_text); ?>">
-                <small>例如：XXX医院 版权所有。或 保留所有权利。</small>
+                <label for="copyright_text">版权信息 (© <?php echo date('Y'); ?> <span id="dynamic_hospital_name_footer_preview"><?php echo htmlspecialchars($hospital_name_for_copyright); ?></span> ...)</label>
+                <input type="text" id="copyright_text" name="copyright_text" 
+                       value="<?php echo htmlspecialchars($current_copyright_text); ?>" 
+                       placeholder="<?php echo htmlspecialchars($default_copyright_placeholder); ?>">
+                <small>输入版权所有者信息，例如“XXX 版权所有”。如果留空，将使用默认的“<?php echo htmlspecialchars($default_copyright_placeholder); ?>”。页脚将显示为：© <?php echo date('Y'); ?> {您输入的内容}</small>
             </div>
         </fieldset>
 
@@ -80,6 +88,32 @@ $current_copyright_text = $current_settings['copyright_text'] ?? '版权所有�
         </div>
     </form>
 </div>
+<script>
+    // 如果医院名称字段变化，可以动态更新页脚版权预览中的医院名部分
+    const hospitalNameInput = document.getElementById('hospital_name');
+    const footerPreviewSpan = document.getElementById('dynamic_hospital_name_footer_preview');
+    const copyrightTextInput = document.getElementById('copyright_text');
+
+    if (hospitalNameInput && footerPreviewSpan && copyrightTextInput) {
+        hospitalNameInput.addEventListener('input', function() {
+            const currentHospitalName = this.value.trim();
+            if (footerPreviewSpan) {
+                footerPreviewSpan.textContent = currentHospitalName || '医院名称';
+            }
+            // 如果版权文本框为空，则更新其 placeholder
+            if (copyrightTextInput.value.trim() === '') {
+                copyrightTextInput.placeholder = (currentHospitalName || '默认医院') + ' 版权所有';
+            }
+        });
+        // 初始化时也设置一次
+        if (footerPreviewSpan) {
+             footerPreviewSpan.textContent = hospitalNameInput.value.trim() || '医院名称';
+        }
+         if (copyrightTextInput.value.trim() === '') {
+            copyrightTextInput.placeholder = (hospitalNameInput.value.trim() || '默认医院') + ' 版权所有';
+        }
+    }
+</script>
 <style>
     fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
     legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
