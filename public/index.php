@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本26 - 添加检验科路由和导航)
+// 描述: 应用程序主入口文件 (版本27 - 添加影像科路由和导航)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -11,7 +11,8 @@ require_once __DIR__ . '/../app/controllers/ItemController.php';
 require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 require_once __DIR__ . '/../app/controllers/DoctorController.php';
 require_once __DIR__ . '/../app/controllers/DrugController.php';
-require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; // 新增检验科控制器
+require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; 
+require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; // 新增影像科控制器
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -125,9 +126,14 @@ $current_user_id = get_current_user_id();
                                class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard' || $page === 'doctor_print_medical_record') ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
 
-                    <?php if (user_has_role('lab_technician')): // 新增检验技师导航 ?>
+                    <?php if (user_has_role('lab_technician')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" 
                                class="<?php echo (strpos($page, 'lab_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
+                    <?php endif; ?>
+
+                    <?php if (user_has_role('radiology_technician')): // 新增影像技师导航 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" 
+                               class="<?php echo (strpos($page, 'imaging_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">影像工作台</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
@@ -153,9 +159,8 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
-                // 路由逻辑
                 if (user_has_role('admin')) {
-                    // 管理员路由 (完整，无省略)
+                    // 管理员路由 (完整)
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -215,7 +220,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    // 挂号收费员路由 (完整，无省略)
+                    // 挂号收费员路由 (完整)
                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -250,7 +255,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
-                    // 医生路由 (完整，无省略)
+                    // 医生路由 (完整)
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -295,12 +300,12 @@ $current_user_id = get_current_user_id();
                         case 'doctor_delete_prescription_action':
                             doctor_delete_prescription_action($pdo);
                             break;
-                        // 打印病历路由已在文件顶部特殊处理，此处不再需要
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
                             break;
                     }
-                } elseif (user_has_role('lab_technician')) { // 新增检验技师路由
+                } elseif (user_has_role('lab_technician')) { 
+                    // 检验技师路由
                     switch ($page) {
                         case 'dashboard':
                         case 'lab_technician_dashboard':
@@ -316,10 +321,30 @@ $current_user_id = get_current_user_id();
                             lab_technician_submit_result_action($pdo);
                             break;
                         default:
-                            lab_technician_dashboard($pdo); // 默认到检验科工作台
+                            lab_technician_dashboard($pdo); 
                             break;
                     }
-                } else {
+                } elseif (user_has_role('radiology_technician')) { // 新增影像技师路由
+                    switch ($page) {
+                        case 'dashboard':
+                        case 'imaging_technician_dashboard':
+                            imaging_technician_dashboard($pdo);
+                            break;
+                        case 'imaging_technician_update_status_action':
+                            imaging_technician_update_order_status_action($pdo);
+                            break;
+                        case 'imaging_technician_enter_report':
+                            imaging_technician_enter_report_form($pdo);
+                            break;
+                        case 'imaging_technician_submit_report_action':
+                            imaging_technician_submit_report_action($pdo);
+                            break;
+                        default:
+                            imaging_technician_dashboard($pdo); // 默认到影像科工作台
+                            break;
+                    }
+                }
+                 else {
                     echo "<p>您的角色 (".htmlspecialchars($user_role ?? '未知').") 的专属页面正在建设中，或您无权访问当前页面。</p>";
                     if ($page === 'dashboard') { 
                         echo "<p>欢迎来到系统！</p>";

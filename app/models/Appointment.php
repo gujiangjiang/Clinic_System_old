@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本17 - 添加检验单管理函数)
+// 描述: 挂号/就诊记录模型 (版本18 - 完善影像科检查单管理函数)
 
 /**
  * 生成新的门诊号。
@@ -385,7 +385,7 @@ function deletePendingOrderedImagingExam(PDO $pdo, int $orderedImagingExamId): b
     }
 }
 
-// --- 新增检验科相关模型函数 ---
+// --- 检验科/影像科 模型函数 ---
 
 /**
  * 根据状态获取检验申请单列表 (用于检验科工作台)。
@@ -403,20 +403,24 @@ function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
                     olt.id as ordered_lab_test_id, 
                     olt.status, 
                     olt.price_at_order,
-                    olt.created_at as order_time,
+                    olt.created_at as order_time, /* 开单时间 */
+                    olt.result_text, /* 结果 */
+                    olt.completed_at, /* 完成时间 */
                     a.full_outpatient_id,
                     p.name as patient_name,
                     p.gender as patient_gender,
                     p.age as patient_age,
                     lti.name as item_name,
-                    u_ordered.full_name as ordered_by_doctor_name
+                    u_ordered.full_name as ordered_by_doctor_name,
+                    u_completed.full_name as completed_by_technician_name
                 FROM ordered_lab_tests olt
                 JOIN appointments a ON olt.appointment_id = a.id
                 JOIN patients p ON olt.patient_id = p.id
                 JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
                 JOIN users u_ordered ON olt.ordered_by_doctor_id = u_ordered.id
+                LEFT JOIN users u_completed ON olt.completed_by_user_id = u_completed.id
                 WHERE olt.status IN ({$placeholders})
-                ORDER BY olt.created_at ASC"; // 或者按优先级排序
+                ORDER BY olt.created_at ASC"; 
         $stmt = $pdo->prepare($sql);
         $stmt->execute($statuses);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -431,7 +435,7 @@ function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
  * @param PDO $pdo
  * @param int $orderedLabTestId
  * @param string $newStatus
- * @param int|null $userId 操作员ID (例如，标记为已采样的技师ID)
+ * @param int|null $userId 操作员ID 
  * @return bool
  */
 function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $newStatus, ?int $userId = null): bool {
@@ -448,13 +452,11 @@ function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $new
             $set_clauses[] = "completed_at = CURRENT_TIMESTAMP";
             $set_clauses[] = "completed_by_user_id = :user_id";
             $params[':user_id'] = $userId;
-        } elseif (($newStatus === 'sampled' || $newStatus === 'processing') && $userId !== null) {
-            // 可以考虑记录采样员或开始处理的技师ID，如果表结构支持
-            // 例如: $set_clauses[] = "processed_by_user_id = :user_id";
         }
-
+        // 可以根据需要为其他状态（如sampled, processing）记录操作员ID，如果表结构支持
+        
         $sql = "UPDATE ordered_lab_tests SET " . implode(', ', $set_clauses) . " WHERE id = :id";
-        // 可以添加条件，例如：AND status IN ('awaiting_sample', 'sampled') 才能更新为 'processing'
+        // 可以添加更严格的条件，例如 AND status = 'previous_expected_status'
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -513,7 +515,7 @@ function saveLabTestResult(PDO $pdo, int $orderedLabTestId, string $resultText, 
                     status = 'completed', 
                     completed_at = CURRENT_TIMESTAMP, 
                     completed_by_user_id = :completed_by_user_id 
-                WHERE id = :id AND status IN ('sampled', 'processing')"; // 只能对已采样或处理中的录入结果
+                WHERE id = :id AND status IN ('sampled', 'processing')"; 
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -525,6 +527,146 @@ function saveLabTestResult(PDO $pdo, int $orderedLabTestId, string $resultText, 
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log("保存检验结果 (ID: {$orderedLabTestId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 根据状态获取影像检查申请单列表 (用于影像科工作台)。
+ * @param PDO $pdo
+ * @param array $statuses 状态数组，例如 ['awaiting_exam', 'processing']
+ * @return array
+ */
+function getImagingOrdersByStatus(PDO $pdo, array $statuses): array {
+    if (empty($statuses)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($statuses), '?'));
+    try {
+        $sql = "SELECT 
+                    oie.id as ordered_imaging_exam_id, 
+                    oie.status, 
+                    oie.price_at_order,
+                    oie.created_at as order_time, /* 开单时间 */
+                    oie.report_text, /* 报告 */
+                    oie.completed_at, /* 完成时间 */
+                    a.full_outpatient_id,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    iei.name as item_name,
+                    u_ordered.full_name as ordered_by_doctor_name,
+                    u_completed.full_name as completed_by_technician_name
+                FROM ordered_imaging_exams oie
+                JOIN appointments a ON oie.appointment_id = a.id
+                JOIN patients p ON oie.patient_id = p.id
+                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+                JOIN users u_ordered ON oie.ordered_by_doctor_id = u_ordered.id
+                LEFT JOIN users u_completed ON oie.completed_by_user_id = u_completed.id
+                WHERE oie.status IN ({$placeholders})
+                ORDER BY oie.created_at ASC";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($statuses);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("按状态获取影像检查单列表失败: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * 更新已开具检查单的状态。
+ * @param PDO $pdo
+ * @param int $orderedImagingExamId
+ * @param string $newStatus
+ * @param int|null $userId 操作员ID
+ * @return bool
+ */
+function updateOrderedImagingExamStatus(PDO $pdo, int $orderedImagingExamId, string $newStatus, ?int $userId = null): bool {
+    $allowed_statuses = ['awaiting_exam', 'processing', 'completed', 'cancelled'];
+    if (!in_array($newStatus, $allowed_statuses)) {
+        error_log("更新检查单状态为无效值: {$newStatus}");
+        return false;
+    }
+    try {
+        $set_clauses = ["status = :new_status"];
+        $params = [':new_status' => $newStatus, ':id' => $orderedImagingExamId];
+
+        if ($newStatus === 'completed' && $userId !== null) {
+            $set_clauses[] = "completed_at = CURRENT_TIMESTAMP";
+            $set_clauses[] = "completed_by_user_id = :user_id";
+            $params[':user_id'] = $userId;
+        }
+        
+        $sql = "UPDATE ordered_imaging_exams SET " . implode(', ', $set_clauses) . " WHERE id = :id";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("更新检查单 (ID: {$orderedImagingExamId}) 状态为 {$newStatus} 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 获取单个已开具检查单的详细信息 (用于报告录入页面)。
+ * @param PDO $pdo
+ * @param int $orderedImagingExamId
+ * @return array|false
+ */
+function getOrderedImagingExamDetailsById(PDO $pdo, int $orderedImagingExamId) {
+    try {
+        $sql = "SELECT 
+                    oie.*, 
+                    iei.name as item_name, 
+                    iei.description as item_description,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    a.full_outpatient_id
+                FROM ordered_imaging_exams oie
+                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+                JOIN patients p ON oie.patient_id = p.id
+                JOIN appointments a ON oie.appointment_id = a.id
+                WHERE oie.id = ?";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$orderedImagingExamId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("获取检查单详情 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 保存检查报告并更新状态为已完成。
+ * @param PDO $pdo
+ * @param int $orderedImagingExamId
+ * @param string $reportText 报告文本
+ * @param string|null $attachmentPath 附件路径 (可选)
+ * @param int $completedByUserId 完成人ID
+ * @return bool
+ */
+function saveImagingExamReport(PDO $pdo, int $orderedImagingExamId, string $reportText, ?string $attachmentPath, int $completedByUserId): bool {
+    try {
+        $sql = "UPDATE ordered_imaging_exams 
+                SET report_text = :report_text, 
+                    image_attachment_path = :attachment_path, 
+                    status = 'completed', 
+                    completed_at = CURRENT_TIMESTAMP, 
+                    completed_by_user_id = :completed_by_user_id 
+                WHERE id = :id AND status IN ('awaiting_exam', 'processing')"; 
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':report_text' => $reportText,
+            ':attachment_path' => $attachmentPath,
+            ':completed_by_user_id' => $completedByUserId,
+            ':id' => $orderedImagingExamId
+        ]);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("保存检查报告 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
         return false;
     }
 }
