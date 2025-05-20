@@ -1,13 +1,8 @@
 <?php
 // 文件路径: app/views/doctor/consultation_view.php
-// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本6 - 添加开检验/检查表单和显示)
+// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本12 - 最终处方行对齐尝试)
 
-// 由 DoctorController 中的 doctor_consultation_page 函数加载
-// 控制器应传递:
-// $page_title, $appointment_details, $medical_record, $doctor_info, 
-// $current_working_department_name, $lab_test_items_options, $imaging_exam_items_options,
-// $ordered_lab_tests, $ordered_imaging_exams, $can_transfer_department
-
+$current_department_name = $_SESSION['current_doctor_department_name'] ?? '未知科室';
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
 $patient_age = htmlspecialchars($appointment_details['patient_age'] ?? '未知');
 $patient_gender_from_db = $appointment_details['patient_gender'] ?? '未知';
@@ -36,12 +31,21 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
 $status_map = [ 
     'pending_payment' => '等待缴费', 'awaiting_consultation' => '等待就诊',
     'in_consultation' => '就诊中', 'consultation_completed' => '就诊完毕',
-    'cancelled' => '已取消', 'refunded' => '已退费',
-    'pending' => '待处理', // 通用待处理状态 (例如项目待收费/待执行)
-    'sampled' => '已采样', // 检验科用
-    'pending_exam' => '待检查', // 影像科用
-    // ... 更多状态
+    'cancelled' => '已取消', 'refunded' => '已退费', 'pending' => '待处理', 
+    'awaiting_sample' => '待采样', 'sampled' => '已采样', 
+    'awaiting_exam' => '待检查', 'pending_exam' => '待检查',
+    'processing' => '处理中', 'completed' => '已完成',
+    'pending_pharmacy' => '待药房发药', 'dispensed' => '已发药',
+    'pending_nursing' => '待执行', 'administered' => '已执行'
 ];
+$payment_status_map = [
+    'pending' => '待支付', 'paid' => '已支付',
+    'refund_requested' => '退费申请中', 'refunded' => '已退费',
+    'not_applicable' => '不适用'
+];
+
+$allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
+$can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), $allowed_transfer_statuses);
 
 ?>
 <div class="doctor-consultation-page">
@@ -57,19 +61,10 @@ $status_map = [
         </a>
     </div>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
-
-    <?php if ($is_record_finalized): ?>
-        <div class="message info-message">注意：本份病历已最终确定，当前为只读模式。开具新项目可能受限。</div>
-    <?php endif; ?>
+    <?php if (isset($_SESSION['success_message'])): ?> <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div> <?php endif; ?>
+    <?php if (isset($_SESSION['error_message'])): ?> <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div> <?php endif; ?>
+    <?php if (isset($_SESSION['info_message'])): ?> <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div> <?php endif; ?>
+    <?php if ($is_record_finalized): ?> <div class="message info-message">注意：本份病历已最终确定，当前为只读模式。开具新项目可能受限。</div> <?php endif; ?>
 
     <div class="patient-info-bar">
         <div class="info-item"><strong>门诊号:</strong> <?php echo $outpatient_id; ?></div>
@@ -84,10 +79,7 @@ $status_map = [
     <form id="medicalRecordForm" action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_save_medical_record_action" method="POST" class="form-styled medical-record-form">
         <input type="hidden" name="appointment_id" value="<?php echo $appointment_id_val; ?>">
         <input type="hidden" name="patient_id" value="<?php echo $patient_id_val; ?>">
-        <?php if ($medical_record_id_val): ?>
-            <input type="hidden" name="medical_record_id" value="<?php echo $medical_record_id_val; ?>">
-        <?php endif; ?>
-
+        <?php if ($medical_record_id_val): ?> <input type="hidden" name="medical_record_id" value="<?php echo $medical_record_id_val; ?>"> <?php endif; ?>
         <fieldset <?php echo $is_record_finalized ? 'disabled' : ''; ?>>
             <legend>门（急）诊病历</legend>
             <div class="form-group"> <label for="chief_complaint">主诉 <span class="required">*</span></label> <textarea id="chief_complaint" name="chief_complaint" rows="2" required <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $chief_complaint_val; ?></textarea> </div>
@@ -95,19 +87,16 @@ $status_map = [
             <div class="form-group"> <label for="past_medical_history">既往史</label> <textarea id="past_medical_history" name="past_medical_history" rows="3" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $past_medical_history_val; ?></textarea> </div>
             <div class="form-group"> <label for="physical_examination">体格检查</label> <textarea id="physical_examination" name="physical_examination" rows="4" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $physical_examination_val; ?></textarea> </div>
             <div class="form-group"> <label for="preliminary_diagnosis_text">初步诊断 <span class="required">*</span></label> <textarea id="preliminary_diagnosis_text" name="preliminary_diagnosis_text" rows="2" required placeholder="输入诊断文本" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $preliminary_diagnosis_text_val; ?></textarea> </div>
-            <div class="form-group"> <label for="doctor_signature">医生签名</label> <input type="text" id="doctor_signature" name="doctor_signature" value="<?php echo $doctor_signature_val; ?>" readonly style="background-color: #e9ecef;"> </div>
+            <div class="form-group"> <label for="doctor_signature">医生签名</label> <input type="text" id="doctor_signature" name="doctor_signature" value="<?php echo $doctor_signature_val; ?>" readonly class="form-control-readonly"> </div>
         </fieldset>
-        
         <div class="form-actions main-actions">
             <?php if (!$is_record_finalized): ?>
                 <button type="submit" name="save_record" class="btn btn-primary">保存病历</button>
                 <button type="submit" name="finish_consultation" class="btn btn-success" onclick="return confirm('确定结束本次就诊吗？结束后病历将最终确定。');">诊毕</button>
             <?php endif; ?>
-            
             <button type="button" class="btn btn-info" onclick="toggleOrderForm('labOrderForm')" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开检验</button>
             <button type="button" class="btn btn-info" onclick="toggleOrderForm('imagingOrderForm')" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开检查</button>
-            <button type="button" class="btn btn-warning" onclick="alert('开处方功能待实现');" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开处方</button>
-            
+            <button type="button" class="btn btn-warning" onclick="toggleOrderForm('prescriptionOrderForm')" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开处方</button>
             <?php if ($can_transfer_department): ?>
             <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_show_transfer_form&appointment_id=<?php echo $appointment_id_val; ?>" class="btn btn-secondary">转科</a>
             <?php endif; ?>
@@ -117,101 +106,48 @@ $status_map = [
 
     <div id="labOrderForm" class="order-form" style="display:none; margin-top: 20px;">
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_lab_test_action" method="POST" class="form-styled">
-            <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>">
-            <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>">
-            <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
-            <fieldset>
-                <legend>开具检验申请</legend>
-                <div class="form-group">
-                    <label>选择检验项目 (可多选):</label>
-                    <div class="item-selection-group">
-                        <?php if (!empty($lab_test_items_options)): ?>
-                            <?php foreach($lab_test_items_options as $item): ?>
-                                <div class="checkbox-item">
-                                    <input type="checkbox" name="lab_test_item_ids[]" id="lab_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>">
-                                    <label for="lab_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <p>暂无可用的检验项目。</p>
-                        <?php endif; ?>
-                    </div>
-                </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-success">提交检验申请</button>
-                    <button type="button" class="btn btn-secondary" onclick="toggleOrderForm('labOrderForm')">取消</button>
-                </div>
-            </fieldset>
+            <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
+            <fieldset><legend>开具检验申请</legend> <div class="form-group"><label>选择检验项目 (可多选):</label> <div class="item-selection-group"> <?php if (!empty($lab_test_items_options)): foreach($lab_test_items_options as $item): ?> <div class="checkbox-item"><input type="checkbox" name="lab_test_item_ids[]" id="lab_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>"><label for="lab_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label></div> <?php endforeach; else: ?><p>暂无可用的检验项目。</p><?php endif; ?> </div> </div> <div class="form-actions"><button type="submit" class="btn btn-success">提交检验申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('labOrderForm')">取消</button></div> </fieldset>
         </form>
     </div>
 
     <div id="imagingOrderForm" class="order-form" style="display:none; margin-top: 20px;">
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_imaging_exam_action" method="POST" class="form-styled">
-             <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>">
-            <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>">
-            <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
-            <fieldset>
-                <legend>开具检查申请</legend>
-                 <div class="form-group">
-                    <label>选择检查项目 (可多选):</label>
-                    <div class="item-selection-group">
-                        <?php if (!empty($imaging_exam_items_options)): ?>
-                            <?php foreach($imaging_exam_items_options as $item): ?>
-                                <div class="checkbox-item">
-                                    <input type="checkbox" name="imaging_exam_item_ids[]" id="img_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>">
-                                    <label for="img_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label>
-                                </div>
-                            <?php endforeach; ?>
-                        <?php else: ?>
-                            <p>暂无可用的检查项目。</p>
-                        <?php endif; ?>
+            <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
+            <fieldset><legend>开具检查申请</legend> <div class="form-group"><label>选择检查项目 (可多选):</label> <div class="item-selection-group"> <?php if (!empty($imaging_exam_items_options)): foreach($imaging_exam_items_options as $item): ?> <div class="checkbox-item"><input type="checkbox" name="imaging_exam_item_ids[]" id="img_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>"><label for="img_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label></div> <?php endforeach; else: ?><p>暂无可用的检查项目。</p><?php endif; ?> </div> </div> <div class="form-actions"><button type="submit" class="btn btn-success">提交检查申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('imagingOrderForm')">取消</button></div> </fieldset>
+        </form>
+    </div>
+
+    <div id="prescriptionOrderForm" class="order-form" style="display:none; margin-top: 20px;">
+        <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_prescription_action" method="POST" class="form-styled">
+            <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
+            <fieldset><legend>开具处方</legend>
+                <div id="prescriptionItemsContainer">
+                    <div class="prescription-item-row">
+                        <div class="form-group drug-select"> <label>药品名称:</label> <select name="prescription_items[0][drug_id]" class="drug-select-input" onchange="updateDrugInfo(this, 0)"> <option value="">--选择药品--</option> <?php if(!empty($drug_options)): foreach($drug_options as $drug): ?> <option value="<?php echo $drug['id']; ?>" data-price="<?php echo $drug['price']; ?>" data-unit="<?php echo htmlspecialchars($drug['unit'] ?? ''); ?>" data-strength="<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>" data-dosage_form_default="<?php echo htmlspecialchars($drug['dosage_form'] ?? ''); ?>" data-route_default="<?php echo htmlspecialchars($drug['route_of_administration'] ?? ''); ?>" data-frequency_default="<?php echo htmlspecialchars($drug['frequency'] ?? ''); ?>" data-stock="<?php echo htmlspecialchars($drug['stock'] ?? 0); ?>"><?php echo htmlspecialchars($drug['name']); ?> (<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>) - 库存:<?php echo htmlspecialchars($drug['stock'] ?? 0);?></option> <?php endforeach; endif; ?> </select> </div>
+                        <div class="form-group drug-quantity"><label>数量:</label><div class="input-with-unit"><input type="number" name="prescription_items[0][quantity]" min="1" value="1" class="form-control-sm drug-quantity-input" data-row-index="0" oninput="checkStock(this, 0)"> <span class="drug-unit" id="drug-unit-0"></span></div><span class="stock-warning" id="stock-warning-0"></span></div>
+                        <div class="form-group drug-dosage"><label>单次剂量:</label><input type="text" name="prescription_items[0][dosage]" placeholder="如: 1片" class="form-control-sm drug-dosage-input"></div>
+                        <div class="form-group drug-frequency"><label>频次:</label><input type="text" name="prescription_items[0][frequency]" placeholder="如: Tid" class="form-control-sm drug-frequency-input"></div>
+                        <div class="form-group drug-route"><label>途径:</label><input type="text" name="prescription_items[0][route]" placeholder="如: 口服" class="form-control-sm drug-route-input"></div>
+                        <div class="form-group drug-notes"><label>备注:</label><input type="text" name="prescription_items[0][notes]" class="form-control-sm"></div>
+                        <div class="form-group drug-action"><button type="button" class="btn btn-danger btn-xs remove-prescription-item" onclick="removePrescriptionItem(this)" style="display:none;">&times;</button></div>
                     </div>
                 </div>
-                <div class="form-actions">
-                    <button type="submit" class="btn btn-success">提交检查申请</button>
-                    <button type="button" class="btn btn-secondary" onclick="toggleOrderForm('imagingOrderForm')">取消</button>
-                </div>
+                <button type="button" class="btn btn-info btn-sm" onclick="addPrescriptionItem()">+ 添加药品</button> <hr>
+                <div class="form-group"> <label for="prescription_main_notes">处方整体备注:</label> <textarea name="prescription_main_notes" id="prescription_main_notes" rows="2" class="form-control"></textarea> </div>
+                <div class="form-actions"> <button type="submit" class="btn btn-success" id="submitPrescriptionBtn">提交处方</button> <button type="button" class="btn btn-secondary" onclick="toggleOrderForm('prescriptionOrderForm')">取消</button> </div>
             </fieldset>
         </form>
     </div>
 
-
     <div class="results-section" style="margin-top: 30px;">
         <h4>已开具项目与结果</h4>
         <div id="orderedItemsContainer">
-            <?php if (empty($ordered_lab_tests) && empty($ordered_imaging_exams)): ?>
-                <p><em>暂无已开具的检验或检查项目。</em></p>
+            <?php if (empty($ordered_lab_tests) && empty($ordered_imaging_exams) && empty($ordered_prescriptions)): ?> <p><em>暂无已开具的检验、检查或处方。</em></p>
             <?php else: ?>
-                <?php if (!empty($ordered_lab_tests)): ?>
-                    <h5>已开检验单:</h5>
-                    <ul class="ordered-items-list">
-                        <?php foreach($ordered_lab_tests as $test): ?>
-                            <li>
-                                <?php echo htmlspecialchars($test['item_name']); ?> 
-                                (价格: <?php echo number_format($test['price_at_order'], 2); ?>元) - 
-                                状态: <span class="status-<?php echo htmlspecialchars($test['status']); ?>"><?php echo htmlspecialchars($status_map[$test['status']] ?? $test['status']); ?></span>
-                                <?php if(!empty($test['result_text'])): ?>
-                                    <br><em>结果: <?php echo nl2br(htmlspecialchars($test['result_text'])); ?></em>
-                                <?php endif; ?>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
-                <?php if (!empty($ordered_imaging_exams)): ?>
-                    <h5 style="margin-top:15px;">已开检查单:</h5>
-                    <ul class="ordered-items-list">
-                        <?php foreach($ordered_imaging_exams as $exam): ?>
-                            <li>
-                                <?php echo htmlspecialchars($exam['item_name']); ?>
-                                (价格: <?php echo number_format($exam['price_at_order'], 2); ?>元) - 
-                                状态: <span class="status-<?php echo htmlspecialchars($exam['status']); ?>"><?php echo htmlspecialchars($status_map[$exam['status']] ?? $exam['status']); ?></span>
-                                <?php if(!empty($exam['report_text'])): ?>
-                                    <br><em>报告: <?php echo nl2br(htmlspecialchars($exam['report_text'])); ?></em>
-                                <?php endif; ?>
-                            </li>
-                        <?php endforeach; ?>
-                    </ul>
-                <?php endif; ?>
+                <?php if (!empty($ordered_lab_tests)): ?> <h5>已开检验单:</h5> <ul class="ordered-items-list"> <?php foreach($ordered_lab_tests as $test): ?> <li><?php echo htmlspecialchars($test['item_name']); ?> (价格: <?php echo number_format($test['price_at_order'], 2); ?>元) - 状态: <span class="status-<?php echo htmlspecialchars($test['status']); ?>"><?php echo htmlspecialchars($status_map[$test['status']] ?? $test['status']); ?></span><?php if(!empty($test['result_text'])): ?><br><em>结果: <?php echo nl2br(htmlspecialchars($test['result_text'])); ?></em><?php endif; ?></li> <?php endforeach; ?> </ul> <?php endif; ?>
+                <?php if (!empty($ordered_imaging_exams)): ?> <h5 style="margin-top:15px;">已开检查单:</h5> <ul class="ordered-items-list"> <?php foreach($ordered_imaging_exams as $exam): ?> <li><?php echo htmlspecialchars($exam['item_name']); ?> (价格: <?php echo number_format($exam['price_at_order'], 2); ?>元) - 状态: <span class="status-<?php echo htmlspecialchars($exam['status']); ?>"><?php echo htmlspecialchars($status_map[$exam['status']] ?? $exam['status']); ?></span><?php if(!empty($exam['report_text'])): ?><br><em>报告: <?php echo nl2br(htmlspecialchars($exam['report_text'])); ?></em><?php endif; ?></li> <?php endforeach; ?> </ul> <?php endif; ?>
+                <?php if (!empty($ordered_prescriptions)): ?> <h5 style="margin-top:15px;">已开处方:</h5> <?php foreach($ordered_prescriptions as $prescription): ?> <div class="prescription-summary"> <p><strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> (总价: <?php echo number_format($prescription['total_price'], 2); ?>元) - 状态: <span class="status-<?php echo htmlspecialchars($prescription['status']); ?>"><?php echo htmlspecialchars($status_map[$prescription['status']] ?? $prescription['status']); ?></span> (支付: <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription['payment_status']] ?? $prescription['payment_status']); ?></span>)</p> <?php if(!empty($prescription['prescription_text'])): ?><p><em>备注: <?php echo nl2br(htmlspecialchars($prescription['prescription_text'])); ?></em></p><?php endif; ?> <ul class="ordered-items-list drug-details-list"> <?php foreach($prescription['details'] as $detail): ?> <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) - 数量: <?php echo htmlspecialchars($detail['quantity']); ?> <?php echo htmlspecialchars($detail['unit_at_order']); ?>, 单价: <?php echo number_format($detail['price_at_order'], 2); ?>元<br> 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?> <?php if(!empty($detail['notes'])): ?><i>备注: <?php echo htmlspecialchars($detail['notes']); ?></i><?php endif; ?> </li> <?php endforeach; ?> </ul> </div> <?php endforeach; ?> <?php endif; ?>
             <?php endif; ?>
         </div>
     </div>
@@ -221,7 +157,6 @@ $status_map = [
     .doctor-consultation-page .page-header h2 { margin-bottom: 0; flex-grow: 1;}
     .doctor-consultation-page .page-header .header-info { display: flex; gap: 20px; font-size: 0.9em; color: var(--text-color-secondary); margin-left:auto; margin-right: 20px;}
     .doctor-consultation-page .page-header .header-info strong { color: var(--text-color-primary); }
-
     .patient-info-bar { display: flex; flex-wrap: wrap; gap: 15px 25px; padding: 10px 15px; background-color: var(--bg-color-table-row-even); border-radius: 6px; margin-bottom: 25px; font-size: 0.95em; }
     .patient-info-bar .info-item { color: var(--text-color-secondary); }
     .patient-info-bar .info-item strong { color: var(--text-color-primary); }
@@ -230,47 +165,210 @@ $status_map = [
     html[data-theme='dark'] .medical-record-form fieldset[disabled] { background-color: var(--bg-color-input-disabled-fieldset, #333); }
     .medical-record-form legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.2em; }
     .medical-record-form textarea { min-height: 60px; resize: vertical; }
+    .form-control-readonly { background-color: var(--bg-color-input-disabled) !important; color: var(--text-color-input-disabled) !important; border-color: var(--border-color-input-disabled) !important; cursor: not-allowed; opacity: 0.7; }
     .form-actions.main-actions { margin-top: 25px; padding-top: 20px; border-top: 1px solid var(--border-color-light); display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
     .results-section h4 { font-size: 1.3em; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color-light); }
     .btn-light { color: var(--text-color-primary); background-color: var(--bg-color-table-header); border-color: var(--border-color-light); }
     .btn-light:hover { background-color: var(--bg-color-table-row-hover); }
-    .status-finalized, .status-consultation_completed { color: var(--status-active-color); } /* 示例 */
-    .status-draft, .status-in_consultation, .status-awaiting_consultation { color: #fd7e14; } /* 示例：橙色表示进行中 */
-    .order-form fieldset { border-color: var(--link-color); } /* 给开单表单一个不同的边框颜色以区分 */
-    .item-selection-group {
-        max-height: 250px;
-        overflow-y: auto;
-        border: 1px solid var(--border-color-input);
-        padding: 10px;
-        border-radius: 4px;
-        background-color: var(--bg-color-input);
-    }
+    .status-finalized, .status-consultation_completed, .status-completed, .status-dispensed, .status-administered { color: var(--status-active-color); }
+    .status-draft, .status-in_consultation, .status-awaiting_consultation, .status-pending, .status-awaiting_sample, .status-sampled, .status-awaiting_exam, .status-pending_exam, .status-processing, .status-pending_pharmacy, .status-pending_nursing { color: #fd7e14; }
+    .status-cancelled, .status-refunded { color: var(--status-inactive-color); }
+    .order-form fieldset { border-color: var(--link-color); }
+    .item-selection-group { max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color-input); padding: 10px; border-radius: 4px; background-color: var(--bg-color-input); }
     .item-selection-group .checkbox-item { display: block; margin-bottom: 8px; }
     .item-selection-group .checkbox-item input[type="checkbox"] { margin-right: 8px; }
     .ordered-items-list { list-style: none; padding-left: 0; }
-    .ordered-items-list li {
-        background-color: var(--bg-color-table-row-even);
-        padding: 8px 12px;
-        margin-bottom: 5px;
-        border-radius: 4px;
-        border: 1px solid var(--border-color-light);
-        font-size: 0.9em;
-    }
+    .ordered-items-list li { background-color: var(--bg-color-table-row-even); padding: 8px 12px; margin-bottom: 5px; border-radius: 4px; border: 1px solid var(--border-color-light); font-size: 0.9em; }
     .ordered-items-list li em { color: var(--text-color-secondary); font-size: 0.9em; }
+    
+    .prescription-item-row { 
+        display: grid; /* 使用 Grid 布局 */
+        grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); /* 响应式列 */
+        gap: 10px; 
+        align-items: end; /* 底部对齐 */
+        border-bottom: 1px dashed var(--border-color-light); 
+        padding-bottom: 10px; 
+        margin-bottom: 10px; 
+    }
+    .prescription-item-row:last-child { border-bottom: none; }
+    .prescription-item-row .form-group { 
+        margin-bottom: 0; 
+        display: flex; 
+        flex-direction: column; 
+    }
+    .prescription-item-row .form-group label { 
+        margin-bottom: 3px; 
+        font-size: 0.85em; 
+        color: var(--text-color-secondary); 
+    }
+    .prescription-item-row .drug-select { grid-column: span 2; /* 药品选择占两列 */ min-width: 250px; }
+    .prescription-item-row .drug-quantity { /* 数量和单位 */ }
+    .prescription-item-row .drug-quantity .input-with-unit { display: flex; align-items: baseline; /* 基线对齐 */ }
+    .prescription-item-row .drug-quantity input[type="number"] { width: 60px; margin-right: 5px; padding: 0.25rem 0.3rem; font-size: .875rem; }
+    .prescription-item-row .drug-unit { font-size: 0.9em; color: var(--text-color-secondary); white-space: nowrap; }
+    .prescription-item-row .stock-warning { display: block; font-size: 0.8em; color: red; margin-top: 2px; min-height: 1em; }
+    .prescription-item-row .drug-dosage, 
+    .prescription-item-row .drug-frequency, 
+    .prescription-item-row .drug-route { /* 这些可以保持默认的 grid-column: auto */ }
+    .prescription-item-row .drug-notes { grid-column: span 2; /* 备注占两列 */ }
+    .prescription-item-row .drug-action { justify-self: end; /* 移除按钮靠右 */}
+
+    .form-control-sm { padding: 0.25rem 0.5rem; font-size: .875rem; border-radius: 0.2rem; }
+    .prescription-summary { border: 1px solid var(--border-color-input); border-radius: 5px; padding:10px; margin-bottom:15px; }
+    .prescription-summary > p { margin: 5px 0; font-size: 0.95em;}
+    .drug-details-list li { background-color: transparent; border:none; padding-left: 15px; font-size:0.9em; margin-bottom:3px;}
+    .drug-details-list li i { display:block; margin-left:10px; color: var(--text-color-secondary); font-size:0.9em;}
 </style>
 <script>
-    function toggleOrderForm(formId) {
-        const formElement = document.getElementById(formId);
-        const otherFormId = formId === 'labOrderForm' ? 'imagingOrderForm' : 'labOrderForm';
-        const otherFormElement = document.getElementById(otherFormId);
+    let prescriptionItemIndex = 0; 
 
-        if (formElement) {
-            if (formElement.style.display === 'none') {
-                formElement.style.display = 'block';
-                if (otherFormElement) otherFormElement.style.display = 'none'; // 关闭另一个表单
-            } else {
-                formElement.style.display = 'none';
+    function toggleOrderForm(formId) {
+        const forms = ['labOrderForm', 'imagingOrderForm', 'prescriptionOrderForm'];
+        forms.forEach(id => {
+            const el = document.getElementById(id);
+            if (el) {
+                if (id === formId) {
+                    el.style.display = (el.style.display === 'none') ? 'block' : 'none';
+                } else {
+                    el.style.display = 'none'; 
+                }
             }
+        });
+    }
+
+    function addPrescriptionItem() {
+        prescriptionItemIndex++;
+        const container = document.getElementById('prescriptionItemsContainer');
+        const newItemRow = document.createElement('div');
+        newItemRow.classList.add('prescription-item-row');
+        
+        let drugOptionsHTML = '<option value="">--选择药品--</option>';
+        <?php if(!empty($drug_options)): foreach($drug_options as $drug): ?>
+            drugOptionsHTML += `<option value="<?php echo $drug['id']; ?>" 
+                data-price="<?php echo $drug['price']; ?>" 
+                data-unit="<?php echo htmlspecialchars($drug['unit'] ?? ''); ?>" 
+                data-strength="<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>"
+                data-dosage_form_default="<?php echo htmlspecialchars($drug['dosage_form'] ?? ''); ?>"
+                data-route_default="<?php echo htmlspecialchars($drug['route_of_administration'] ?? ''); ?>"
+                data-frequency_default="<?php echo htmlspecialchars($drug['frequency'] ?? ''); ?>"
+                data-stock="<?php echo htmlspecialchars($drug['stock'] ?? 0); ?>"
+            ><?php echo htmlspecialchars($drug['name']); ?> (<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>) - 库存:<?php echo htmlspecialchars($drug['stock'] ?? 0);?></option>`;
+        <?php endforeach; endif; ?>
+
+        newItemRow.innerHTML = `
+            <div class="form-group drug-select"> <label>药品名称:</label> <select name="prescription_items[${prescriptionItemIndex}][drug_id]" class="drug-select-input" onchange="updateDrugInfo(this, ${prescriptionItemIndex})"> ${drugOptionsHTML} </select> </div>
+            <div class="form-group drug-quantity"><label>数量:</label><div class="input-with-unit"><input type="number" name="prescription_items[${prescriptionItemIndex}][quantity]" min="1" value="1" class="form-control-sm drug-quantity-input" data-row-index="${prescriptionItemIndex}" oninput="checkStock(this, ${prescriptionItemIndex})"> <span class="drug-unit" id="drug-unit-${prescriptionItemIndex}"></span></div><span class="stock-warning" id="stock-warning-${prescriptionItemIndex}"></span></div>
+            <div class="form-group drug-dosage"><label>单次剂量:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][dosage]" placeholder="如: 1片" class="form-control-sm drug-dosage-input"></div>
+            <div class="form-group drug-frequency"><label>频次:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][frequency]" placeholder="如: Tid" class="form-control-sm drug-frequency-input"></div>
+            <div class="form-group drug-route"><label>途径:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][route]" placeholder="如: 口服" class="form-control-sm drug-route-input"></div>
+            <div class="form-group drug-notes"><label>备注:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][notes]" class="form-control-sm"></div>
+            <div class="form-group drug-action"><button type="button" class="btn btn-danger btn-xs remove-prescription-item" onclick="removePrescriptionItem(this)">移除</button></div>
+        `;
+        container.appendChild(newItemRow);
+    }
+
+    function removePrescriptionItem(button) {
+        const itemRow = button.closest('.prescription-item-row');
+        if (document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row').length > 1) {
+            if (itemRow) {
+                itemRow.remove();
+                checkAllStocksAndUpdateSubmitButton(); 
+            }
+        } else {
+            alert("至少需要保留一项药品。");
         }
     }
+    
+    function updateDrugInfo(selectElement, rowIndex) {
+        const selectedOption = selectElement.options[selectElement.selectedIndex];
+        const row = selectElement.closest('.prescription-item-row');
+        const unitSpan = row.querySelector(`#drug-unit-${rowIndex}`);
+        const dosageInput = row.querySelector('.drug-dosage-input');
+        const frequencyInput = row.querySelector('.drug-frequency-input');
+        const routeInput = row.querySelector('.drug-route-input');
+        const quantityInput = row.querySelector('.drug-quantity-input');
+        
+        if (unitSpan && selectedOption && selectedOption.value !== "") {
+            unitSpan.textContent = selectedOption.dataset.unit || '';
+            if(dosageInput) dosageInput.value = ''; // 清空，让医生手动填写单次剂量
+            if(frequencyInput) frequencyInput.value = selectedOption.dataset.frequency_default || '';
+            if(routeInput) routeInput.value = selectedOption.dataset.route_default || '';
+            checkStock(quantityInput, rowIndex); 
+        } else if (unitSpan) {
+            unitSpan.textContent = '';
+            if(dosageInput) dosageInput.value = '';
+            if(frequencyInput) frequencyInput.value = '';
+            if(routeInput) routeInput.value = '';
+            const stockWarningSpan = row.querySelector(`#stock-warning-${rowIndex}`);
+            if(stockWarningSpan) stockWarningSpan.textContent = '';
+            checkAllStocksAndUpdateSubmitButton(); 
+        }
+    }
+
+    function checkStock(quantityInput, rowIndex) {
+        const row = quantityInput.closest('.prescription-item-row');
+        const drugSelect = row.querySelector('.drug-select-input');
+        const selectedOption = drugSelect.options[drugSelect.selectedIndex];
+        const stockWarningSpan = row.querySelector(`#stock-warning-${rowIndex}`);
+        
+        if (selectedOption && selectedOption.value !== "" && stockWarningSpan) {
+            const stock = parseInt(selectedOption.dataset.stock || '0');
+            const quantity = parseInt(quantityInput.value);
+
+            if (quantity > stock) {
+                stockWarningSpan.textContent = `库存不足 (仅剩 ${stock})`;
+            } else {
+                stockWarningSpan.textContent = '';
+            }
+        } else if (stockWarningSpan) {
+            stockWarningSpan.textContent = '';
+        }
+        checkAllStocksAndUpdateSubmitButton(); 
+    }
+
+    function checkAllStocksAndUpdateSubmitButton() {
+        const submitButton = document.getElementById('submitPrescriptionBtn');
+        if (!submitButton) return;
+
+        let allItemsStockSufficient = true;
+        const allDrugRows = document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row');
+        
+        if (allDrugRows.length === 0) { // 如果没有药品行
+            allItemsStockSufficient = false; // 处方不能为空
+        } else {
+            allDrugRows.forEach(row => {
+                const drugSelect = row.querySelector('.drug-select-input');
+                const quantityInput = row.querySelector('.drug-quantity-input');
+                const selectedOption = drugSelect.options[drugSelect.selectedIndex];
+
+                if (!selectedOption || selectedOption.value === "") { // 必须选择药品
+                    allItemsStockSufficient = false;
+                    return; // 跳出当前 forEach 迭代
+                }
+                if (!quantityInput || parseInt(quantityInput.value) <=0 ) { // 数量必须大于0
+                     allItemsStockSufficient = false;
+                     return;
+                }
+
+                const stock = parseInt(selectedOption.dataset.stock || '0');
+                const quantity = parseInt(quantityInput.value);
+                if (quantity > stock) {
+                    allItemsStockSufficient = false;
+                }
+            });
+        }
+        submitButton.disabled = !allItemsStockSufficient;
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        const firstDrugSelect = document.querySelector('.drug-select-input');
+        if (firstDrugSelect) {
+            updateDrugInfo(firstDrugSelect, 0);
+            if (document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row').length <= 1) {
+                const firstRemoveButton = firstDrugSelect.closest('.prescription-item-row').querySelector('.remove-prescription-item');
+                if(firstRemoveButton) firstRemoveButton.style.display = 'none';
+            }
+        }
+        checkAllStocksAndUpdateSubmitButton(); 
+    });
 </script>

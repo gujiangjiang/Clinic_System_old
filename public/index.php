@@ -1,29 +1,20 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本21 - 添加医生开具检验/检查单路由)
+// 描述: 应用程序主入口文件 (版本23 - 完整无省略代码，包含所有当前模块的路由)
 
-// 引入应用程序全局配置文件，此文件应包含会话启动等
 require_once __DIR__ . '/../config/app.php';
-// 引入数据库连接和初始化辅助函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
-// 引入认证相关的辅助函数 (如登录检查、获取用户角色等)
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
+require_once __DIR__ . '/../app/controllers/AdminController.php';
+require_once __DIR__ . '/../app/controllers/DepartmentController.php';
+require_once __DIR__ . '/../app/controllers/ItemController.php';
+require_once __DIR__ . '/../app/controllers/ReceptionController.php';
+require_once __DIR__ . '/../app/controllers/DoctorController.php';
+require_once __DIR__ . '/../app/controllers/DrugController.php';
 
-// 引入所有模块的控制器文件
-require_once __DIR__ . '/../app/controllers/AdminController.php'; // 管理员模块控制器
-require_once __DIR__ . '/../app/controllers/DepartmentController.php'; // 科室管理控制器
-require_once __DIR__ . '/../app/controllers/ItemController.php'; // 检查/检验项目管理控制器
-require_once __DIR__ . '/../app/controllers/ReceptionController.php'; // 挂号收费模块控制器
-require_once __DIR__ . '/../app/controllers/DoctorController.php'; // 医生工作站模块控制器
-require_once __DIR__ . '/../app/controllers/DrugController.php'; // 药品管理控制器
-
-// 获取数据库连接实例 (此函数内部处理数据库和表的自动创建)
 $pdo = get_pdo_connection();
-if (!$pdo) { 
-    die("发生严重错误，无法连接到数据库。请联系管理员。"); 
-}
+if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
-// 初始化站点设置变量
 $site_settings = []; 
 try {
     if (!function_exists('getSystemSettings')) {
@@ -31,13 +22,9 @@ try {
     }
     $site_settings = getSystemSettings($pdo);
 
-    if (!$site_settings) { 
-        die("系统配置错误，无法加载基本设置，请联系管理员。"); 
-    }
+    if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
 
-    if (!empty($site_settings['timezone'])) { 
-        date_default_timezone_set($site_settings['timezone']); 
-    }
+    if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
     
     $hospital_name_const = $site_settings['hospital_name'] ?? APP_NAME;
     define('HOSPITAL_NAME', $hospital_name_const);
@@ -60,7 +47,7 @@ try {
 $page = $_GET['page'] ?? 'dashboard';
 
 if ($page !== 'login' && $page !== 'setup_admin') {
-    if (!is_logged_in()) { 
+    if (!is_logged_in()) {
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
@@ -149,61 +136,51 @@ $current_user_id = get_current_user_id();
                 if (user_has_role('admin')) {
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
-                        // 用户管理
                         case 'admin_users': admin_users_list($pdo); break;
                         case 'admin_add_user': admin_add_user_form($pdo); break;
                         case 'admin_create_user_action': admin_create_user($pdo); break;
                         case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_user_action': admin_update_user($pdo); break;
                         case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 科室管理
                         case 'admin_departments': admin_departments_list($pdo); break;
                         case 'admin_add_department': admin_add_department_form($pdo); break;
                         case 'admin_create_department_action': admin_create_department($pdo); break;
                         case 'admin_edit_department': admin_edit_department_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_department_action': admin_update_department($pdo); break;
                         case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 系统设置
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
                         case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
-                        // 项目与药品设置 主面板
                         case 'admin_items_dashboard': admin_items_dashboard($pdo); break; 
-                        // 检验项目分类
                         case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
                         case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
                         case 'admin_create_lab_test_category_action': admin_create_lab_test_category($pdo); break;
                         case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_lab_test_category_action': admin_update_lab_test_category($pdo); break;
                         case 'admin_delete_lab_test_category_action': admin_delete_lab_test_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 检验项目
                         case 'admin_lab_test_items': admin_lab_test_items_list($pdo); break;
                         case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); break;
                         case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
                         case 'admin_edit_lab_test_item': admin_edit_lab_test_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
                         case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 检查项目分类
                         case 'admin_imaging_exam_categories': admin_imaging_exam_categories_list($pdo); break;
                         case 'admin_add_imaging_exam_category': admin_add_imaging_exam_category_form($pdo); break;
                         case 'admin_create_imaging_exam_category_action': admin_create_imaging_exam_category($pdo); break;
                         case 'admin_edit_imaging_exam_category': admin_edit_imaging_exam_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_imaging_exam_category_action': admin_update_imaging_exam_category($pdo); break;
                         case 'admin_delete_imaging_exam_category_action': admin_delete_imaging_exam_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 检查项目
                         case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); break;
                         case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); break;
                         case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
                         case 'admin_edit_imaging_exam_item': admin_edit_imaging_exam_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_imaging_exam_item_action': admin_update_imaging_exam_item($pdo); break;
                         case 'admin_delete_imaging_exam_item_action': admin_delete_imaging_exam_item($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 药品分类管理
                         case 'admin_drug_categories': admin_drug_categories_list($pdo); break;
                         case 'admin_add_drug_category': admin_add_drug_category_form($pdo); break;
                         case 'admin_create_drug_category_action': admin_create_drug_category($pdo); break;
                         case 'admin_edit_drug_category': admin_edit_drug_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_drug_category_action': admin_update_drug_category($pdo); break;
                         case 'admin_delete_drug_category_action': admin_delete_drug_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 药品信息管理
                         case 'admin_drugs': admin_drugs_list($pdo); break;
                         case 'admin_add_drug': admin_add_drug_form($pdo); break;
                         case 'admin_create_drug_action': admin_create_drug($pdo); break;
@@ -216,7 +193,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                     switch ($page) {
+                    switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
                             reception_register_form($pdo);
@@ -227,7 +204,7 @@ $current_user_id = get_current_user_id();
                         case 'reception_process_registration_action': 
                             reception_process_registration($pdo); 
                             break;
-                        case 'reception_confirm_payment_action': // 用于登记页的挂号费确认
+                        case 'reception_confirm_payment_action': 
                             reception_confirm_payment($pdo); 
                             break;
                         case 'reception_appointments': 
@@ -239,10 +216,10 @@ $current_user_id = get_current_user_id();
                         case 'reception_process_refund_action': 
                             reception_process_refund_action($pdo);
                             break;
-                        case 'reception_billing': // 新增：患者缴费页面
+                        case 'reception_billing': 
                             reception_billing_form($pdo);
                             break;
-                        case 'reception_process_bill_payment_action': // 新增：处理缴费动作
+                        case 'reception_process_bill_payment_action': 
                             reception_process_bill_payment_action($pdo);
                             break;
                         default: 
@@ -276,16 +253,15 @@ $current_user_id = get_current_user_id();
                         case 'doctor_process_transfer_department_action': 
                             doctor_process_transfer_department_action($pdo);
                             break;
-                        // 新增：处理开具医嘱的动作路由
                         case 'doctor_order_lab_test_action':
                             doctor_order_lab_test_action($pdo);
                             break;
                         case 'doctor_order_imaging_exam_action':
                             doctor_order_imaging_exam_action($pdo);
                             break;
-                        // case 'doctor_order_prescription_action': // 处方后续添加
-                        //    doctor_order_prescription_action($pdo);
-                        //    break;
+                        case 'doctor_order_prescription_action': 
+                            doctor_order_prescription_action($pdo);
+                            break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
                             break;
@@ -305,9 +281,6 @@ $current_user_id = get_current_user_id();
         </div>
     </div>
 <script>
-    /**
-     * 切换侧边栏的显示/隐藏状态。
-     */
     function toggleSidebar() {
         const sidebar = document.querySelector('.sidebar');
         if (sidebar) {
@@ -318,10 +291,6 @@ $current_user_id = get_current_user_id();
         }
     }
 
-    /**
-     * 更改当前页面的主题，并将用户的偏好发送到服务器保存。
-     * @param {string} theme - 要应用的主题 ('auto', 'light', 'dark')。
-     */
     function changeTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         const xhr = new XMLHttpRequest();
@@ -342,9 +311,6 @@ $current_user_id = get_current_user_id();
         xhr.send("theme=" + encodeURIComponent(theme));
     }
 
-    /**
-     * 根据用户在主题选择器中的选择（特别是 'auto'）和操作系统的颜色偏好来应用主题。
-     */
     function applySystemThemePreference() {
         const themeSelect = document.getElementById('theme_select');
         if (!themeSelect) return; 

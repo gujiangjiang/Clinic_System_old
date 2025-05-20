@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本8 - 修正已开具项目状态更新和获取逻辑)
+// 描述: 挂号/就诊记录模型 (版本10 - 修正获取已开具项目及创建时日志)
 
 /**
  * 生成新的门诊号。
@@ -124,7 +124,6 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         ];
     }
 
-    // 检验项目：只查询 status 为 'pending' (待收费) 的
     $labSql = "SELECT olt.id, olt.price_at_order, lti.name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
@@ -139,7 +138,6 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         ];
     }
 
-    // 检查项目：只查询 status 为 'pending' (待收费) 的
     $imgSql = "SELECT oie.id, oie.price_at_order, iei.name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
@@ -151,6 +149,22 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'item_type' => 'imaging_exam', 'item_name' => htmlspecialchars($imgItem['name']),
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
             'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id'
+        ];
+    }
+
+    $prescSql = "SELECT id, total_price, created_at 
+                 FROM prescriptions 
+                 WHERE appointment_id = ? AND payment_status = 'pending'";
+    $prescStmt = $pdo->prepare($prescSql);
+    $prescStmt->execute([$appointmentId]);
+    while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
+        $billableItems[] = [
+            'item_type' => 'prescription',
+            'item_name' => '处方药品费 (处方号: #' . htmlspecialchars($prescItem['id']) . ', 开具于: ' . date('Y-m-d H:i', strtotime($prescItem['created_at'])) . ')',
+            'quantity' => 1, 
+            'price' => (float)$prescItem['total_price'],
+            'item_ordered_id' => $prescItem['id'], 
+            'item_table_pk_name' => 'id' 
         ];
     }
     return $billableItems;
@@ -174,25 +188,23 @@ function markOrderedItemsAsPaid(PDO $pdo, array $paidItems, int $appointmentId):
             
             if ($item['item_type'] === 'registration') {
                 if (function_exists('confirmAppointmentPayment')) {
-                    // confirmAppointmentPayment 内部会处理 appointments 表的 status 和 payment_status
-                    if(!confirmAppointmentPayment($pdo, $itemId)){ // $itemId is appointmentId
+                    if(!confirmAppointmentPayment($pdo, $itemId)){
                         throw new Exception("确认挂号费支付失败 (ID: {$itemId})");
                     }
                 }
             } elseif ($item['item_type'] === 'lab_test') {
-                // 已付费，等待采样
                 $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND status = 'pending'");
                 $stmt->execute([$itemId]);
-                if ($stmt->rowCount() == 0) {
-                     error_log("更新已支付检验项目状态失败或状态不符 (ID: {$itemId})");
-                     // 可以选择抛出异常或仅记录日志，取决于业务是否严格要求所有项目都成功更新
-                }
             } elseif ($item['item_type'] === 'imaging_exam') {
-                // 已付费，等待检查
                 $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND status = 'pending'");
                 $stmt->execute([$itemId]);
-                 if ($stmt->rowCount() == 0) {
-                     error_log("更新已支付检查项目状态失败或状态不符 (ID: {$itemId})");
+            } elseif ($item['item_type'] === 'prescription') {
+                if (function_exists('updatePrescriptionPaymentStatus')) { 
+                    if (!updatePrescriptionPaymentStatus($pdo, $itemId, 'paid')) {
+                         throw new Exception("更新处方 (ID: {$itemId}) 支付状态失败。");
+                    }
+                } else {
+                    error_log("markOrderedItemsAsPaid: updatePrescriptionPaymentStatus 函数未找到。");
                 }
             }
         }
@@ -213,8 +225,8 @@ function markOrderedItemsAsPaid(PDO $pdo, array $paidItems, int $appointmentId):
  */
 function createOrderedLabTest(PDO $pdo, array $data) {
     if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
-        empty($data['lab_test_item_id']) || !isset($data['price_at_order']) || empty($data['ordered_by_doctor_id'])) {
-        error_log("创建已开具检验项目失败：缺少必要字段。");
+        empty($data['lab_test_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) { // ordered_by_doctor_id可以为0(admin)
+        error_log("创建已开具检验项目失败：缺少必要字段。传入数据: " . print_r($data, true));
         return false;
     }
     $sql = "INSERT INTO ordered_lab_tests 
@@ -235,7 +247,7 @@ function createOrderedLabTest(PDO $pdo, array $data) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        error_log("创建已开具检验项目数据库操作失败: " . $e->getMessage());
+        error_log("创建已开具检验项目数据库操作失败 (Item ID: {$data['lab_test_item_id']}): " . $e->getMessage());
         return false;
     }
 }
@@ -248,8 +260,8 @@ function createOrderedLabTest(PDO $pdo, array $data) {
  */
 function createOrderedImagingExam(PDO $pdo, array $data) {
     if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
-        empty($data['imaging_exam_item_id']) || !isset($data['price_at_order']) || empty($data['ordered_by_doctor_id'])) {
-        error_log("创建已开具检查项目失败：缺少必要字段。");
+        empty($data['imaging_exam_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) {
+        error_log("创建已开具检查项目失败：缺少必要字段。传入数据: " . print_r($data, true));
         return false;
     }
     $sql = "INSERT INTO ordered_imaging_exams 
@@ -270,7 +282,7 @@ function createOrderedImagingExam(PDO $pdo, array $data) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        error_log("创建已开具检查项目数据库操作失败: " . $e->getMessage());
+        error_log("创建已开具检查项目数据库操作失败 (Item ID: {$data['imaging_exam_item_id']}): " . $e->getMessage());
         return false;
     }
 }
@@ -305,11 +317,14 @@ function getOrderedLabTestsForAppointment(PDO $pdo, int $appointmentId): array {
  */
 function getOrderedImagingExamsForAppointment(PDO $pdo, int $appointmentId): array {
     try {
-        $sql = "SELECT oie.*, iei.name as item_name 
+        // 修正：JOIN imaging_exam_categories 以获取分类名，如果需要显示的话
+        // 或者只选择 imaging_exam_items 中的描述
+        $sql = "SELECT oie.*, iei.name as item_name, iei.description as item_description, iec.name as category_name
                 FROM ordered_imaging_exams oie
                 JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+                LEFT JOIN imaging_exam_categories iec ON iei.category_id = iec.id 
                 WHERE oie.appointment_id = ?
-                ORDER BY oie.created_at DESC"; // 修正: 之前是 oie.category，但 imaging_exam_items 没有 category 列
+                ORDER BY oie.created_at DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$appointmentId]);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
