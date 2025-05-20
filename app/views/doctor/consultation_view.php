@@ -1,15 +1,28 @@
 <?php
 // 文件路径: app/views/doctor/consultation_view.php
-// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本3 - 诊毕后病历只读)
+// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本5 - 显示正确的医生/科室信息)
 
-$current_department_name = $_SESSION['current_doctor_department_name'] ?? '未知科室';
+// 由 DoctorController 中的 doctor_consultation_page 函数加载
+// 控制器应传递:
+// $page_title
+// $appointment_details (包含当前预约的详细信息和患者信息)
+// $medical_record (病历记录)
+// $doctor_info (当前登录医生的信息，包含 full_name 和 title)
+// $current_working_department_name (医生当前选择的工作科室名称)
 
+
+// 从 $appointment_details 获取患者信息
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
 $patient_age = htmlspecialchars($appointment_details['patient_age'] ?? '未知');
 $patient_gender_from_db = $appointment_details['patient_gender'] ?? '未知';
 $outpatient_id = htmlspecialchars($appointment_details['full_outpatient_id'] ?? '未知');
 $appointment_id_val = htmlspecialchars($appointment_details['appointment_id'] ?? '');
-$patient_id_val = htmlspecialchars($appointment_details['patient_id'] ?? '');
+$patient_id_val = htmlspecialchars($appointment_details['patient_id'] ?? ''); // 确保这个也从 $appointment_details 获取
+
+// 从 $doctor_info 获取医生信息 (由控制器准备)
+$doctor_display_name = htmlspecialchars($doctor_info['full_name'] ?? ($_SESSION['full_name'] ?? $_SESSION['username'] ?? '未知医生'));
+$doctor_title_display = !empty($doctor_info['title']) ? htmlspecialchars($doctor_info['title']) : '';
+$doctor_signature_text = $doctor_display_name; // 医生签名默认为全名
 
 $medical_record_status = $medical_record['status'] ?? 'draft';
 $is_record_finalized = ($medical_record_status === 'finalized');
@@ -20,20 +33,30 @@ $past_medical_history_val = htmlspecialchars($medical_record['past_medical_histo
 $physical_examination_val = htmlspecialchars($medical_record['physical_examination'] ?? '');
 $preliminary_diagnosis_text_val = htmlspecialchars($medical_record['preliminary_diagnosis_text'] ?? '');
 $medical_record_id_val = htmlspecialchars($medical_record['id'] ?? ''); 
-$doctor_signature_val = htmlspecialchars($medical_record['doctor_signature'] ?? ($_SESSION['full_name'] ?? $_SESSION['username'] ?? ''));
+// 病历中的医生签名优先，如果为空（新病历），则使用当前医生全名
+$doctor_signature_val = htmlspecialchars($medical_record['doctor_signature'] ?: $doctor_signature_text);
+
 
 $gender_display_map = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patient_gender_from_db;
+
+$status_map = [ /* 定义在 consultation_view.php 内部，或者从 helper 引入 */
+    'pending_payment' => '等待缴费', 'awaiting_consultation' => '等待就诊',
+    'in_consultation' => '就诊中', 'consultation_completed' => '就诊完毕',
+    'cancelled' => '已取消', 'refunded' => '已退费'
+];
 
 ?>
 <div class="doctor-consultation-page">
     <div class="page-header">
         <h2><?php echo htmlspecialchars($page_title ?? '患者就诊'); ?></h2>
+        <div class="header-info">
+            <span>当前科室: <strong><?php echo htmlspecialchars($current_working_department_name); ?></strong></span>
+            <span>当前医生: <strong><?php echo $doctor_display_name; ?><?php echo $doctor_title_display ? ' (' . $doctor_title_display . ')' : ''; ?></strong></span>
+        </div>
         <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patient_list" class="btn btn-sm btn-outline-secondary">
-            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-left-circle" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;">
-                <path fill-rule="evenodd" d="M1 8a7 7 0 1 0 14 0A7 7 0 0 0 1 8m15 0A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-4.5-.5a.5.5 0 0 1 0 1H5.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L5.707 7.5z"/>
-            </svg>
-            返回患者列表 (<?php echo htmlspecialchars($current_department_name); ?>)
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-left-circle" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;"><path fill-rule="evenodd" d="M1 8a7 7 0 1 0 14 0A7 7 0 0 0 1 8m15 0A8 8 0 1 1 0 8a8 8 0 0 1 16 0m-4.5-.5a.5.5 0 0 1 0 1H5.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L5.707 7.5z"/></svg>
+            返回患者列表
         </a>
     </div>
 
@@ -42,6 +65,9 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
     <?php endif; ?>
     <?php if (isset($_SESSION['error_message'])): ?>
         <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
+    <?php endif; ?>
+    <?php if (isset($_SESSION['info_message'])): ?>
+        <div class="message info-message"><?php echo $_SESSION['info_message']; unset($_SESSION['info_message']); ?></div>
     <?php endif; ?>
 
     <?php if ($is_record_finalized): ?>
@@ -53,8 +79,9 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
         <div class="info-item"><strong>姓名:</strong> <?php echo $patient_name; ?></div>
         <div class="info-item"><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
         <div class="info-item"><strong>年龄:</strong> <?php echo $patient_age; ?> 岁</div>
-        <div class="info-item"><strong>就诊科室:</strong> <?php echo htmlspecialchars($appointment_details['department_name'] ?? $current_department_name); ?></div>
+        <div class="info-item"><strong>就诊科室:</strong> <?php echo htmlspecialchars($appointment_details['department_name'] ?? $current_working_department_name); ?></div>
         <div class="info-item"><strong>病历状态:</strong> <span class="status-<?php echo $medical_record_status; ?>"><?php echo $medical_record_status === 'finalized' ? '已定稿' : '草稿'; ?></span></div>
+        <div class="info-item"><strong>就诊状态:</strong> <span class="status-<?php echo htmlspecialchars($appointment_details['appointment_status'] ?? ''); ?>"><?php echo htmlspecialchars($status_map[$appointment_details['appointment_status']] ?? ($appointment_details['appointment_status'] ?? '未知')); ?></span></div>
     </div>
 
     <form id="medicalRecordForm" action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_save_medical_record_action" method="POST" class="form-styled medical-record-form">
@@ -64,7 +91,7 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
             <input type="hidden" name="medical_record_id" value="<?php echo $medical_record_id_val; ?>">
         <?php endif; ?>
 
-        <fieldset <?php echo $is_record_finalized ? 'disabled' : ''; /* 禁用整个fieldset */ ?>>
+        <fieldset <?php echo $is_record_finalized ? 'disabled' : ''; ?>>
             <legend>门（急）诊病历</legend>
             <div class="form-group">
                 <label for="chief_complaint">主诉 <span class="required">*</span></label>
@@ -94,19 +121,19 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
         
         <div class="form-actions main-actions">
             <?php if (!$is_record_finalized): ?>
-                <button type="submit" name="save_record" class="btn btn-primary">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-save" viewBox="0 0 16 16" style="margin-right:5px; vertical-align: text-bottom;"><path d="M2 1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1H9.5a1 1 0 0 0-1 1v7.293l2.646-2.647a.5.5 0 0 1 .708.708l-3.5 3.5a.5.5 0 0 1-.708 0l-3.5-3.5a.5.5 0 1 1 .708-.708L7.5 9.293V2a2 2 0 0 1 2-2H14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H2a2 2 0 0 1-2-2V2a2 2 0 0 1 2-2h2.5a.5.5 0 0 1 0 1z"/></svg>
-                    保存病历
-                </button>
-                <button type="submit" name="finish_consultation" class="btn btn-success" onclick="return confirm('确定结束本次就诊吗？结束后病历将最终确定。');">
-                     <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-check-circle" viewBox="0 0 16 16" style="margin-right:5px; vertical-align: text-bottom;"><path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16"/><path d="m10.97 4.97-.02.022-3.473 4.425-2.093-2.094a.75.75 0 0 0-1.06 1.06L6.97 11.03a.75.75 0 0 0 1.079-.02l3.992-4.99a.75.75 0 0 0-1.071-1.05"/></svg>
-                    诊毕
-                </button>
+                <button type="submit" name="save_record" class="btn btn-primary">保存病历</button>
+                <button type="submit" name="finish_consultation" class="btn btn-success" onclick="return confirm('确定结束本次就诊吗？结束后病历将最终确定。');">诊毕</button>
             <?php endif; ?>
+            
             <button type="button" id="btnOpenLabOrderModal" class="btn btn-info" onclick="alert('开检验功能待实现');" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开检验</button>
             <button type="button" id="btnOpenImagingOrderModal" class="btn btn-info" onclick="alert('开检查功能待实现');" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开检查</button>
             <button type="button" id="btnOpenPrescriptionModal" class="btn btn-warning" onclick="alert('开处方功能待实现');" <?php echo $is_record_finalized ? 'disabled' : ''; ?>>开处方</button>
-            <button type="button" id="btnPrintMedicalRecord" class="btn btn-secondary" onclick="alert('打印病历功能待实现');">打印病历</button>
+            
+            <?php if ($can_transfer_department): ?>
+            <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_show_transfer_form&appointment_id=<?php echo $appointment_id_val; ?>" class="btn btn-secondary">转科</a>
+            <?php endif; ?>
+
+            <button type="button" id="btnPrintMedicalRecord" class="btn btn-light" onclick="alert('打印病历功能待实现');">打印病历</button>
         </div>
     </form>
 
@@ -118,22 +145,23 @@ $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patie
     </div>
 </div>
 <style>
-    /* ... (之前的内联CSS样式保持不变) ... */
-    .doctor-consultation-page .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; }
-    .doctor-consultation-page .page-header h2 { margin-bottom: 0; }
+    .doctor-consultation-page .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap:10px;}
+    .doctor-consultation-page .page-header h2 { margin-bottom: 0; flex-grow: 1;}
+    .doctor-consultation-page .page-header .header-info { display: flex; gap: 20px; font-size: 0.9em; color: var(--text-color-secondary); margin-left:auto; margin-right: 20px;}
+    .doctor-consultation-page .page-header .header-info strong { color: var(--text-color-primary); }
+
     .patient-info-bar { display: flex; flex-wrap: wrap; gap: 15px 25px; padding: 10px 15px; background-color: var(--bg-color-table-row-even); border-radius: 6px; margin-bottom: 25px; font-size: 0.95em; }
     .patient-info-bar .info-item { color: var(--text-color-secondary); }
     .patient-info-bar .info-item strong { color: var(--text-color-primary); }
     .medical-record-form fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 20px; border-radius: 5px; }
-    .medical-record-form fieldset[disabled] {
-        background-color: var(--bg-color-input-disabled-fieldset, #f9f9f9); /* 为禁用的fieldset提供一个背景色变量 */
-        opacity: 0.8;
-    }
-    html[data-theme='dark'] .medical-record-form fieldset[disabled] {
-        background-color: var(--bg-color-input-disabled-fieldset, #333);
-    }
+    .medical-record-form fieldset[disabled] { background-color: var(--bg-color-input-disabled-fieldset, #f9f9f9); opacity: 0.8; }
+    html[data-theme='dark'] .medical-record-form fieldset[disabled] { background-color: var(--bg-color-input-disabled-fieldset, #333); }
     .medical-record-form legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.2em; }
     .medical-record-form textarea { min-height: 60px; resize: vertical; }
     .form-actions.main-actions { margin-top: 25px; padding-top: 20px; border-top: 1px solid var(--border-color-light); display: flex; flex-wrap: wrap; gap: 10px; justify-content: flex-start; }
     .results-section h4 { font-size: 1.3em; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color-light); }
+    .btn-light { color: var(--text-color-primary); background-color: var(--bg-color-table-header); border-color: var(--border-color-light); }
+    .btn-light:hover { background-color: var(--bg-color-table-row-hover); }
+    .status-finalized, .status-consultation_completed { color: var(--status-active-color); } /* 示例 */
+    .status-draft, .status-in_consultation, .status-awaiting_consultation { color: #fd7e14; } /* 示例：橙色表示进行中 */
 </style>
