@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本7 - 在就诊页面显示正确的医生和科室信息)
+// 描述: 医生工作站模块的控制器 (版本8 - 修正医生签名及转科按钮变量)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
@@ -10,7 +10,6 @@ require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
 
-// ... (doctor_dashboard_or_select_department, doctor_set_working_department, doctor_switch_department, doctor_patient_list 函数保持不变) ...
 /**
  * 医生工作站主页/仪表盘。
  * @param PDO $pdo
@@ -49,6 +48,7 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         require_once __DIR__ . '/../views/doctor/no_department_view.php';
     }
 }
+
 /**
  * 处理医生选择工作科室的表单提交。
  * @param PDO $pdo
@@ -80,6 +80,11 @@ function doctor_set_working_department(PDO $pdo): void {
     if ($is_valid_selection) {
         $_SESSION['current_doctor_department_id'] = (int)$selected_dept_id;
         $_SESSION['current_doctor_department_name'] = $selected_department_name;
+        // 将医生的全名和职称也存入会话，方便各处调用
+        $doctor_user_info = getUserById($pdo, $doctor_id);
+        $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? $_SESSION['username'];
+        $_SESSION['title'] = $doctor_user_info['title'] ?? '';
+
         $_SESSION['success_message'] = "已选择工作科室：" . htmlspecialchars($selected_department_name);
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
     } else {
@@ -88,6 +93,7 @@ function doctor_set_working_department(PDO $pdo): void {
     }
     exit;
 }
+
 /**
  * 医生切换工作科室。
  * @param PDO $pdo
@@ -99,6 +105,7 @@ function doctor_switch_department(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     exit;
 }
+
 /**
  * 显示当前选定科室的患者列表。
  * @param PDO $pdo
@@ -113,7 +120,7 @@ function doctor_patient_list(PDO $pdo): void {
         exit;
     }
     $page_title = "患者列表 (" . htmlspecialchars($current_department_name) . ")";
-    $patients_awaiting = []; // 重命名以匹配视图中的变量名
+    $patients_awaiting = [];
     $status_filter_param = $_GET['status_filter'] ?? 'pending';
     $statuses_to_fetch = [];
     switch ($status_filter_param) {
@@ -134,9 +141,8 @@ function doctor_patient_list(PDO $pdo): void {
  */
 function doctor_consultation_page(PDO $pdo): void {
     $doctor_id = get_current_user_id();
-    $current_working_department_id = $_SESSION['current_doctor_department_id'] ?? null; // 当前医生选择的工作科室
+    $current_working_department_id = $_SESSION['current_doctor_department_id'] ?? null; 
     $current_working_department_name = $_SESSION['current_doctor_department_name'] ?? '未指定';
-
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || !$current_working_department_id) {
         $_SESSION['error_message'] = "请先登录并选择工作科室。";
@@ -154,22 +160,14 @@ function doctor_consultation_page(PDO $pdo): void {
 
     $appointment_details = null;
     $medical_record = null;
-    $doctor_info = null; // 用于存储当前医生的信息
+    $doctor_info = null; 
 
     if (function_exists('getAppointmentDetailsByIdWithPatient')) {
         $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
-    } else { /* ... error handling ... */ }
-    if (!$appointment_details) { /* ... error handling ... */ 
-        $_SESSION['error_message'] = "无法找到指定的就诊记录 (ID: {$appointment_id})。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
-        exit;
-    }
-    if (!isset($appointment_details['patient_id']) || !isset($appointment_details['patient_name'])) { /* ... error handling ... */ 
-        $_SESSION['error_message'] = "无法获取完整的患者信息 (预约ID: {$appointment_id})。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
-        exit;
-    }
-    // 验证此预约是否属于医生当前工作的科室
+    } else { $_SESSION['error_message'] = "系统错误：无法加载就诊详情。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; }
+    if (!$appointment_details) { $_SESSION['error_message'] = "无法找到指定的就诊记录 (ID: {$appointment_id})。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; }
+    if (!isset($appointment_details['patient_id']) || !isset($appointment_details['patient_name'])) { $_SESSION['error_message'] = "无法获取完整的患者信息 (预约ID: {$appointment_id})。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; }
+    
     if ($appointment_details['department_id'] != $current_working_department_id) {
         $_SESSION['error_message'] = "该预约不属于您当前选择的工作科室。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
@@ -181,21 +179,25 @@ function doctor_consultation_page(PDO $pdo): void {
     }
     $patient_id = (int)$appointment_details['patient_id'];
 
-    // 获取当前登录医生的信息 (全名和职称)
     if (function_exists('getUserById')) {
-        $doctor_info = getUserById($pdo, $doctor_id);
+        $doctor_info = getUserById($pdo, $doctor_id); // 获取当前登录医生的信息
     }
-    // 如果会话中已经有全名，也可以直接使用 $_SESSION['full_name']
-    // $doctor_full_name = $_SESSION['full_name'] ?? ($_SESSION['username'] ?? '未知医生');
-    // $doctor_title = $doctor_info['title'] ?? ''; // 假设 getUserById 返回职称
+    // 确保会话中也有最新的医生全名和职称，以备 $doctor_info 获取失败时使用
+    // 这通常在 doctor_set_working_department 或登录时设置
+    $_SESSION['full_name'] = $doctor_info['full_name'] ?? ($_SESSION['full_name'] ?? $_SESSION['username']);
+    $_SESSION['title'] = $doctor_info['title'] ?? ($_SESSION['title'] ?? '');
+
 
     if (function_exists('getOrCreateMedicalRecordByAppointmentId')) {
         $medical_record = getOrCreateMedicalRecordByAppointmentId($pdo, $appointment_id, $patient_id, $doctor_id);
-    } else { /* ... error handling ... */ }
-    if (!$medical_record) { /* ... error handling ... */ }
+    } else { $_SESSION['error_message'] = "系统错误：无法加载或创建病历。"; }
+    if (!$medical_record) { $_SESSION['error_message'] = "无法加载或创建病历记录，请重试。"; }
     
+    // 定义 $can_transfer_department 变量
+    $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
+    $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), $allowed_transfer_statuses);
+
     $page_title = "患者就诊 - " . htmlspecialchars($appointment_details['patient_name']);
-    // 将 $doctor_info 和 $current_working_department_name 传递给视图
     require_once __DIR__ . '/../views/doctor/consultation_view.php';
 }
 
@@ -232,7 +234,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         $current_medical_record = getOrCreateMedicalRecordByAppointmentId($pdo, $appointment_id, $patient_id, $doctor_id);
         if ($current_medical_record && isset($current_medical_record['id'])) {
             $medical_record_id = $current_medical_record['id'];
-        } else { /* ... error handling ... */ }
+        } else { $_SESSION['error_message'] = "无法创建或关联病历记录。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); exit;}
     }
     $medical_record_id = (int)$medical_record_id;
     $is_finishing_consultation = isset($_POST['finish_consultation']);
@@ -242,8 +244,8 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         exit;
     }
 
-    // 获取医生全名用于签名
-    $doctor_full_name_for_signature = $_SESSION['full_name'] ?? $_SESSION['username']; // 优先用全名
+    // 使用会话中存储的医生全名作为签名
+    $doctor_full_name_for_signature = $_SESSION['full_name'] ?? $_SESSION['username']; 
 
     $recordData = [ 
         'chief_complaint' => trim($_POST['chief_complaint'] ?? ''),
@@ -251,7 +253,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         'past_medical_history' => trim($_POST['past_medical_history'] ?? ''),
         'physical_examination' => trim($_POST['physical_examination'] ?? ''),
         'preliminary_diagnosis_text' => trim($_POST['preliminary_diagnosis_text'] ?? ''),
-        'doctor_signature' => $doctor_full_name_for_signature, // 使用医生全名
+        'doctor_signature' => $doctor_full_name_for_signature, 
     ];
 
     if (empty($recordData['chief_complaint']) || empty($recordData['history_present_illness']) || empty($recordData['preliminary_diagnosis_text'])) {
@@ -292,9 +294,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
  * @param PDO $pdo
  */
 function doctor_show_transfer_department_form(PDO $pdo): void {
-    // ... (保持不变) ...
     $doctor_id = get_current_user_id();
-    $current_working_dept_id = $_SESSION['current_doctor_department_id'] ?? null;
     if (!$doctor_id || get_current_user_role() !== 'doctor') { header('Location: ' . APP_BASE_URL . 'login.php'); exit; }
     $appointment_id = $_GET['appointment_id'] ?? null;
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) { $_SESSION['error_message'] = "无效的预约ID，无法进行转科。"; header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? APP_BASE_URL . 'index.php?page=doctor_patient_list')); exit; }
@@ -317,7 +317,6 @@ function doctor_show_transfer_department_form(PDO $pdo): void {
  * @param PDO $pdo
  */
 function doctor_process_transfer_department_action(PDO $pdo): void {
-    // ... (保持不变) ...
     $doctor_id = get_current_user_id();
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') { header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard'); exit; }
     $appointment_id = $_POST['appointment_id_to_transfer'] ?? null;

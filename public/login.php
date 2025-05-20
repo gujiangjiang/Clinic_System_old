@@ -1,11 +1,14 @@
 <?php
 // 文件路径: public/login.php
-// 描述: 用户登录页面 (版本8 - 更健壮的默认版权文本逻辑)
+// 描述: 用户登录页面 (版本9 - 确保登录时 full_name 和 title 存入会话)
 
 require_once __DIR__ . '/../config/app.php'; 
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-require_once __DIR__ . '/../app/models/Setting.php';
+require_once __DIR__ . '/../app/models/Setting.php'; // For getSystemSettings
+// User model might not be strictly needed here if auth_helper's set_login_session is robust
+// but it's good practice if we fetch more user details.
+require_once __DIR__ . '/../app/models/User.php'; // For getUserById or similar
 
 $pdo = get_pdo_connection();
 if (!$pdo) {
@@ -42,33 +45,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $stmt_settings = $pdo->query("SELECT admin_username, admin_password_hash FROM settings WHERE id = 1");
             $admin_login_settings = $stmt_settings->fetch(PDO::FETCH_ASSOC);
 
+            $user_data_for_session = null;
+
             if ($admin_login_settings && $username === $admin_login_settings['admin_username']) {
+                // 管理员尝试登录
                 if (empty($admin_login_settings['admin_password_hash'])) {
                     $error_message = '管理员账户尚未初始化，请先完成系统设置。';
                 } elseif (verify_password($password, $admin_login_settings['admin_password_hash'])) {
-                    $admin_user_stmt = $pdo->prepare("SELECT id, theme_preference FROM users WHERE username = :username AND role = 'admin'");
+                    // 验证通过后，查找 admin 用户在 users 表中的记录以获取 full_name, title 等
+                    $admin_user_stmt = $pdo->prepare("SELECT id, username, full_name, role, title, theme_preference, is_active FROM users WHERE username = :username AND role = 'admin'");
                     $admin_user_stmt->execute([':username' => $admin_login_settings['admin_username']]);
                     $admin_db_info = $admin_user_stmt->fetch(PDO::FETCH_ASSOC);
 
-                    if ($admin_db_info && isset($admin_db_info['id'])) {
-                        $admin_user_data = [
-                            'id' => (int)$admin_db_info['id'],
-                            'username' => $admin_login_settings['admin_username'],
-                            'role' => 'admin',
-                            'theme_preference' => $admin_db_info['theme_preference'] ?? 'auto' 
-                        ];
-                        set_login_session($admin_user_data);
-                        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-                        exit;
+                    if ($admin_db_info && (int)$admin_db_info['is_active'] === 1) {
+                        $user_data_for_session = $admin_db_info;
+                    } elseif ($admin_db_info && (int)$admin_db_info['is_active'] === 0) {
+                        $error_message = '管理员账户已被禁用。';
                     } else {
-                        error_log("管理员登录失败：在 users 表中未找到用户名为 '" . htmlspecialchars($admin_login_settings['admin_username']) . "' 且角色为 'admin' 的记录。");
+                        error_log("管理员登录失败：在 users 表中未找到用户名为 '" . htmlspecialchars($admin_login_settings['admin_username']) . "' 且角色为 'admin' 的激活记录。");
                         $error_message = '管理员账户配置不一致，请联系技术支持。';
                     }
                 } else {
                     $error_message = '管理员用户名或密码错误。';
                 }
             } else {
-                $stmt_user = $pdo->prepare("SELECT id, username, password_hash, role, theme_preference, is_active FROM users WHERE username = ?");
+                // 非管理员登录
+                $stmt_user = $pdo->prepare("SELECT id, username, full_name, password_hash, role, title, theme_preference, is_active FROM users WHERE username = ?");
                 $stmt_user->execute([$username]);
                 $user = $stmt_user->fetch(PDO::FETCH_ASSOC);
 
@@ -76,14 +78,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ((int)$user['is_active'] === 0) {
                         $error_message = '您的账户已被禁用，请联系管理员。';
                     } elseif (verify_password($password, $user['password_hash'])) {
-                        set_login_session([
-                            'id' => (int)$user['id'],
-                            'username' => $user['username'],
-                            'role' => $user['role'],
-                            'theme_preference' => $user['theme_preference']
-                        ]);
-                        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-                        exit;
+                        $user_data_for_session = $user;
                     } else {
                         $error_message = '用户名或密码错误。';
                     }
@@ -91,6 +86,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $error_message = '用户名或密码错误。';
                 }
             }
+
+            if ($user_data_for_session) {
+                set_login_session([
+                    'id' => (int)$user_data_for_session['id'],
+                    'username' => $user_data_for_session['username'],
+                    'full_name' => $user_data_for_session['full_name'], // 确保传递 full_name
+                    'role' => $user_data_for_session['role'],
+                    'title' => $user_data_for_session['title'] ?? '',       // 确保传递 title
+                    'theme_preference' => $user_data_for_session['theme_preference'] ?? 'auto'
+                ]);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+                exit;
+            }
+            // 如果 $user_data_for_session 为 null, $error_message 应该已经被设置了
+
         } catch (PDOException $e) {
             error_log("登录时发生数据库错误: " . $e->getMessage());
             $error_message = '登录过程中发生错误，请稍后重试。';
@@ -102,11 +112,8 @@ $hospital_name_display = $initial_settings['hospital_name'] ?? APP_NAME;
 $hospital_secondary_name_display = $initial_settings['hospital_secondary_name'] ?? '';
 $hospital_logo_filename = $initial_settings['hospital_logo_path'] ?? '';
 $hospital_logo_display_path = $hospital_logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($hospital_logo_filename) : '';
-
-// 更健壮的默认版权文本逻辑
 $db_copyright = $initial_settings['copyright_text'] ?? '';
 $copyright_text_display = (trim($db_copyright) !== '') ? $db_copyright : ($hospital_name_display . ' 版权所有');
-
 $initial_theme = $_SESSION['theme_preference'] ?? 'auto';
 ?>
 <!DOCTYPE html>
@@ -172,7 +179,6 @@ $initial_theme = $_SESSION['theme_preference'] ?? 'auto';
         <p class="app-name-footer">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars($copyright_text_display); ?></p>
     </div>
 <script>
-    // ... (JavaScript 主题逻辑保持不变) ...
     function applyInitialTheme() {
         const htmlElement = document.documentElement;
         let themeToApply = htmlElement.getAttribute('data-theme');
