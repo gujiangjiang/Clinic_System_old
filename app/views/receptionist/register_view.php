@@ -1,49 +1,82 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本8 - 调整输入框布局)
+// 描述: 挂号收费主界面 (版本12 - 修正会话变量unset时机以确保查询后正确自动填充)
 
-$form_input = $_SESSION['form_input_data'] ?? []; 
+// 从会话中获取可能由控制器设置的数据
+// 这些是一次性数据，在视图中使用后应被清除
+$form_input_from_session = $_SESSION['form_input_data'] ?? []; 
+$patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
+$id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null;
+$search_message_from_session = $_SESSION['patient_search_message'] ?? null;
+$appointment_success_message_from_session = $_SESSION['appointment_success_message'] ?? null;
+$appointment_error_message_from_session = $_SESSION['appointment_error_message'] ?? null;
+$appointment_for_payment_confirmation_from_session = $_SESSION['appointment_for_payment_confirmation'] ?? null;
 
-$patient_data_from_session = $_SESSION['searched_patient_data'] ?? null; // 从会话获取查询到的患者数据
-$id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null; // 从会话获取用于自动填充的身份证号
+// 初始化表单字段的变量
+$patient_id_val = '';
+$id_card_val = ''; 
+$name_val = '';
+$age_val = '';
+$gender_val = '';
+$address_val = '';
+$marital_status_val = '';
+$phone_number_val = '';
+$occupation_val = '';
+$work_unit_val = '';
+$id_card_search_val = ''; 
+$selected_department_id = null;
 
-$patient_id_val = $patient_data_from_session['id'] ?? ($form_input['patient_id'] ?? '');
+// 填充逻辑
+if ($patient_data_from_search) {
+    $patient_id_val = $patient_data_from_search['id'] ?? '';
+    $id_card_val = $patient_data_from_search['id_card_number'] ?? '';
+    $name_val = $patient_data_from_search['name'] ?? '';
+    $age_val = $patient_data_from_search['age'] ?? '';
+    $gender_val = $patient_data_from_search['gender'] ?? '';
+    $address_val = $patient_data_from_search['address'] ?? '';
+    $marital_status_val = $patient_data_from_search['marital_status'] ?? '';
+    $phone_number_val = $patient_data_from_search['phone_number'] ?? '';
+    $occupation_val = $patient_data_from_search['occupation'] ?? '';
+    $work_unit_val = $patient_data_from_search['work_unit'] ?? '';
+    $id_card_search_val = $patient_data_from_search['id_card_number'] ?? ''; 
+    $selected_department_id = null; 
+} elseif (!empty($form_input_from_session)) { 
+    $patient_id_val = $form_input_from_session['patient_id'] ?? ''; 
+    $id_card_val = $form_input_from_session['id_card_number'] ?? '';
+    $name_val = $form_input_from_session['name'] ?? '';
+    $age_val = $form_input_from_session['age'] ?? '';
+    $gender_val = $form_input_from_session['gender'] ?? '';
+    $address_val = $form_input_from_session['address'] ?? '';
+    $marital_status_val = $form_input_from_session['marital_status'] ?? '';
+    $phone_number_val = $form_input_from_session['phone_number'] ?? '';
+    $occupation_val = $form_input_from_session['occupation'] ?? '';
+    $work_unit_val = $form_input_from_session['work_unit'] ?? '';
+    $id_card_search_val = $form_input_from_session['id_card_number_search'] ?? $id_card_val; 
+    $selected_department_id = $form_input_from_session['department_id_to_register'] ?? null;
+} elseif ($id_card_to_autofill_from_session) { 
+    $id_card_val = $id_card_to_autofill_from_session;
+    $id_card_search_val = $id_card_to_autofill_from_session; 
+} else {
+    $id_card_search_val = $_GET['id_card_number_search'] ?? '';
+}
 
-// 优先使用表单回填的身份证号，其次是查询到的患者身份证号，再次是自动填充的身份证号
-$id_card_val = $form_input['id_card_number'] ?? ($patient_data_from_session['id_card_number'] ?? ($id_card_to_autofill_from_session ?? ''));
-// 查询框的值优先来自GET参数（如果通过GET刷新），其次是表单回填，再次是自动填充
-$id_card_search_val = $_GET['id_card_number_search'] ?? ($form_input['id_card_number_search'] ?? ($id_card_to_autofill_from_session ?? ''));
-
-
-$name_val = $patient_data_from_session['name'] ?? ($form_input['name'] ?? '');
-$age_val = $patient_data_from_session['age'] ?? ($form_input['age'] ?? '');
-$gender_val = $patient_data_from_session['gender'] ?? ($form_input['gender'] ?? '');
-$address_val = $patient_data_from_session['address'] ?? ($form_input['address'] ?? '');
-$marital_status_val = $patient_data_from_session['marital_status'] ?? ($form_input['marital_status'] ?? '');
-$phone_number_val = $patient_data_from_session['phone_number'] ?? ($form_input['phone_number'] ?? '');
-$occupation_val = $patient_data_from_session['occupation'] ?? ($form_input['occupation'] ?? '');
-$work_unit_val = $patient_data_from_session['work_unit'] ?? ($form_input['work_unit'] ?? '');
-
-$selected_department_id = $form_input['department_id_to_register'] ?? null;
+// 在所有变量都已从会话中读取并赋值后，再清除一次性的会话数据
+unset($_SESSION['form_input_data'], $_SESSION['searched_patient_data'], $_SESSION['id_card_to_autofill_on_new']);
+// 消息也应该在使用后清除，这里先读取到局部变量，然后在HTML中显示后，控制器重定向时会话消息会被新的消息覆盖或自然消失
+// 或者在HTML显示后用JS清除，但更推荐在控制器动作完成后，如果不需要保留给下一次请求，就unset
 
 $gender_options = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorced' => '离异', 'widowed' => '丧偶', 'unknown' => '未知'];
-
 $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 
-// $departments 变量应该由控制器传递
+// $departments 变量由控制器通过 extract($page_data_for_view) 传递
 $departments = $departments ?? []; 
-// $search_message 变量应该由控制器传递
-$search_message = $search_message ?? null; 
-// $appointment_success_message 等消息变量也应该由控制器传递
-$appointment_success_message = $appointment_success_message ?? null;
-$appointment_error_message = $appointment_error_message ?? null;
-$appointment_for_payment_confirmation = $appointment_for_payment_confirmation ?? null;
-
+// $page_title 变量由控制器通过 extract($page_data_for_view) 传递
+$page_title = $page_title ?? '患者挂号登记'; 
 
 ?>
 <div class="reception-content">
-    <h2><?php echo htmlspecialchars($page_title ?? '患者挂号登记'); ?></h2>
+    <h2><?php echo htmlspecialchars($page_title); ?></h2>
 
     <fieldset class="form-fieldset">
         <legend>患者查询 (通过身份证号)</legend>
@@ -54,18 +87,21 @@ $appointment_for_payment_confirmation = $appointment_for_payment_confirmation ??
             </div>
             <button type="submit" class="btn btn-info btn-sm">查询患者</button>
         </form>
-        <?php if (isset($search_message)): ?>
-            <div class="message <?php echo $search_message['type'] === 'error' ? 'error-message' : ($search_message['type'] === 'success' ? 'success-message' : 'info-message'); ?>" style="margin-top:10px;">
-                <?php echo htmlspecialchars($search_message['text']); ?>
+        <?php if (isset($search_message_from_session)): // 使用从会话读取的变量 ?>
+            <div class="message <?php echo $search_message_from_session['type'] === 'error' ? 'error-message' : ($search_message_from_session['type'] === 'success' ? 'success-message' : 'info-message'); ?>" style="margin-top:10px;">
+                <?php echo htmlspecialchars($search_message_from_session['text']); ?>
             </div>
+            <?php unset($_SESSION['patient_search_message']); // 显示后立即清除 ?>
         <?php endif; ?>
     </fieldset>
 
-    <?php if (isset($appointment_success_message)): ?>
-        <div class="message success-message"><?php echo $appointment_success_message; ?></div>
+    <?php if (isset($appointment_success_message_from_session)): ?>
+        <div class="message success-message"><?php echo htmlspecialchars($appointment_success_message_from_session); ?></div>
+        <?php unset($_SESSION['appointment_success_message']); // 显示后立即清除 ?>
     <?php endif; ?>
-    <?php if (isset($appointment_error_message)): ?>
-        <div class="message error-message"><?php echo $appointment_error_message; ?></div>
+    <?php if (isset($appointment_error_message_from_session)): ?>
+        <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); ?></div>
+        <?php unset($_SESSION['appointment_error_message']); // 显示后立即清除 ?>
     <?php endif; ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form">
@@ -147,16 +183,17 @@ $appointment_for_payment_confirmation = $appointment_for_payment_confirmation ??
         </div>
     </form>
 
-    <?php if (isset($appointment_for_payment_confirmation) && !empty($appointment_for_payment_confirmation['appointment_id'])): ?>
+    <?php if (isset($appointment_for_payment_confirmation_from_session) && !empty($appointment_for_payment_confirmation_from_session['appointment_id'])): ?>
     <fieldset class="form-fieldset payment-confirmation-section">
         <legend>挂号费缴费确认</legend>
-        <p>患者 <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['patient_name']); ?></strong> 
-           (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['outpatient_id']); ?></strong>) 
+        <p>患者 <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['patient_name']); ?></strong> 
+           (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['outpatient_id']); ?></strong>) 
            已提交挂号，状态：等待缴费。</p>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" class="form-inline">
-            <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation['appointment_id']); ?>">
+            <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认挂号费已缴</button>
         </form>
+        <?php unset($_SESSION['appointment_for_payment_confirmation']); // 确认缴费按钮显示后，可以清除这个会话变量 ?>
     </fieldset>
     <?php endif; ?>
 
@@ -185,23 +222,19 @@ $appointment_for_payment_confirmation = $appointment_for_payment_confirmation ??
         flex-shrink: 0; 
     }
 
-    /* 挂号登记表单的网格布局 */
     .form-styled.patient-registration-form .form-grid-reception {
         display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); /* 调整最小宽度，允许更多列 */
-        gap: 10px 15px; /* 调整间隙 */
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); 
+        gap: 10px 15px; 
     }
     .form-styled.patient-registration-form .form-group-full-width-reception {
         grid-column: 1 / -1; 
     }
-    /* 确保挂号登记表单中的所有输入框和下拉框有合适的默认宽度，但允许被网格单元限制 */
     .form-styled.patient-registration-form .form-grid-reception .form-group input,
     .form-styled.patient-registration-form .form-grid-reception .form-group select {
-        width: 100%; /* 占满其网格单元 */
-        max-width: 100%; /* 防止溢出其单元格 */
-        /* 移除之前可能存在的固定 max-width，让网格控制 */
+        width: 100%; 
+        max-width: 100%; 
     }
-
 
     .form-actions { text-align: center; margin-top: 20px; }
     .btn-lg { padding: 12px 25px; font-size: 1.1em; }
@@ -212,10 +245,10 @@ $appointment_for_payment_confirmation = $appointment_for_payment_confirmation ??
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const idCardInput = document.getElementById('id_card_number');
+    const idCardInput = document.getElementById('id_card_number'); 
     const ageInput = document.getElementById('age');
     const genderSelect = document.getElementById('gender');
-    const idCardSearchInput = document.getElementById('id_card_number_search');
+    const idCardSearchInput = document.getElementById('id_card_number_search'); 
     const registrationForm = document.querySelector('.patient-registration-form');
 
     function calculateAgeAndSetGender(idCardValue) {
@@ -244,32 +277,19 @@ document.addEventListener('DOMContentLoaded', function() {
     if (idCardInput && ageInput && genderSelect) {
         idCardInput.addEventListener('input', function() { calculateAgeAndSetGender(this.value); });
         idCardInput.addEventListener('change', function() { calculateAgeAndSetGender(this.value); });
-        if (idCardInput.value) { calculateAgeAndSetGender(idCardInput.value); }
-    }
-    if (idCardSearchInput && idCardInput) {
-        idCardSearchInput.addEventListener('change', function() {
-            if (idCardInput.value === '' || idCardInput.value !== this.value) {
-                 idCardInput.value = this.value; calculateAgeAndSetGender(this.value);
-            }
-        });
-        // 页面加载时，如果查询框有值（例如来自 $id_card_search_val），也尝试同步一次
-        if (idCardSearchInput.value && (idCardInput.value === '' || idCardInput.value !== idCardSearchInput.value)) {
-            idCardInput.value = idCardSearchInput.value;
-            calculateAgeAndSetGender(idCardSearchInput.value);
+        if (idCardInput.value) { 
+            calculateAgeAndSetGender(idCardInput.value);
         }
     }
+    
+    // 移除之前“查询框变化时自动同步到登记框”的逻辑，PHP现在负责预填充
+    
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
             if (genderSelect && genderSelect.disabled) { genderSelect.disabled = false; }
             if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
                 alert('请输入有效的年龄 (0-150)。'); event.preventDefault();
-                // 如果因为年龄验证失败而阻止提交，并且性别选择框之前被临时启用了，
-                // 最好在这里把它重新禁用，以保持UI一致性。
-                // 但由于页面可能会重新加载（如果后端验证也失败），
-                // 依赖页面加载时的JS重新设置disabled状态通常是可行的。
-                // 为保险起见，可以添加一个标记来在错误时重新禁用。
-                // genderSelect.setAttribute('data-reenable-on-error', 'true'); // 示例标记
-                if (idCardInput.value && idCardInput.value.length === 18) { // 如果身份证有效，重新禁用性别
+                if (idCardInput.value && idCardInput.value.length === 18) { 
                     genderSelect.disabled = true;
                 }
                 return;

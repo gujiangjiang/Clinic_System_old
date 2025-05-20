@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本13 - 更安全地访问身份证号)
+// 描述: 挂号收费模块的控制器 (版本15 - 修正 register_form 中会话变量处理，确保提示和按钮正确显示)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
@@ -18,21 +18,28 @@ function reception_register_form(PDO $pdo): void {
     if (function_exists('getAllDepartments')) {
         $departments = getAllDepartments($pdo, true);
     } else {
-        $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。";
+        $departments = []; 
+        $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。"; // 这个错误消息会在视图中显示
+        error_log("ReceptionController: getAllDepartments 函数未找到。");
     }
     
-    $patient_data = $_SESSION['searched_patient_data'] ?? null;
-    $search_message = $_SESSION['patient_search_message'] ?? null;
-    $id_card_to_autofill = $_SESSION['id_card_to_autofill_on_new'] ?? null;
+    // 以下这些会话变量由其他动作函数设置，并在 register_view.php 中读取和清除。
+    // 控制器本身不应在这里 unset 它们，否则视图将无法获取。
+    // $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
+    // $search_message = $_SESSION['patient_search_message'] ?? null;
+    // $id_card_to_autofill = $_SESSION['id_card_to_autofill_on_new'] ?? null;
+    // $appointment_success_message = $_SESSION['appointment_success_message'] ?? null;
+    // $appointment_error_message = $_SESSION['appointment_error_message'] ?? null;
+    // $appointment_for_payment_confirmation = $_SESSION['appointment_for_payment_confirmation'] ?? null;
 
-    unset($_SESSION['searched_patient_data'], $_SESSION['patient_search_message'], $_SESSION['id_card_to_autofill_on_new']);
+    // 将需要在视图中明确使用的、非一次性会话的变量传递过去
+    $page_data_for_view = [
+        'departments' => $departments, // 科室列表总是需要
+        'page_title' => $page_title
+        // 视图将直接从 $_SESSION 读取一次性消息和数据
+    ];
 
-    $appointment_success_message = $_SESSION['appointment_success_message'] ?? null;
-    $appointment_error_message = $_SESSION['appointment_error_message'] ?? null;
-    unset($_SESSION['appointment_success_message'], $_SESSION['appointment_error_message']);
-
-    $appointment_for_payment_confirmation = $_SESSION['appointment_for_payment_confirmation'] ?? null;
-    // 不在这里 unset $appointment_for_payment_confirmation，让视图决定是否显示后清除或在确认支付后清除
+    extract($page_data_for_view); // 使 $departments 和 $page_title 在视图中可用
 
     require_once __DIR__ . '/../views/receptionist/register_view.php';
 }
@@ -45,19 +52,27 @@ function reception_search_patient(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id_card_number_search'])) {
         $id_card_number = trim($_POST['id_card_number_search']);
         
+        // 在进行新的查询前，清除上一次查询可能留下的特定会话数据
+        unset($_SESSION['searched_patient_data']);
+        unset($_SESSION['id_card_to_autofill_on_new']);
+        unset($_SESSION['patient_search_message']);
+        // 保留 $_SESSION['form_input_data'] 如果用户可能在查询前填写了部分登记表单
+        // 但通常查询是独立操作，可以考虑也清除它，或让登记表单提交时才清除
+
         if (empty($id_card_number)) {
             $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '请输入身份证号码进行查询。'];
         } else {
             if (!function_exists('getPatientByIdCard')) {
+                 error_log("ReceptionController: getPatientByIdCard 函数未找到。");
                  $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '系统错误，无法查询患者。'];
             } else {
                 $patient = getPatientByIdCard($pdo, $id_card_number);
                 if ($patient) {
-                    $_SESSION['searched_patient_data'] = $patient;
+                    $_SESSION['searched_patient_data'] = $patient; 
                     $_SESSION['patient_search_message'] = ['type' => 'success', 'text' => '已找到患者信息，请核对并继续挂号。'];
                 } else {
                     $_SESSION['patient_search_message'] = ['type' => 'info', 'text' => '未找到该身份证对应的患者信息，请为新患者登记。'];
-                    $_SESSION['id_card_to_autofill_on_new'] = $id_card_number;
+                    $_SESSION['id_card_to_autofill_on_new'] = $id_card_number; 
                 }
             }
         }
@@ -65,6 +80,7 @@ function reception_search_patient(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
 }
+
 
 /**
  * 处理患者登记和挂号的逻辑。
@@ -83,19 +99,27 @@ function reception_process_registration(PDO $pdo): void {
     $gender = $_POST['gender'] ?? '';
     $department_id_to_register = !empty($_POST['department_id_to_register']) ? (int)$_POST['department_id_to_register'] : null;
     
-    $_SESSION['form_input_data'] = $_POST; // 保存以便回填
+    // 将当前提交的表单数据存入会话，以便在验证失败时回填
+    $_SESSION['form_input_data'] = $_POST; 
 
     if (empty($name) || $age === null || empty($gender) || $department_id_to_register === null) {
         $_SESSION['appointment_error_message'] = "患者姓名、年龄、性别和挂号科室为必填项。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
-    // ... 其他验证 ...
+    if ($age <= 0 || $age > 150) { 
+        $_SESSION['appointment_error_message'] = "请输入有效的年龄。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+        exit;
+    }
 
     $patientData = [
-        'id_card_number' => $id_card_number ?: null, 'name' => $name, 'age' => $age, 'gender' => $gender,
+        'id_card_number' => $id_card_number ?: null, 
+        'name' => $name, 
+        'age' => $age, 
+        'gender' => $gender,
         'address' => trim($_POST['address'] ?? '') ?: null, 
-        'marital_status' => $_POST['marital_status'] ?? null, 
+        'marital_status' => !empty(trim($_POST['marital_status'] ?? '')) ? trim($_POST['marital_status']) : null, 
         'phone_number' => trim($_POST['phone_number'] ?? '') ?: null, 
         'occupation' => trim($_POST['occupation'] ?? '') ?: null, 
         'work_unit' => trim($_POST['work_unit'] ?? '') ?: null,
@@ -103,24 +127,31 @@ function reception_process_registration(PDO $pdo): void {
 
     $pdo->beginTransaction();
     try {
-        // ... (患者创建或更新逻辑) ...
         if ($patient_id) { 
+            if (!function_exists('updatePatient')) { throw new Exception("updatePatient 函数未定义"); }
             updatePatient($pdo, $patient_id, $patientData);
             $stmt_lv = $pdo->prepare("UPDATE patients SET last_visit_date = CURRENT_TIMESTAMP WHERE id = ?");
             $stmt_lv->execute([$patient_id]);
         } else { 
             if (!empty($id_card_number)) {
+                if (!function_exists('getPatientByIdCard')) { throw new Exception("getPatientByIdCard 函数未定义"); }
                 $existing_patient = getPatientByIdCard($pdo, $id_card_number);
                 if ($existing_patient) {
                     $patient_id = $existing_patient['id'];
+                    if (!function_exists('updatePatient')) { throw new Exception("updatePatient 函数未定义"); }
                     updatePatient($pdo, $patient_id, $patientData);
                 }
             }
             if (!$patient_id) { 
+                if (!function_exists('createPatient')) { throw new Exception("createPatient 函数未定义"); }
                 $patient_id = createPatient($pdo, $patientData);
-                if (!$patient_id) throw new Exception("创建新患者失败。");
+                if (!$patient_id) {
+                    throw new Exception("创建新患者失败。");
+                }
             }
         }
+
+        if (!function_exists('createAppointment')) { throw new Exception("createAppointment 函数未定义"); }
         
         $appointmentData = [
             'patient_id' => $patient_id,
@@ -131,13 +162,16 @@ function reception_process_registration(PDO $pdo): void {
 
         if ($new_appointment_details && isset($new_appointment_details['id']) && isset($new_appointment_details['full_outpatient_id'])) {
             $pdo->commit();
+            // 设置成功消息和用于显示“确认缴费”按钮的数据到会话
             $_SESSION['appointment_success_message'] = "患者 " . htmlspecialchars($name) . " 挂号成功！门诊号: " . htmlspecialchars($new_appointment_details['full_outpatient_id']) . "。请提示患者等待缴费。";
-            $_SESSION['appointment_for_payment_confirmation'] = [ // 用于在登记页面显示确认缴费按钮
+            $_SESSION['appointment_for_payment_confirmation'] = [
                 'appointment_id' => $new_appointment_details['id'],
                 'patient_name' => $name,
                 'outpatient_id' => $new_appointment_details['full_outpatient_id']
             ];
-            unset($_SESSION['searched_patient_data'], $_SESSION['form_input_data']);
+            unset($_SESSION['form_input_data']); // 成功后清除用于回填的表单数据
+            // 不清除 $_SESSION['searched_patient_data'] 或 $_SESSION['id_card_to_autofill_on_new']
+            // 因为用户可能想继续为同一个人操作或查看信息
         } else {
             throw new Exception("创建挂号记录失败或未能返回必要的挂号信息。");
         }
@@ -145,6 +179,7 @@ function reception_process_registration(PDO $pdo): void {
         $pdo->rollBack();
         error_log("挂号处理失败: " . $e->getMessage());
         $_SESSION['appointment_error_message'] = "挂号处理失败：" . $e->getMessage();
+        // 此处保留 $_SESSION['form_input_data'] 以便视图回填
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
@@ -157,15 +192,13 @@ function reception_process_registration(PDO $pdo): void {
 function reception_confirm_payment(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_for_payment'])) {
         $appointment_id = (int)$_POST['appointment_id_for_payment'];
-        if (confirmAppointmentPayment($pdo, $appointment_id)) { // confirmAppointmentPayment 现在也更新 payment_status
+        if (function_exists('confirmAppointmentPayment') && confirmAppointmentPayment($pdo, $appointment_id)) {
             $_SESSION['appointment_success_message'] = "挂号单 (ID: " . htmlspecialchars($appointment_id) . ") 缴费已确认！患者可以就诊。";
-            unset($_SESSION['appointment_for_payment_confirmation']); // 成功后清除
+            unset($_SESSION['appointment_for_payment_confirmation']); // 缴费成功后，清除这个一次性数据
         } else {
             $_SESSION['appointment_error_message'] = "确认缴费失败。可能已缴费或预约不存在。";
         }
     }
-    // 如果是从收费页面过来的，应该返回收费页面并带上查询参数
-    // 暂时先返回登记页
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
 }
@@ -179,7 +212,13 @@ function reception_appointment_list(PDO $pdo): void {
     $search_date = $_GET['search_date'] ?? date('Y-m-d');
     $search_query = trim($_GET['search_query'] ?? '');
     $search_params = ['date' => $search_date, 'query' => $search_query];
-    $appointments = searchAppointments($pdo, $search_date, $search_query);
+    $appointments = [];
+    if (function_exists('searchAppointments')) {
+        $appointments = searchAppointments($pdo, $search_date, $search_query);
+    } else { 
+        $_SESSION['error_message'] = "系统错误：无法执行挂号记录查询。";
+        error_log("ReceptionController: searchAppointments 函数未找到。");
+    }
     require_once __DIR__ . '/../views/receptionist/appointment_list_view.php';
 }
 
@@ -190,14 +229,21 @@ function reception_appointment_list(PDO $pdo): void {
 function reception_cancel_appointment_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_to_cancel'])) {
         $appointment_id = (int)$_POST['appointment_id_to_cancel'];
-        if (cancelAppointment($pdo, $appointment_id)) {
+        if (function_exists('cancelAppointment') && cancelAppointment($pdo, $appointment_id)) { 
             $_SESSION['success_message'] = "挂号预约 ID " . htmlspecialchars($appointment_id) . " 已成功取消。";
-        } else {
-            $_SESSION['error_message'] = "取消挂号失败。可能该预约状态不允许取消，或预约不存在。";
+        } else { 
+            $_SESSION['error_message'] = "取消挂号失败。可能该预约状态不允许取消，或预约不存在。"; 
         }
     }
-    $redirect_url = APP_BASE_URL . 'index.php?page=reception_appointments' . (isset($_POST['search_params_query']) ? '&' . http_build_query(json_decode($_POST['search_params_query'], true)) : '');
-    header('Location: ' . $redirect_url);
+    // 重定向时保留之前的搜索参数
+    $redirect_url = APP_BASE_URL . 'index.php?page=reception_appointments';
+    if (isset($_POST['search_params_query'])) { // 假设 search_params_query 是一个包含原GET参数的json字符串
+        $decoded_params = json_decode($_POST['search_params_query'], true);
+        if (is_array($decoded_params) && !empty($decoded_params)) {
+            $redirect_url .= '&' . http_build_query($decoded_params);
+        }
+    }
+    header('Location: ' . $redirect_url); 
     exit;
 }
 
@@ -209,22 +255,23 @@ function reception_process_refund_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_for_refund'])) {
         $appointment_id = (int)$_POST['appointment_id_for_refund'];
         $operator_id = get_current_user_id();
-        if ($operator_id === null) {
+        if ($operator_id === null) { 
             $_SESSION['error_message'] = "无法确定操作员身份，退费失败。";
+        } elseif (!function_exists('processRefundForAppointment')) {
+            $_SESSION['error_message'] = "系统错误：无法执行退费操作。";
+            error_log("ReceptionController: processRefundForAppointment 函数未找到。");
         } else {
-            if (processRefundForAppointment($pdo, $appointment_id, $operator_id)) {
+            if (processRefundForAppointment($pdo, $appointment_id, $operator_id)) { 
                 $_SESSION['success_message'] = "挂号预约 ID " . htmlspecialchars($appointment_id) . " 已成功办理退费。";
-            } else {
-                $_SESSION['error_message'] = "办理退费失败。可能该预约不符合退费条件，或操作已执行。";
+            } else { 
+                $_SESSION['error_message'] = "办理退费失败。可能该预约不符合退费条件，或操作已执行。"; 
             }
         }
     }
     $redirect_url = APP_BASE_URL . 'index.php?page=reception_appointments' . (isset($_POST['search_params_query']) ? '&' . http_build_query(json_decode($_POST['search_params_query'], true)) : '');
-    header('Location: ' . $redirect_url);
+    header('Location: ' . $redirect_url); 
     exit;
 }
-
-// --- 新增收费相关函数 ---
 
 /**
  * 显示收费界面。
@@ -248,8 +295,7 @@ function reception_billing_form(PDO $pdo): void {
             $patient_info_for_billing = [
                 'id' => $appointment_data_from_search['patient_id'], 
                 'name' => $appointment_data_from_search['patient_name'], 
-                // 确保从 getAppointmentByOutpatientId 返回的数组中获取 id_card_number
-                'id_card_number' => $appointment_data_from_search['id_card_number'] ?? null, // 直接使用，后续视图会处理null
+                'id_card_number' => $appointment_data_from_search['id_card_number'] ?? null, 
                 'full_outpatient_id' => $appointment_data_from_search['full_outpatient_id']
             ];
         } else {
@@ -271,7 +317,10 @@ function reception_billing_form(PDO $pdo): void {
         if ($appointment_id_for_billing) {
             if (function_exists('getPendingBillableItemsForAppointment')) {
                 $pending_items = getPendingBillableItemsForAppointment($pdo, $appointment_id_for_billing);
-            } else { $_SESSION['error_message'] = "系统错误：无法获取待缴费项目。"; }
+            } else { 
+                $_SESSION['error_message'] = "系统错误：无法获取待缴费项目。";
+                error_log("ReceptionController: getPendingBillableItemsForAppointment 函数未找到。");
+            }
              if (empty($pending_items) && $patient_info_for_billing) { 
                 $_SESSION['info_message'] = "患者 " . htmlspecialchars($patient_info_for_billing['name']) . " (门诊号: " . htmlspecialchars($patient_info_for_billing['full_outpatient_id']) . ") 当前没有待缴费项目。";
             }
@@ -313,9 +362,9 @@ function reception_process_bill_payment_action(PDO $pdo): void {
                 $item_id_parsed_int = (int)$item_id_parsed_str;
                 if ($item_id_parsed_int > 0 || ($item_type_parsed === 'registration' && $item_id_parsed_int == $appointment_id) ) {
                      $itemsToPay[] = ['item_type' => $item_type_parsed, 'item_ordered_id' => $item_id_parsed_int];
-                }
-            }
-        }
+                } else { error_log("Controller: WARNING - Parsed item ID is not positive: {$item_id_parsed_int} for type '{$item_type_parsed}' from '{$value_string}'. Skipping.");}
+            } else { error_log("Controller: WARNING - Parsed item ID string '{$item_id_parsed_str}' is not a digit for type '{$item_type_parsed}' from '{$value_string}'. Skipping.");}
+        } else { error_log("Controller: Failed to parse value_string (no underscore found): '{$value_string}'."); }
     }
 
     if (empty($itemsToPay)) { 
@@ -327,14 +376,12 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     if (function_exists('markSelectedItemsAsPaid')) {
         if (markSelectedItemsAsPaid($pdo, $itemsToPay, $appointment_id)) {
             $_SESSION['success_message'] = "选中项目的收费已成功处理！";
+            // 检查是否支付了挂号费，如果是，则清除用于在登记页显示“确认缴费”按钮的会话变量
             foreach($itemsToPay as $paid_item_detail) {
                 if ($paid_item_detail['item_type'] === 'registration' && $paid_item_detail['item_ordered_id'] === $appointment_id) {
-                    $apptStmt = $pdo->prepare("SELECT payment_status FROM appointments WHERE id = ?");
-                    $apptStmt->execute([$appointment_id]);
-                    $updatedAppointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
-                    if ($updatedAppointment && $updatedAppointment['payment_status'] === 'paid') {
-                         unset($_SESSION['appointment_for_payment_confirmation']);
-                    }
+                    // 确认挂号费支付后，主预约的 payment_status 应该已经是 'paid'
+                    // confirmAppointmentPayment 内部会处理状态，这里主要是清除会话
+                    unset($_SESSION['appointment_for_payment_confirmation']);
                     break; 
                 }
             }
@@ -343,6 +390,7 @@ function reception_process_bill_payment_action(PDO $pdo): void {
         }
     } else {
         $_SESSION['error_message'] = "系统错误：收费处理功能不可用。";
+        error_log("ReceptionController: CRITICAL - markSelectedItemsAsPaid 函数未找到。");
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
     exit;
