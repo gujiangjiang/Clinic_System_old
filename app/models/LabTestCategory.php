@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/LabTestCategory.php
-// 描述: 检验项目分类模型
+// 描述: 检验项目分类模型 (版本2 - 修复 PHP 7.x str_contains 错误)
 
 /**
  * 获取所有检验项目分类。
@@ -65,7 +65,8 @@ function createLabTestCategory(PDO $pdo, array $categoryData) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
+        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
             error_log("创建检验项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name']) . "' 已存在。");
         } else {
             error_log("创建检验项目分类数据库操作失败: " . $e->getMessage());
@@ -107,7 +108,8 @@ function updateLabTestCategory(PDO $pdo, int $categoryId, array $categoryData): 
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
+        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
             error_log("更新检验项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name'] ?? '') . "' 可能已存在。");
         } else {
             error_log("更新检验项目分类数据库操作失败: " . $e->getMessage());

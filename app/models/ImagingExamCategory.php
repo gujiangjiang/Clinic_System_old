@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/ImagingExamCategory.php
-// 描述: 检查项目分类模型
+// 描述: 检查项目分类模型 (版本2 - 修复 PHP 7.x str_contains 错误)
 
 /**
  * 获取所有检查项目分类。
@@ -65,7 +65,8 @@ function createImagingExamCategory(PDO $pdo, array $categoryData) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
+        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
             error_log("创建检查项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name']) . "' 已存在。");
         } else {
             error_log("创建检查项目分类数据库操作失败: " . $e->getMessage());
@@ -107,7 +108,8 @@ function updateImagingExamCategory(PDO $pdo, int $categoryId, array $categoryDat
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
+        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
+        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
             error_log("更新检查项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name'] ?? '') . "' 可能已存在。");
         } else {
             error_log("更新检查项目分类数据库操作失败: " . $e->getMessage());
