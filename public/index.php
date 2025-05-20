@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本27 - 添加影像科路由和导航)
+// 描述: 应用程序主入口文件 (版本29 - 添加药房路由和导航)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -12,7 +12,8 @@ require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 require_once __DIR__ . '/../app/controllers/DoctorController.php';
 require_once __DIR__ . '/../app/controllers/DrugController.php';
 require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; 
-require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; // 新增影像科控制器
+require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; 
+require_once __DIR__ . '/../app/controllers/PharmacistController.php'; // 新增药房控制器
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -131,9 +132,14 @@ $current_user_id = get_current_user_id();
                                class="<?php echo (strpos($page, 'lab_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
                     <?php endif; ?>
 
-                    <?php if (user_has_role('radiology_technician')): // 新增影像技师导航 ?>
+                    <?php if (user_has_role('radiology_technician')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" 
                                class="<?php echo (strpos($page, 'imaging_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">影像工作台</a></li>
+                    <?php endif; ?>
+                    
+                    <?php if (user_has_role('pharmacist')): // 新增药房导航 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" 
+                               class="<?php echo (strpos($page, 'pharmacist_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">药房工作台</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
@@ -324,7 +330,8 @@ $current_user_id = get_current_user_id();
                             lab_technician_dashboard($pdo); 
                             break;
                     }
-                } elseif (user_has_role('radiology_technician')) { // 新增影像技师路由
+                } elseif (user_has_role('radiology_technician')) { 
+                    // 影像技师路由
                     switch ($page) {
                         case 'dashboard':
                         case 'imaging_technician_dashboard':
@@ -340,7 +347,23 @@ $current_user_id = get_current_user_id();
                             imaging_technician_submit_report_action($pdo);
                             break;
                         default:
-                            imaging_technician_dashboard($pdo); // 默认到影像科工作台
+                            imaging_technician_dashboard($pdo); 
+                            break;
+                    }
+                } elseif (user_has_role('pharmacist')) { // 新增药房路由
+                    switch ($page) {
+                        case 'dashboard':
+                        case 'pharmacist_dashboard':
+                            pharmacist_dashboard($pdo);
+                            break;
+                        case 'pharmacist_dispense_form':
+                            pharmacist_dispense_prescription_form($pdo);
+                            break;
+                        case 'pharmacist_confirm_dispense_action':
+                            pharmacist_confirm_dispense_action($pdo);
+                            break;
+                        default:
+                            pharmacist_dashboard($pdo); // 默认到药房工作台
                             break;
                     }
                 }

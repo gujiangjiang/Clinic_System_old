@@ -1,13 +1,14 @@
 <?php
 // 文件路径: app/models/Prescription.php
-// 描述: 处方及其明细相关的数据库操作 (版本4 - 删除待支付处方时恢复药品库存)
+// 描述: 处方及其明细相关的数据库操作 (版本5 - 包含所有必要函数)
 
 /**
  * 创建一个新的处方主记录，并保存其明细，同时扣减药品库存。
  *
  * @param PDO $pdo
- * @param array $prescriptionData (medical_record_id, appointment_id, patient_id, doctor_id)
- * @param array $detailsData 包含处方明细的数组
+ * @param array $prescriptionData (medical_record_id, appointment_id, patient_id, doctor_id, prescription_text)
+ * @param array $detailsData 包含处方明细的数组，每个元素是一个包含药品信息的数组:
+ * [ 'drug_id', 'quantity', 'dosage', 'frequency', 'route', 'notes' ]
  * @return string|false 新创建的处方ID (prescriptions.id)，或在失败时返回false。
  */
 function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array $detailsData) {
@@ -17,18 +18,14 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
         return false;
     }
 
-    $pdo->beginTransaction(); // 确保整个操作是原子的
+    $pdo->beginTransaction();
     try {
         $total_price = 0;
         $processed_details = []; 
 
-        if (!function_exists('getDrugById')) { 
-            require_once __DIR__ . '/Drug.php'; // 确保 Drug 模型函数可用
+        if (!function_exists('getDrugById') || !function_exists('decreaseDrugStock')) { 
+            require_once __DIR__ . '/Drug.php'; 
         }
-        if (!function_exists('decreaseDrugStock')) { // 确保库存扣减函数可用
-             require_once __DIR__ . '/Drug.php'; // 通常 Drug.php 应该只被包含一次
-        }
-
 
         foreach ($detailsData as $detail) {
             if (empty($detail['drug_id']) || empty($detail['quantity']) || (int)$detail['quantity'] <= 0) {
@@ -41,7 +38,7 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
             if (!$drug_info || !isset($drug_info['price'])) {
                 throw new Exception("无法获取药品ID " . $drug_id . " 的信息或价格。");
             }
-            if ((int)$drug_info['stock'] < $quantity_ordered) { // 先检查库存是否足够
+            if ((int)$drug_info['stock'] < $quantity_ordered) { 
                 throw new Exception("药品 '" . htmlspecialchars($drug_info['name']) . "' 库存不足 (需求: {$quantity_ordered}, 当前: {$drug_info['stock']})。");
             }
             
@@ -91,12 +88,7 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 
         foreach ($processed_details as $p_detail) {
             $stmt_details->execute(array_merge([':prescription_id' => $prescriptionId], $p_detail));
-            // 扣减库存
-            if (!decreaseDrugStock($pdo, $p_detail['drug_id'], $p_detail['quantity'])) {
-                // decreaseDrugStock 内部会抛出异常如果失败，这里理论上不需要再次检查返回值
-                // 但如果它返回false而不是抛异常，则需要处理
-                throw new Exception("扣减药品ID " . $p_detail['drug_id'] . " 库存失败。");
-            }
+            decreaseDrugStock($pdo, $p_detail['drug_id'], $p_detail['quantity']);
         }
 
         $pdo->commit();
@@ -105,13 +97,13 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
     } catch (Exception $e) {
         $pdo->rollBack();
         error_log("创建处方及明细并扣减库存失败: " . $e->getMessage());
-        // 将具体的库存不足信息传递给控制器，以便在前端显示
         if (strpos($e->getMessage(), "库存不足") !== false) {
              $_SESSION['prescription_error_specific'] = $e->getMessage();
         }
         return false;
     }
 }
+
 
 /**
  * 获取指定预约ID下的所有处方及其明细。
@@ -122,7 +114,10 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 function getPrescriptionsForAppointment(PDO $pdo, int $appointmentId): array {
     $prescriptions = [];
     try {
-        $stmt_main = $pdo->prepare("SELECT * FROM prescriptions WHERE appointment_id = ? ORDER BY created_at DESC");
+        $stmt_main = $pdo->prepare("SELECT pr.*, u.full_name as doctor_name 
+                                    FROM prescriptions pr
+                                    JOIN users u ON pr.doctor_id = u.id
+                                    WHERE pr.appointment_id = ? ORDER BY pr.created_at DESC");
         $stmt_main->execute([$appointmentId]);
         
         while ($prescription = $stmt_main->fetch(PDO::FETCH_ASSOC)) {
@@ -139,11 +134,11 @@ function getPrescriptionsForAppointment(PDO $pdo, int $appointmentId): array {
 }
 
 /**
- * 更新处方主记录的状态。
+ * 更新处方主记录的状态 (例如，药房发药后)。
  * @param PDO $pdo
  * @param int $prescriptionId
- * @param string $newStatus
- * @param int|null $pharmacistId
+ * @param string $newStatus (e.g., 'dispensed', 'pending_nursing')
+ * @param int|null $pharmacistId (如果适用)
  * @return bool
  */
 function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStatus, ?int $pharmacistId = null): bool {
@@ -153,13 +148,16 @@ function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStat
         return false;
     }
     try {
-        $fields_to_update = "status = :new_status";
+        $set_clauses = "status = :new_status";
         $params = [':new_status' => $newStatus, ':id' => $prescriptionId];
+
         if ($newStatus === 'dispensed' && $pharmacistId !== null) {
-            $fields_to_update .= ", dispensed_at = CURRENT_TIMESTAMP, dispensed_by_pharmacist_id = :pharmacist_id";
+            $set_clauses .= ", dispensed_at = CURRENT_TIMESTAMP, dispensed_by_pharmacist_id = :pharmacist_id";
             $params[':pharmacist_id'] = $pharmacistId;
         }
-        $stmt = $pdo->prepare("UPDATE prescriptions SET {$fields_to_update} WHERE id = :id");
+        
+        $stmt = $pdo->prepare("UPDATE prescriptions SET {$set_clauses} WHERE id = :id");
+        // 可以添加条件，例如 AND status = 'pending_pharmacy' AND payment_status = 'paid'
         $stmt->execute($params);
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
@@ -169,7 +167,7 @@ function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStat
 }
 
 /**
- * 更新处方支付状态。
+ * 更新处方支付状态 (例如，收费处收费后)。
  * @param PDO $pdo
  * @param int $prescriptionId
  * @param string $newPaymentStatus (e.g., 'paid', 'refunded')
@@ -182,12 +180,15 @@ function updatePrescriptionPaymentStatus(PDO $pdo, int $prescriptionId, string $
         return false;
     }
     try {
+        $sql = "UPDATE prescriptions SET payment_status = :new_payment_status WHERE id = :id";
         // 只允许从未支付 'pending' 更新为 'paid'
-        $sql = "UPDATE prescriptions SET payment_status = :new_payment_status WHERE id = :id AND payment_status = 'pending'";
-        if ($newPaymentStatus === 'refunded') { // 如果是退费，则可能需要从 'paid' 状态更新
-            $sql = "UPDATE prescriptions SET payment_status = :new_payment_status WHERE id = :id AND payment_status = 'paid'";
+        if ($newPaymentStatus === 'paid') {
+            $sql .= " AND payment_status = 'pending'";
+        } elseif ($newPaymentStatus === 'refunded') { // 如果是退费，则可能需要从 'paid' 状态更新
+             $sql .= " AND payment_status = 'paid'";
         }
-        
+        // 其他状态转换可能需要更复杂的逻辑
+
         $stmt = $pdo->prepare($sql);
         $stmt->execute([':new_payment_status' => $newPaymentStatus, ':id' => $prescriptionId]);
         return $stmt->rowCount() > 0;
@@ -206,47 +207,130 @@ function updatePrescriptionPaymentStatus(PDO $pdo, int $prescriptionId, string $
 function deletePendingPrescription(PDO $pdo, int $prescriptionId): bool {
     $pdo->beginTransaction();
     try {
-        // 1. 检查处方支付状态是否为 'pending'
         $stmt_check = $pdo->prepare("SELECT payment_status FROM prescriptions WHERE id = ?");
         $stmt_check->execute([$prescriptionId]);
         $prescription = $stmt_check->fetch(PDO::FETCH_ASSOC);
 
         if (!$prescription || $prescription['payment_status'] !== 'pending') {
             error_log("删除处方 (ID: {$prescriptionId}) 失败：处方不存在或不是待支付状态。");
-            $pdo->rollBack(); // 确保回滚
+            $pdo->rollBack();
             return false;
         }
 
-        // 2. 获取处方明细以恢复库存
         $stmt_details = $pdo->prepare("SELECT drug_id, quantity FROM prescription_details WHERE prescription_id = ?");
         $stmt_details->execute([$prescriptionId]);
         $details_to_restore = $stmt_details->fetchAll(PDO::FETCH_ASSOC);
 
-        if (!function_exists('increaseDrugStock')) { // 确保 Drug 模型函数可用
+        if (!function_exists('increaseDrugStock')) { 
             require_once __DIR__ . '/Drug.php'; 
         }
 
         foreach ($details_to_restore as $detail) {
             if (!increaseDrugStock($pdo, (int)$detail['drug_id'], (int)$detail['quantity'])) {
-                // increaseDrugStock 内部会抛出异常，这里理论上不需要再次检查返回值
-                // 但为了健壮性，可以添加一个检查
                 throw new Exception("恢复药品ID " . $detail['drug_id'] . " 库存失败。");
             }
         }
-
-        // 3. 删除处方明细 (由于外键设置了 ON DELETE CASCADE, 理论上这一步会自动发生，但显式删除更安全)
-        // $stmt_delete_details = $pdo->prepare("DELETE FROM prescription_details WHERE prescription_id = ?");
-        // $stmt_delete_details->execute([$prescriptionId]);
-
-        // 4. 删除处方主记录 (这将由于CASCADE约束自动删除明细)
+        // 由于外键设置了 ON DELETE CASCADE，删除主处方记录时，其明细也会被自动删除。
+        // 无需显式删除 prescription_details
         $stmt_delete_main = $pdo->prepare("DELETE FROM prescriptions WHERE id = ?");
         $stmt_delete_main->execute([$prescriptionId]);
         
         $pdo->commit();
         return true;
-    } catch (Exception $e) { // 捕获 PDOException 和自定义 Exception
+    } catch (Exception $e) { 
         $pdo->rollBack();
         error_log("删除待支付处方并恢复库存 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 根据状态获取处方列表 (用于药房工作台)。
+ * @param PDO $pdo
+ * @param string $status 处方业务状态 (e.g., 'pending_pharmacy', 'dispensed')
+ * @param string|null $paymentStatus 处方支付状态 (e.g., 'paid')
+ * @return array
+ */
+function getPrescriptionsByStatusAndPayment(PDO $pdo, string $status, ?string $paymentStatus = null): array {
+    try {
+        $sql = "SELECT 
+                    pr.id, 
+                    pr.appointment_id,
+                    pr.status, 
+                    pr.payment_status,
+                    pr.total_price,
+                    pr.created_at,
+                    a.full_outpatient_id,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    u_doc.full_name as doctor_name,
+                    u_phar.full_name as pharmacist_name,
+                    pr.dispensed_at
+                FROM prescriptions pr
+                JOIN appointments a ON pr.appointment_id = a.id
+                JOIN patients p ON pr.patient_id = p.id
+                JOIN users u_doc ON pr.doctor_id = u_doc.id
+                LEFT JOIN users u_phar ON pr.dispensed_by_pharmacist_id = u_phar.id
+                WHERE pr.status = :status";
+        
+        $params = [':status' => $status];
+
+        if ($paymentStatus !== null) {
+            $sql .= " AND pr.payment_status = :payment_status";
+            $params[':payment_status'] = $paymentStatus;
+        }
+        
+        $sql .= " ORDER BY pr.created_at ASC"; 
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("按状态获取处方列表失败 (Status: {$status}, PaymentStatus: {$paymentStatus}): " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * 获取单个处方的完整信息，包括明细、患者、开方医生。
+ * @param PDO $pdo
+ * @param int $prescriptionId
+ * @return array|false
+ */
+function getPrescriptionByIdWithDetailsAndPatient(PDO $pdo, int $prescriptionId) {
+    try {
+        $stmt_main = $pdo->prepare("
+            SELECT 
+                pr.*, 
+                p.name as patient_name, 
+                p.age as patient_age, 
+                p.gender as patient_gender, 
+                p.id_card_number,
+                a.full_outpatient_id,
+                u_doc.full_name as doctor_name,
+                u_phar.full_name as dispensed_by_pharmacist_name 
+            FROM prescriptions pr
+            JOIN patients p ON pr.patient_id = p.id
+            JOIN appointments a ON pr.appointment_id = a.id
+            JOIN users u_doc ON pr.doctor_id = u_doc.id
+            LEFT JOIN users u_phar ON pr.dispensed_by_pharmacist_id = u_phar.id
+            WHERE pr.id = ?
+        ");
+        $stmt_main->execute([$prescriptionId]);
+        $prescription = $stmt_main->fetch(PDO::FETCH_ASSOC);
+
+        if ($prescription) {
+            $stmt_details = $pdo->prepare("SELECT pd.*, d.strength as drug_strength, d.unit as drug_unit 
+                                           FROM prescription_details pd 
+                                           JOIN drugs d ON pd.drug_id = d.id
+                                           WHERE pd.prescription_id = ?");
+            $stmt_details->execute([$prescriptionId]);
+            $prescription['details'] = $stmt_details->fetchAll(PDO::FETCH_ASSOC);
+        }
+        return $prescription === false ? false : $prescription;
+    } catch (PDOException $e) {
+        error_log("获取处方详情 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
         return false;
     }
 }
