@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/admin/users_list_view.php
-// 描述: 显示用户列表的视图
+// 描述: 显示用户列表的视图 (版本2 - 暗色模式样式修复)
 
 // 此视图应该在控制器函数中被包含
 // 控制器会准备好 $page_title 和 $users (包含用户列表的数组)
@@ -46,7 +46,7 @@
                         <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($user['created_at']))); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_user&id=<?php echo $user['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_user&id=<?php echo $user['id']; ?>"
+                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_user_action&id=<?php echo $user['id']; ?>"
                                class="btn btn-sm btn-danger"
                                onclick="return confirm('您确定要删除用户 \'<?php echo htmlspecialchars(addslashes($user['username'])); ?>\' 吗？此操作不可恢复。');">删除</a>
                         </td>
@@ -60,59 +60,60 @@
 </div>
 
 <style>
-    /* 通用 admin-content 样式已在 dashboard_view.php 或全局 CSS 中定义 */
-    /* 这里可以添加特定于用户列表的样式 */
+    /*
+     * users_list_view.php 的特定表格样式。
+     * 大部分基础表格样式 (如 .table-styled 的边框、内边距等)
+     * 以及按钮 (.btn, .btn-primary 等) 和消息提示 (.message) 的样式
+     * 均已在全局的 public/assets/css/style.css 中定义，并使用了CSS变量以支持主题切换。
+     * 此处仅保留 users_list_view.php 特有的或需要微调的样式。
+     * 如果全局样式已足够，此 <style> 块可以被移除或进一步精简。
+     */
+
+    /* .table-styled 的核心样式已移至 style.css */
+    /* 例如：
     .table-styled {
         width: 100%;
         border-collapse: collapse;
         margin-top: 20px;
         font-size: 0.9em;
-        box-shadow: 0 0 10px rgba(0,0,0,0.05);
+        background-color: var(--bg-color-content);
+        box-shadow: 0 0 10px var(--shadow-color-light); // 使用变量
     }
     .table-styled th, .table-styled td {
-        border: 1px solid #ddd;
-        padding: 10px 12px; /* 增加内边距 */
+        border: 1px solid var(--border-color-light); // 使用变量
+        padding: 10px 12px;
         text-align: left;
+        color: var(--text-color-primary); // 确保文字颜色也使用变量
     }
     .table-styled thead th {
-        background-color: #f2f2f2;
-        font-weight: bold;
-        color: #333;
+        background-color: var(--bg-color-table-header); // 使用变量
+        font-weight: 600; // 全局style.css中已定义
+        color: var(--text-color-primary); // 全局style.css中已定义
     }
     .table-styled tbody tr:nth-child(even) {
-        background-color: #f9f9f9;
+        background-color: var(--bg-color-table-row-even); // 使用变量
     }
     .table-styled tbody tr:hover {
-        background-color: #f1f1f1;
+        background-color: var(--bg-color-table-row-hover); // 使用变量
     }
-    .status-active { color: green; font-weight: bold; }
-    .status-inactive { color: red; font-weight: bold; }
+    */
 
-    .btn { /* 通用按钮样式 */
-        display: inline-block;
-        padding: 8px 15px;
-        font-size: 14px;
-        font-weight: 400;
-        line-height: 1.5;
-        text-align: center;
-        text-decoration: none;
-        white-space: nowrap;
-        vertical-align: middle;
-        cursor: pointer;
-        user-select: none;
-        border: 1px solid transparent;
-        border-radius: 0.25rem;
-        transition: color .15s ease-in-out,background-color .15s ease-in-out,border-color .15s ease-in-out,box-shadow .15s ease-in-out;
+    /* 状态文字颜色 (这些是语义化的，通常不需要随主题变化颜色，但可以按需调整) */
+    .status-active {
+        color: var(--status-active-color); /* 已在 style.css 定义 */
+        font-weight: bold;
     }
-    .btn-primary { color: #fff; background-color: #007bff; border-color: #007bff; }
-    .btn-primary:hover { background-color: #0056b3; border-color: #0056b3; }
-    .btn-warning { color: #212529; background-color: #ffc107; border-color: #ffc107; }
-    .btn-warning:hover { background-color: #e0a800; border-color: #d39e00; }
-    .btn-danger { color: #fff; background-color: #dc3545; border-color: #dc3545; }
-    .btn-danger:hover { background-color: #c82333; border-color: #bd2130; }
-    .btn-sm { padding: 0.25rem 0.5rem; font-size: .875rem; border-radius: 0.2rem; }
+    .status-inactive {
+        color: var(--status-inactive-color); /* 已在 style.css 定义 */
+        font-weight: bold;
+    }
 
-    .message { padding: 10px; margin-bottom: 15px; border-radius: 4px; }
-    .success-message { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
-    .error-message { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    /* 按钮样式 (.btn, .btn-sm, .btn-primary, .btn-warning, .btn-danger) 已在 style.css 定义 */
+    /* 消息提示样式 (.message, .success-message, .error-message) 已在 style.css 定义 */
+
+    /* 如果 users_list_view.php 确实有非常独特的样式需求，可以在这里添加。
+       否则，建议将通用样式统一到 style.css 以方便维护和确保一致性。
+       当前版本，我们假设 style.css 已经包含了所有必要的表格和组件样式。
+       因此，这个 <style> 块可以被大幅精简或移除，除非有特殊覆盖需求。
+    */
 </style>

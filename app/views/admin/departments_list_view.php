@@ -1,0 +1,54 @@
+<?php
+// 文件路径: app/views/admin/departments_list_view.php
+// 描述: 显示科室列表的视图
+
+// 此视图由 DepartmentController 中的 admin_departments_list 函数加载
+// 控制器会准备好 $page_title 和 $departments (包含科室列表的数组)
+?>
+
+<div class="admin-content">
+    <h2><?php echo htmlspecialchars($page_title ?? '科室管理'); ?></h2>
+
+    <?php if (isset($_SESSION['success_message'])): ?>
+        <div class="message success-message"><?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?></div>
+    <?php endif; ?>
+    <?php if (isset($_SESSION['error_message'])): ?>
+        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
+    <?php endif; ?>
+
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_department" class="btn btn-primary">添加新科室</a></p>
+
+    <?php if (!empty($departments)): ?>
+        <table class="table-styled">
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>科室名称</th>
+                    <th>描述</th>
+                    <th>状态</th>
+                    <th>创建时间</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach ($departments as $department): ?>
+                    <tr>
+                        <td><?php echo htmlspecialchars($department['id']); ?></td>
+                        <td><?php echo htmlspecialchars($department['name']); ?></td>
+                        <td><?php echo nl2br(htmlspecialchars($department['description'] ?? '')); ?></td>
+                        <td><?php echo (int)$department['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
+                        <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($department['created_at']))); ?></td>
+                        <td>
+                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_department&id=<?php echo $department['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
+                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_department_action&id=<?php echo $department['id']; ?>"
+                               class="btn btn-sm btn-danger"
+                               onclick="return confirm('您确定要删除科室 “<?php echo htmlspecialchars(addslashes($department['name'])); ?>” 吗？如果该科室下仍有用户，他们的科室将被清空。此操作不可恢复。');">删除</a>
+                        </td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+    <?php else: ?>
+        <p>系统中还没有科室信息。</p>
+    <?php endif; ?>
+</div>
