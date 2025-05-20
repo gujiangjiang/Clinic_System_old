@@ -1,22 +1,14 @@
 <?php
 // 文件路径: app/views/admin/system_settings_view.php
-// 描述: 系统设置表单视图
+// 描述: 系统设置表单视图 (版本2 - 添加页脚版权字段)
 
-// 由 AdminController 加载
-// $page_title, $settings (当前系统设置) 由控制器传递
-
-$current_settings = $settings ?? []; // 确保 $current_settings 是数组
+$current_settings = $settings ?? [];
 $available_timezones = DateTimeZone::listIdentifiers(DateTimeZone::ALL);
-
-// 构建当前LOGO的完整URL路径
 $logo_url = '';
 if (!empty($current_settings['hospital_logo_path'])) {
-    // LOGO 存储在 public/storage/uploads/logos/ 目录下
-    // APP_BASE_URL 应该指向 public 目录的根
-    // 因此，路径是 APP_BASE_URL . 'storage/uploads/logos/' . $filename
     $logo_url = APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($current_settings['hospital_logo_path']);
 }
-
+$current_copyright_text = $current_settings['copyright_text'] ?? '版权所有，翻版必究。'; // 提供默认值
 ?>
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '系统设置'); ?></h2>
@@ -35,7 +27,6 @@ if (!empty($current_settings['hospital_logo_path'])) {
                 <label for="hospital_name">医院名称 <span class="required">*</span></label>
                 <input type="text" id="hospital_name" name="hospital_name" value="<?php echo htmlspecialchars($current_settings['hospital_name'] ?? ''); ?>" required>
             </div>
-
             <div class="form-group">
                 <label for="hospital_secondary_name">医院第二名称 (可选)</label>
                 <input type="text" id="hospital_secondary_name" name="hospital_secondary_name" value="<?php echo htmlspecialchars($current_settings['hospital_secondary_name'] ?? ''); ?>">
@@ -52,7 +43,7 @@ if (!empty($current_settings['hospital_logo_path'])) {
             <?php if ($logo_url): ?>
             <div class="form-group">
                 <label>当前LOGO:</label>
-                <img src="<?php echo $logo_url; ?>?t=<?php echo time(); // 添加时间戳以避免缓存 ?>" alt="当前医院LOGO" style="max-height: 80px; border: 1px solid #ddd; padding: 5px; background-color: #f8f8f8;">
+                <img src="<?php echo $logo_url; ?>?t=<?php echo time(); ?>" alt="当前医院LOGO" style="max-height: 80px; border: 1px solid #ddd; padding: 5px; background-color: #f8f8f8;">
                 <br>
                 <input type="checkbox" id="remove_logo" name="remove_logo" value="1">
                 <label for="remove_logo" class="checkbox-label">移除当前LOGO</label>
@@ -75,23 +66,21 @@ if (!empty($current_settings['hospital_logo_path'])) {
             </div>
         </fieldset>
 
+        <fieldset>
+            <legend>页脚信息</legend>
+            <div class="form-group">
+                <label for="copyright_text">版权信息 (© <?php echo date('Y'); ?> 之后的部分)</label>
+                <input type="text" id="copyright_text" name="copyright_text" value="<?php echo htmlspecialchars($current_copyright_text); ?>">
+                <small>例如：XXX医院 版权所有。或 保留所有权利。</small>
+            </div>
+        </fieldset>
+
         <div class="form-actions">
             <button type="submit" class="btn btn-success">保存设置</button>
         </div>
     </form>
 </div>
 <style>
-    /* form-styled, form-group, btn 等样式已在全局 style.css 定义 */
-    fieldset {
-        border: 1px solid var(--border-color-light);
-        padding: 15px 20px;
-        margin-bottom: 25px;
-        border-radius: 5px;
-    }
-    legend {
-        font-weight: bold;
-        color: var(--text-color-primary);
-        padding: 0 10px;
-        font-size: 1.1em;
-    }
+    fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
+    legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
 </style>

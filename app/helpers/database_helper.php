@@ -1,70 +1,93 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本2 - 添加检验/检查分类表)
+// 描述: 数据库连接和初始化辅助函数 (版本5 - 医生多科室支持)
 
-// 引入数据库配置文件，这样我们就可以使用其中定义的常量
 require_once __DIR__ . '/../../config/database.php';
 
-/**
- * 获取 PDO 数据库连接实例。
- * 如果数据库文件或表不存在，则会自动尝试创建。
- *
- * @return PDO|null 返回 PDO 连接对象，如果失败则返回 null 或抛出异常。
- */
 function get_pdo_connection() {
     static $pdo = null;
-
     if ($pdo === null) {
         try {
             if (!is_dir(DATA_DIR)) {
                 if (!mkdir(DATA_DIR, 0755, true)) {
-                    error_log("错误：无法创建 'data' 目录。请检查权限。");
-                    die("系统错误：无法初始化数据存储目录，请联系管理员。");
+                    error_log("错误：无法创建 'data' 目录。");
+                    die("系统错误：无法初始化数据存储目录。");
                 }
             }
-
             $db_exists = file_exists(DB_FILE_PATH);
             $pdo_instance = new PDO('sqlite:' . DB_FILE_PATH);
             $pdo_instance->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
             $pdo_instance->exec('PRAGMA foreign_keys = ON;');
-
+            
             if (!$db_exists) {
                 initialize_database_schema($pdo_instance);
             } else {
-                $stmt = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'");
-                if ($stmt->fetch() === false) {
+                $stmt_settings_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'");
+                if ($stmt_settings_check->fetch() === false) {
                     initialize_database_schema($pdo_instance);
-                }
-                // 检查新表是否存在，如果不存在也尝试初始化 (这部分逻辑可以更精细)
-                $stmt_lab_cat = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='lab_test_categories'");
-                if ($stmt_lab_cat->fetch() === false) {
-                    // 可能意味着是旧数据库，需要更复杂的迁移逻辑
-                    // 为简化，这里如果核心表存在但分类表不存在，也重新初始化（会丢失数据）
-                    // 更好的做法是单独的迁移脚本
-                    // error_log("警告: 分类表不存在，可能需要数据库迁移。为确保结构完整，将尝试重新初始化。");
-                    // initialize_database_schema($pdo_instance); // 谨慎使用，会重建所有表
+                } else {
+                    // 检查 settings 表的列
+                    $columns_stmt = $pdo_instance->query("PRAGMA table_info(settings)");
+                    $columns = $columns_stmt->fetchAll(PDO::FETCH_COLUMN, 1);
+                    $missing_settings_columns = [];
+                    if (!in_array('updated_at', $columns)) {
+                        $missing_settings_columns[] = "ALTER TABLE settings ADD COLUMN updated_at TEXT DEFAULT CURRENT_TIMESTAMP";
+                    }
+                    if (!in_array('copyright_text', $columns)) {
+                        $missing_settings_columns[] = "ALTER TABLE settings ADD COLUMN copyright_text TEXT NULLABLE DEFAULT '版权所有'";
+                    }
+                    if (!empty($missing_settings_columns)) {
+                        try {
+                            $pdo_instance->beginTransaction();
+                            foreach ($missing_settings_columns as $alter_sql) {
+                                $pdo_instance->exec($alter_sql);
+                                error_log("数据库迁移：已执行 (settings): " . $alter_sql);
+                            }
+                            $pdo_instance->commit();
+                        } catch (PDOException $e_alter) {
+                            $pdo_instance->rollBack();
+                            error_log("尝试向 settings 表添加缺失字段失败: " . $e_alter->getMessage());
+                        }
+                    }
+
+                    // 检查 doctor_departments 表是否存在
+                    $stmt_doc_dept_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='doctor_departments'");
+                    if ($stmt_doc_dept_check->fetch() === false) {
+                        // 如果不存在，尝试创建它 (更安全的迁移)
+                        try {
+                            $pdo_instance->exec("
+                                CREATE TABLE doctor_departments (
+                                    user_id INTEGER NOT NULL,
+                                    department_id INTEGER NOT NULL,
+                                    PRIMARY KEY (user_id, department_id),
+                                    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                                    FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE
+                                )
+                            ");
+                            error_log("数据库迁移：已创建 doctor_departments 表。");
+                        } catch (PDOException $e_create_dd) {
+                             error_log("尝试创建 doctor_departments 表失败: " . $e_create_dd->getMessage());
+                        }
+                    }
                 }
             }
             $pdo = $pdo_instance;
         } catch (PDOException $e) {
             error_log("数据库连接或初始化失败: " . $e->getMessage());
-            die("数据库连接失败，请稍后重试或联系管理员。");
+            die("数据库连接失败。");
         }
     }
     return $pdo;
 }
 
-/**
- * 初始化数据库表结构和必要的初始数据。
- * @param PDO $pdo PDO 数据库连接对象。
- */
 function initialize_database_schema(PDO $pdo) {
     try {
         $pdo->beginTransaction();
 
         // 1. settings
+        $pdo->exec("DROP TABLE IF EXISTS settings");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS settings (
+            CREATE TABLE settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 hospital_name TEXT NOT NULL DEFAULT '中心医院',
                 hospital_secondary_name TEXT NULLABLE,
@@ -72,18 +95,19 @@ function initialize_database_schema(PDO $pdo) {
                 timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
                 admin_username TEXT NOT NULL DEFAULT 'admin',
                 admin_password_hash TEXT NULLABLE,
-                initial_setup_complete INTEGER DEFAULT 0
+                initial_setup_complete INTEGER DEFAULT 0,
+                copyright_text TEXT NULLABLE DEFAULT '版权所有，翻版必究。',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
-        $stmt_settings_check = $pdo->query("SELECT COUNT(*) FROM settings");
-        if ($stmt_settings_check->fetchColumn() == 0) {
-            $insert_stmt = $pdo->prepare("INSERT INTO settings (hospital_name, admin_username, initial_setup_complete) VALUES (?, ?, ?)");
-            $insert_stmt->execute(['中心医院', 'admin', 0]);
-        }
-
+        $insert_stmt = $pdo->prepare("INSERT INTO settings (hospital_name, admin_username, initial_setup_complete, copyright_text) VALUES (?, ?, ?, ?)");
+        $insert_stmt->execute(['中心医院', 'admin', 0, '版权所有，翻版必究。']);
+        
         // 2. departments
+        $pdo->exec("DROP TABLE IF EXISTS departments");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS departments (
+            CREATE TABLE departments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
                 description TEXT NULLABLE,
@@ -94,14 +118,15 @@ function initialize_database_schema(PDO $pdo) {
         ");
 
         // 3. users
+        $pdo->exec("DROP TABLE IF EXISTS users");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS users (
+            CREATE TABLE users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 username TEXT UNIQUE NOT NULL,
                 password_hash TEXT NOT NULL,
                 full_name TEXT NOT NULL,
                 role TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist')),
-                department_id INTEGER NULLABLE,
+                department_id INTEGER NULLABLE, -- 保留用于非医生角色或医生的主/默认科室
                 title TEXT NULLABLE,
                 is_active INTEGER DEFAULT 1,
                 theme_preference TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto')),
@@ -110,10 +135,23 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL
             )
         ");
-
-        // 4. patients
+        
+        // 新增: doctor_departments (医生-科室关联表)
+        $pdo->exec("DROP TABLE IF EXISTS doctor_departments");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS patients (
+            CREATE TABLE doctor_departments (
+                user_id INTEGER NOT NULL,
+                department_id INTEGER NOT NULL,
+                PRIMARY KEY (user_id, department_id),
+                FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+                FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE
+            )
+        ");
+
+        // 4. patients ... (其他表结构保持不变，此处省略)
+        $pdo->exec("DROP TABLE IF EXISTS patients");
+        $pdo->exec("
+            CREATE TABLE patients (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 id_card_number TEXT NULLABLE UNIQUE,
                 name TEXT NOT NULL,
@@ -130,10 +168,9 @@ function initialize_database_schema(PDO $pdo) {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
-
-        // 5. appointments
+        $pdo->exec("DROP TABLE IF EXISTS appointments");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS appointments (
+            CREATE TABLE appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 patient_id INTEGER NOT NULL,
                 department_id INTEGER NOT NULL,
@@ -153,10 +190,9 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (registered_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
             )
         ");
-
-        // 6. medical_records
+        $pdo->exec("DROP TABLE IF EXISTS medical_records");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS medical_records (
+            CREATE TABLE medical_records (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 appointment_id INTEGER NOT NULL UNIQUE,
                 patient_id INTEGER NOT NULL,
@@ -176,10 +212,9 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE RESTRICT
             )
         ");
-
-        // 7. lab_test_categories (新表: 检验分类表)
+        $pdo->exec("DROP TABLE IF EXISTS lab_test_categories");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS lab_test_categories (
+            CREATE TABLE lab_test_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
                 description TEXT NULLABLE,
@@ -188,14 +223,12 @@ function initialize_database_schema(PDO $pdo) {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
-
-        // 8. lab_test_items (修改: 检验项目字典表)
-        $pdo->exec("DROP TABLE IF EXISTS lab_test_items"); // 先删除旧表以修改结构
+        $pdo->exec("DROP TABLE IF EXISTS lab_test_items");
         $pdo->exec("
             CREATE TABLE lab_test_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
-                category_id INTEGER NULLABLE, -- 修改: category -> category_id
+                category_id INTEGER NULLABLE,
                 unit TEXT NULLABLE,
                 reference_range TEXT NULLABLE,
                 is_active INTEGER DEFAULT 1,
@@ -203,13 +236,12 @@ function initialize_database_schema(PDO $pdo) {
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-                FOREIGN KEY (category_id) REFERENCES lab_test_categories(id) ON DELETE SET NULL -- 新增外键
+                FOREIGN KEY (category_id) REFERENCES lab_test_categories(id) ON DELETE SET NULL
             )
         ");
-
-        // 9. imaging_exam_categories (新表: 检查分类表)
+        $pdo->exec("DROP TABLE IF EXISTS imaging_exam_categories");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS imaging_exam_categories (
+            CREATE TABLE imaging_exam_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
                 description TEXT NULLABLE,
@@ -218,27 +250,24 @@ function initialize_database_schema(PDO $pdo) {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP
             )
         ");
-
-        // 10. imaging_exam_items (修改: 检查项目字典表)
-        $pdo->exec("DROP TABLE IF EXISTS imaging_exam_items"); // 先删除旧表以修改结构
+        $pdo->exec("DROP TABLE IF EXISTS imaging_exam_items");
         $pdo->exec("
             CREATE TABLE imaging_exam_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
-                category_id INTEGER NULLABLE, -- 修改: category -> category_id
-                description TEXT NULLABLE, -- 项目本身的描述
+                category_id INTEGER NULLABLE,
+                description TEXT NULLABLE,
                 is_active INTEGER DEFAULT 1,
                 created_by_user_id INTEGER NOT NULL,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-                FOREIGN KEY (category_id) REFERENCES imaging_exam_categories(id) ON DELETE SET NULL -- 新增外键
+                FOREIGN KEY (category_id) REFERENCES imaging_exam_categories(id) ON DELETE SET NULL
             )
         ");
-
-        // 11. ordered_lab_tests (已开具检验申请表) - 结构不变，但依赖 lab_test_items
+        $pdo->exec("DROP TABLE IF EXISTS ordered_lab_tests");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS ordered_lab_tests (
+            CREATE TABLE ordered_lab_tests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 medical_record_id INTEGER NOT NULL,
                 appointment_id INTEGER NOT NULL,
@@ -260,10 +289,9 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
             )
         ");
-
-        // 12. ordered_imaging_exams (已开具检查申请表) - 结构不变，但依赖 imaging_exam_items
+        $pdo->exec("DROP TABLE IF EXISTS ordered_imaging_exams");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS ordered_imaging_exams (
+            CREATE TABLE ordered_imaging_exams (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 medical_record_id INTEGER NOT NULL,
                 appointment_id INTEGER NOT NULL,
@@ -285,10 +313,9 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL
             )
         ");
-
-        // 13. prescriptions (处方表)
+        $pdo->exec("DROP TABLE IF EXISTS prescriptions");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS prescriptions (
+            CREATE TABLE prescriptions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 medical_record_id INTEGER NOT NULL,
                 appointment_id INTEGER NOT NULL,
@@ -311,10 +338,9 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (administered_by_nurse_id) REFERENCES users(id) ON DELETE SET NULL
             )
         ");
-
-        // 14. notifications (系统通知表)
+        $pdo->exec("DROP TABLE IF EXISTS notifications");
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS notifications (
+            CREATE TABLE notifications (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id_receiver INTEGER NOT NULL,
                 message TEXT NOT NULL,
@@ -326,16 +352,17 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // --- 创建触发器用于自动更新 updated_at 时间戳 ---
+
         $tables_with_updated_at = [
             'users', 'departments', 'patients', 'appointments',
             'medical_records', 'lab_test_items', 'imaging_exam_items',
             'ordered_lab_tests', 'ordered_imaging_exams', 'prescriptions',
-            'lab_test_categories', 'imaging_exam_categories' // 新增分类表
+            'lab_test_categories', 'imaging_exam_categories', 'settings'
+            // doctor_departments 不需要 updated_at，因为它只是关联表
         ];
 
         foreach ($tables_with_updated_at as $table) {
-            $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at"); // 先删除旧触发器
+            $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at");
             $pdo->exec("
                 CREATE TRIGGER trigger_update_{$table}_updated_at
                 AFTER UPDATE ON {$table}
