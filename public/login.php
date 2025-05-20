@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/login.php
-// 描述: 用户登录页面 (版本7 - 更严格的管理员用户存在性检查)
+// 描述: 用户登录页面 (版本8 - 更健壮的默认版权文本逻辑)
 
 require_once __DIR__ . '/../config/app.php'; 
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -43,19 +43,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $admin_login_settings = $stmt_settings->fetch(PDO::FETCH_ASSOC);
 
             if ($admin_login_settings && $username === $admin_login_settings['admin_username']) {
-                // 管理员尝试登录
                 if (empty($admin_login_settings['admin_password_hash'])) {
                     $error_message = '管理员账户尚未初始化，请先完成系统设置。';
                 } elseif (verify_password($password, $admin_login_settings['admin_password_hash'])) {
-                    // 验证通过后，查找 admin 用户在 users 表中的记录
                     $admin_user_stmt = $pdo->prepare("SELECT id, theme_preference FROM users WHERE username = :username AND role = 'admin'");
                     $admin_user_stmt->execute([':username' => $admin_login_settings['admin_username']]);
                     $admin_db_info = $admin_user_stmt->fetch(PDO::FETCH_ASSOC);
 
                     if ($admin_db_info && isset($admin_db_info['id'])) {
-                        // 找到了 admin 在 users 表中的记录，使用其 ID
                         $admin_user_data = [
-                            'id' => (int)$admin_db_info['id'], // 使用从 users 表获取的 ID
+                            'id' => (int)$admin_db_info['id'],
                             'username' => $admin_login_settings['admin_username'],
                             'role' => 'admin',
                             'theme_preference' => $admin_db_info['theme_preference'] ?? 'auto' 
@@ -64,16 +61,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
                         exit;
                     } else {
-                        // 严重错误：settings 表中有 admin，但 users 表中没有对应的 admin 记录
-                        // 这通常意味着首次设置未正确完成或数据库不一致
-                        error_log("管理员登录失败：在 users 表中未找到用户名为 '" . htmlspecialchars($admin_login_settings['admin_username']) . "' 且角色为 'admin' 的记录。请检查首次设置流程。");
+                        error_log("管理员登录失败：在 users 表中未找到用户名为 '" . htmlspecialchars($admin_login_settings['admin_username']) . "' 且角色为 'admin' 的记录。");
                         $error_message = '管理员账户配置不一致，请联系技术支持。';
                     }
                 } else {
                     $error_message = '管理员用户名或密码错误。';
                 }
             } else {
-                // 非管理员登录
                 $stmt_user = $pdo->prepare("SELECT id, username, password_hash, role, theme_preference, is_active FROM users WHERE username = ?");
                 $stmt_user->execute([$username]);
                 $user = $stmt_user->fetch(PDO::FETCH_ASSOC);
@@ -108,7 +102,11 @@ $hospital_name_display = $initial_settings['hospital_name'] ?? APP_NAME;
 $hospital_secondary_name_display = $initial_settings['hospital_secondary_name'] ?? '';
 $hospital_logo_filename = $initial_settings['hospital_logo_path'] ?? '';
 $hospital_logo_display_path = $hospital_logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($hospital_logo_filename) : '';
-$copyright_text_display = $initial_settings['copyright_text'] ?? ($hospital_name_display . ' 版权所有');
+
+// 更健壮的默认版权文本逻辑
+$db_copyright = $initial_settings['copyright_text'] ?? '';
+$copyright_text_display = (trim($db_copyright) !== '') ? $db_copyright : ($hospital_name_display . ' 版权所有');
+
 $initial_theme = $_SESSION['theme_preference'] ?? 'auto';
 ?>
 <!DOCTYPE html>
@@ -135,7 +133,7 @@ $initial_theme = $_SESSION['theme_preference'] ?? 'auto';
         .form-group input:focus { border-color: var(--border-color-input-focus); box-shadow: 0 0 0 0.2rem var(--shadow-color-input-focus); outline: none; }
         .btn-login { background-color: var(--bg-color-button-primary); color: var(--text-color-button-primary); width: 100%; padding: 12px; border: none; border-radius: 8px; cursor: pointer; font-size: 1.05em; font-weight: 500; transition: background-color 0.3s ease, transform 0.1s ease; letter-spacing: 0.5px; }
         .btn-login:hover { background-color: var(--bg-color-button-primary-hover); }
-        .app-name-footer { color: var(--text-color-secondary); }
+        .app-name-footer { text-align: center; margin-top: 25px; color: var(--text-color-secondary); font-size: 0.85em; }
     </style>
 </head>
 <body class="login-page">
@@ -174,6 +172,7 @@ $initial_theme = $_SESSION['theme_preference'] ?? 'auto';
         <p class="app-name-footer">&copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars($copyright_text_display); ?></p>
     </div>
 <script>
+    // ... (JavaScript 主题逻辑保持不变) ...
     function applyInitialTheme() {
         const htmlElement = document.documentElement;
         let themeToApply = htmlElement.getAttribute('data-theme');

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本13 - 添加挂号管理路由)
+// 描述: 应用程序主入口文件 (版本14 - 更健壮的默认版权文本逻辑)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -31,8 +31,10 @@ try {
     $logo_filename = $site_settings['hospital_logo_path'] ?? '';
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
     
+    // 更健壮的默认版权文本逻辑
     $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
-    define('COPYRIGHT_TEXT', !empty($copyright_text_from_db) ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
+    define('COPYRIGHT_TEXT', (trim($copyright_text_from_db) !== '') ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
+
 
     if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin') {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
@@ -125,9 +127,8 @@ $current_user_id = get_current_user_id();
             <main class="content-area">
                 <div class="content-container">
                 <?php
-                // 路由逻辑
+                // 路由逻辑 (保持不变)
                 if (user_has_role('admin')) {
-                    // ... (admin routes - unchanged) ...
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -176,7 +177,7 @@ $current_user_id = get_current_user_id();
                     }
                 } elseif (user_has_role('receptionist')) {
                      switch ($page) {
-                        case 'dashboard': // 挂号员的仪表盘可以就是挂号登记页面
+                        case 'dashboard': 
                         case 'reception_register':
                             reception_register_form($pdo);
                             break;
@@ -189,23 +190,20 @@ $current_user_id = get_current_user_id();
                         case 'reception_confirm_payment_action': 
                             reception_confirm_payment($pdo); 
                             break;
-                        case 'reception_appointments': // 新增：挂号记录查询页面
+                        case 'reception_appointments': 
                             reception_appointment_list($pdo);
                             break;
-                        case 'reception_cancel_appointment_action': // 新增：取消挂号动作
+                        case 'reception_cancel_appointment_action': 
                             reception_cancel_appointment_action($pdo);
                             break;
-                        case 'reception_process_refund_action': // 新增：处理退费动作
+                        case 'reception_process_refund_action': 
                             reception_process_refund_action($pdo);
                             break;
                         default: 
-                            // 默认重定向到挂号登记页
                             reception_register_form($pdo);
-                            // echo "<p>挂号员请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
-                    // ... (doctor routes - unchanged) ...
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -243,6 +241,7 @@ $current_user_id = get_current_user_id();
         </div>
     </div>
 <script>
+    // ... (JavaScript 主题和侧边栏逻辑保持不变) ...
     function toggleSidebar() {
         const sidebar = document.querySelector('.sidebar');
         sidebar.classList.toggle('collapsed');
@@ -265,7 +264,9 @@ $current_user_id = get_current_user_id();
         xhr.send("theme=" + theme);
     }
     function applySystemThemePreference() {
-        const currentSelectedTheme = document.getElementById('theme_select').value;
+        const themeSelect = document.getElementById('theme_select');
+        if (!themeSelect) return; // 如果元素不存在，则不执行后续操作 (例如在 setup_admin.php)
+        const currentSelectedTheme = themeSelect.value;
         if (currentSelectedTheme === 'auto') {
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
                 document.documentElement.setAttribute('data-theme', 'dark');
