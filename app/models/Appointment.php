@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本18 - 完善影像科检查单管理函数)
+// 描述: 挂号/就诊记录模型 (版本19 - 允许修改已完成的影像报告)
 
 /**
  * 生成新的门诊号。
@@ -385,8 +385,6 @@ function deletePendingOrderedImagingExam(PDO $pdo, int $orderedImagingExamId): b
     }
 }
 
-// --- 检验科/影像科 模型函数 ---
-
 /**
  * 根据状态获取检验申请单列表 (用于检验科工作台)。
  * @param PDO $pdo
@@ -403,9 +401,9 @@ function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
                     olt.id as ordered_lab_test_id, 
                     olt.status, 
                     olt.price_at_order,
-                    olt.created_at as order_time, /* 开单时间 */
-                    olt.result_text, /* 结果 */
-                    olt.completed_at, /* 完成时间 */
+                    olt.created_at as order_time, 
+                    olt.result_text, 
+                    olt.completed_at, 
                     a.full_outpatient_id,
                     p.name as patient_name,
                     p.gender as patient_gender,
@@ -453,10 +451,12 @@ function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $new
             $set_clauses[] = "completed_by_user_id = :user_id";
             $params[':user_id'] = $userId;
         }
-        // 可以根据需要为其他状态（如sampled, processing）记录操作员ID，如果表结构支持
         
         $sql = "UPDATE ordered_lab_tests SET " . implode(', ', $set_clauses) . " WHERE id = :id";
-        // 可以添加更严格的条件，例如 AND status = 'previous_expected_status'
+        // 确保只能从合法的上一个状态更新，例如：
+        // if ($newStatus === 'sampled') $sql .= " AND status = 'awaiting_sample'";
+        // else if ($newStatus === 'processing') $sql .= " AND status = 'sampled'";
+        // else if ($newStatus === 'completed') $sql .= " AND status = 'processing'";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -509,13 +509,14 @@ function getOrderedLabTestDetailsById(PDO $pdo, int $orderedLabTestId) {
  */
 function saveLabTestResult(PDO $pdo, int $orderedLabTestId, string $resultText, ?string $attachmentPath, int $completedByUserId): bool {
     try {
+        // 允许从 'sampled' 或 'processing' 或 'completed' (允许修改已完成的) 状态保存结果
         $sql = "UPDATE ordered_lab_tests 
                 SET result_text = :result_text, 
                     result_attachment_path = :attachment_path, 
                     status = 'completed', 
                     completed_at = CURRENT_TIMESTAMP, 
                     completed_by_user_id = :completed_by_user_id 
-                WHERE id = :id AND status IN ('sampled', 'processing')"; 
+                WHERE id = :id AND status IN ('sampled', 'processing', 'completed')"; 
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -547,9 +548,9 @@ function getImagingOrdersByStatus(PDO $pdo, array $statuses): array {
                     oie.id as ordered_imaging_exam_id, 
                     oie.status, 
                     oie.price_at_order,
-                    oie.created_at as order_time, /* 开单时间 */
-                    oie.report_text, /* 报告 */
-                    oie.completed_at, /* 完成时间 */
+                    oie.created_at as order_time, 
+                    oie.report_text, 
+                    oie.completed_at, 
                     a.full_outpatient_id,
                     p.name as patient_name,
                     p.gender as patient_gender,
@@ -649,13 +650,14 @@ function getOrderedImagingExamDetailsById(PDO $pdo, int $orderedImagingExamId) {
  */
 function saveImagingExamReport(PDO $pdo, int $orderedImagingExamId, string $reportText, ?string $attachmentPath, int $completedByUserId): bool {
     try {
+        // 允许从 'awaiting_exam', 'processing', 或 'completed' (允许修改已完成的) 状态保存报告
         $sql = "UPDATE ordered_imaging_exams 
                 SET report_text = :report_text, 
                     image_attachment_path = :attachment_path, 
                     status = 'completed', 
                     completed_at = CURRENT_TIMESTAMP, 
                     completed_by_user_id = :completed_by_user_id 
-                WHERE id = :id AND status IN ('awaiting_exam', 'processing')"; 
+                WHERE id = :id AND status IN ('awaiting_exam', 'processing', 'completed')"; 
 
         $stmt = $pdo->prepare($sql);
         $stmt->execute([

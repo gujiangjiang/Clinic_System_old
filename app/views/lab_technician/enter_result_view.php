@@ -1,25 +1,29 @@
 <?php
 // 文件路径: app/views/lab_technician/enter_result_view.php
-// 描述: 检验技师录入检验结果的表单视图 (版本2 - 修正未定义索引错误)
+// 描述: 检验技师录入检验结果的表单视图 (版本4 - 移除任何可能的控制器逻辑引入)
 
 // 由 LabTechnicianController 中的 lab_technician_enter_result_form 函数加载
 // 控制器应传递:
 // $page_title
 // $lab_order_details (包含检验单、患者和项目详细信息)
+// $is_readonly_mode (布尔值，指示当前是否为只读查看模式)
+// $allow_form_submission (布尔值，指示表单是否可提交) - 在v5控制器中被 $can_really_edit 替代
 
 $patient_name = htmlspecialchars($lab_order_details['patient_name'] ?? '未知');
 $item_name = htmlspecialchars($lab_order_details['item_name'] ?? '未知项目');
 $current_result_text = htmlspecialchars($lab_order_details['result_text'] ?? '');
 $current_status = $lab_order_details['status'] ?? 'unknown';
-// 使用 $lab_order_details['id'] 作为检验单的主键ID
 $ordered_lab_test_id_for_form = htmlspecialchars($lab_order_details['id'] ?? ''); 
 
-$can_edit_result = in_array($current_status, ['processing', 'sampled', 'completed']); 
+// $is_readonly_mode 和 $can_really_edit (在控制器v5中) 由控制器设置
+// 确保这些变量在控制器中被正确定义并传递过来
+$is_readonly = $is_readonly_mode ?? ($current_status === 'completed' && !(isset($_GET['edit']) && $_GET['edit'] === 'true'));
+$allow_form_submission = $can_really_edit ?? (!$is_readonly || (isset($_GET['edit']) && $_GET['edit'] === 'true'));
+
 
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender']] ?? $lab_order_details['patient_gender'];
 
-// 确保 $status_map_display 在此视图中可用
 $status_map_display = [
     'awaiting_sample' => '等待采样',
     'sampled' => '已采样/待检验',
@@ -52,36 +56,38 @@ $status_map_display = [
             </p>
             <p><strong>门诊号:</strong> <?php echo htmlspecialchars($lab_order_details['full_outpatient_id'] ?? ''); ?></p>
             <p><strong>检验项目:</strong> <?php echo $item_name; ?></p>
-            <p><strong>申请单ID:</strong> <?php echo $ordered_lab_test_id_for_form; // 显示正确的ID ?></p>
+            <p><strong>申请单ID:</strong> <?php echo $ordered_lab_test_id_for_form; ?></p>
             <p><strong>单位:</strong> <?php echo htmlspecialchars($lab_order_details['item_unit'] ?? 'N/A'); ?></p>
             <p><strong>参考范围:</strong> <?php echo nl2br(htmlspecialchars($lab_order_details['item_reference_range'] ?? 'N/A')); ?></p>
             <p><strong>当前状态:</strong> <?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></p>
         </div>
 
-        <?php if ($can_edit_result): ?>
+        <?php if ($allow_form_submission || $is_readonly): ?>
             <form action="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_submit_result_action" method="POST" class="form-styled">
-                <input type="hidden" name="ordered_lab_test_id" value="<?php echo $ordered_lab_test_id_for_form; // 提交正确的ID ?>">
+                <input type="hidden" name="ordered_lab_test_id" value="<?php echo $ordered_lab_test_id_for_form; ?>">
                 
-                <fieldset>
-                    <legend>检验结果录入</legend>
+                <fieldset <?php if ($is_readonly && !(isset($_GET['edit']) && $_GET['edit'] === 'true')) echo 'disabled'; ?>>
+                    <legend><?php echo ($is_readonly && !(isset($_GET['edit']) && $_GET['edit'] === 'true')) ? '查看检验结果' : '检验结果录入/修改'; ?></legend>
                     <div class="form-group">
                         <label for="result_text">结果描述/数值 <span class="required">*</span></label>
-                        <textarea id="result_text" name="result_text" rows="6" class="form-control" required><?php echo $current_result_text; ?></textarea>
+                        <textarea id="result_text" name="result_text" rows="6" class="form-control" 
+                                  <?php if ($is_readonly && !(isset($_GET['edit']) && $_GET['edit'] === 'true')) echo 'readonly'; ?>
+                                  required><?php echo $current_result_text; ?></textarea>
                     </div>
-                    <!-- 
-                    <div class="form-group">
-                        <label for="result_attachment">结果附件 (可选)</label>
-                        <input type="file" id="result_attachment" name="result_attachment" class="form-control">
-                    </div>
-                    -->
                 </fieldset>
                 <div class="form-actions">
-                    <button type="submit" class="btn btn-success">保存结果并标记完成</button>
-                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="btn btn-secondary">取消</a>
+                    <?php if ($allow_form_submission && !$is_readonly): ?>
+                        <button type="submit" class="btn btn-success">保存结果并标记完成</button>
+                    <?php endif; ?>
+                    
+                    <?php if ($is_readonly && $current_status === 'completed' && !(isset($_GET['edit']) && $_GET['edit'] === 'true')): ?>
+                         <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_enter_result&ordered_lab_test_id=<?php echo $ordered_lab_test_id_for_form; ?>&edit=true" class="btn btn-warning">修改结果</a>
+                    <?php endif; ?>
+                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="btn btn-secondary">返回工作台</a>
                 </div>
             </form>
         <?php else: ?>
-            <div class="message info-message">此检验单当前状态不允许录入或修改结果。</div>
+            <div class="message info-message">此检验单当前状态不允许操作。</div>
         <?php endif; ?>
     <?php else: ?>
         <div class="message error-message">无法加载检验单详情。</div>
@@ -97,4 +103,10 @@ $status_map_display = [
     }
     .enter-result-container .order-summary h4 { margin-top: 0; }
     .enter-result-container .order-summary p { margin: 5px 0; }
+    fieldset[disabled] textarea {
+        background-color: var(--bg-color-input-disabled) !important;
+        color: var(--text-color-input-disabled) !important;
+        border-color: var(--border-color-input-disabled) !important;
+        cursor: default; 
+    }
 </style>

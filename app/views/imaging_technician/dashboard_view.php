@@ -1,19 +1,19 @@
 <?php
 // 文件路径: app/views/imaging_technician/dashboard_view.php
-// 描述: 影像科工作台 - 待处理检查申请列表视图 (版本2 - 添加状态筛选)
+// 描述: 影像科工作台 - 待处理检查申请列表视图
 
 // 由 ImagingTechnicianController 中的 imaging_technician_dashboard 函数加载
 // 控制器应传递:
 // $page_title
 // $pending_imaging_orders (根据当前筛选状态获取的检查单列表)
-// $current_status_filter (当前激活的筛选器键名)
+// $current_status_filter (当前激活的筛选器键名, e.g., 'awaiting_exam', 'processing', 'completed')
 
 $status_map_display = [
     'awaiting_exam' => '等待检查',    // 已缴费，等待影像科处理的第一步
     'processing' => '检查中',       // 正在进行检查
     'completed' => '已完成',       // 检查完成，报告已出
     'cancelled' => '已取消',       // 申请被取消
-    'pending' => '待收费'         // 理论上影像科不应直接看到此状态
+    'pending' => '待收费'         // 影像科通常不直接处理此状态
 ];
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 
@@ -21,7 +21,7 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $status_filters_imaging = [
     'awaiting_exam' => '等待检查',
     'processing' => '检查中',
-    'completed' => '今日已完成' // 通常只看当天的已完成，或可加日期选择
+    'completed' => '今日已完成' 
 ];
 $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
 
@@ -46,7 +46,7 @@ $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
                 </a>
             <?php endforeach; ?>
         </div>
-        <button onclick="window.location.href = '<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard&status_filter=<?php echo $current_filter; ?>';" class="btn btn-sm btn-info">
+        <button onclick="window.location.href = '<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard&status_filter=<?php echo urlencode($current_filter); ?>';" class="btn btn-sm btn-info">
              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;">
                 <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
@@ -93,7 +93,7 @@ $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
                                     <form action="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_update_status_action" method="POST" style="display:inline;">
                                         <input type="hidden" name="ordered_imaging_exam_id" value="<?php echo $order['ordered_imaging_exam_id']; ?>">
                                         <input type="hidden" name="new_status" value="processing">
-                                        <input type="hidden" name="current_filter" value="<?php echo htmlspecialchars($current_filter); // 用于重定向 ?>">
+                                        <input type="hidden" name="current_filter_on_submit" value="<?php echo htmlspecialchars($current_filter); ?>">
                                         <button type="submit" class="btn btn-xs btn-primary">开始检查</button>
                                     </form>
                                 <?php elseif ($order['status'] === 'processing'): ?>

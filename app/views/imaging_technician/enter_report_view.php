@@ -6,19 +6,22 @@
 // 控制器应传递:
 // $page_title
 // $imaging_order_details (包含检查单、患者和项目详细信息)
+// $is_readonly_mode (布尔值，指示当前是否为只读查看模式)
+// $allow_form_submission (布尔值，指示表单是否可提交，通常与 $is_readonly_mode 相反或特定条件)
 
 $patient_name = htmlspecialchars($imaging_order_details['patient_name'] ?? '未知');
 $item_name = htmlspecialchars($imaging_order_details['item_name'] ?? '未知项目');
 $current_report_text = htmlspecialchars($imaging_order_details['report_text'] ?? '');
 $current_status = $imaging_order_details['status'] ?? 'unknown';
-$ordered_imaging_exam_id_for_form = htmlspecialchars($imaging_order_details['id'] ?? ''); 
+$ordered_imaging_exam_id_for_form = htmlspecialchars($imaging_order_details['id'] ?? ($imaging_order_details['ordered_imaging_exam_id'] ?? '')); 
 
-$can_edit_report = in_array($current_status, ['processing', 'awaiting_exam', 'completed']); 
+$is_readonly = $is_readonly_mode ?? false; 
+$allow_form_submission = $allow_form_submission ?? !$is_readonly;
 
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$imaging_order_details['patient_gender']] ?? $imaging_order_details['patient_gender'];
 
-$status_map_display = [ /* 确保此映射在视图中可用 */
+$status_map_display = [ 
     'awaiting_exam' => '等待检查', 'processing' => '检查中',
     'completed' => '已完成', 'cancelled' => '已取消', 'pending' => '待收费'
 ];
@@ -51,30 +54,32 @@ $status_map_display = [ /* 确保此映射在视图中可用 */
             <p><strong>当前状态:</strong> <?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></p>
         </div>
 
-        <?php if ($can_edit_report): ?>
+        <?php if ($allow_form_submission || $is_readonly): ?>
             <form action="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_submit_report_action" method="POST" class="form-styled">
                 <input type="hidden" name="ordered_imaging_exam_id" value="<?php echo $ordered_imaging_exam_id_for_form; ?>">
                 
-                <fieldset>
-                    <legend>检查报告录入</legend>
+                <fieldset <?php if ($is_readonly) echo 'disabled'; ?>>
+                    <legend><?php echo $is_readonly ? '查看检查报告' : '检查报告录入/修改'; ?></legend>
                     <div class="form-group">
                         <label for="report_text">影像所见及诊断 <span class="required">*</span></label>
-                        <textarea id="report_text" name="report_text" rows="10" class="form-control" required><?php echo $current_report_text; ?></textarea>
+                        <textarea id="report_text" name="report_text" rows="10" class="form-control" 
+                                  <?php if ($is_readonly) echo 'readonly'; ?>
+                                  required><?php echo $current_report_text; ?></textarea>
                     </div>
-                    <!-- 
-                    <div class="form-group">
-                        <label for="image_attachment">影像附件 (可选)</label>
-                        <input type="file" id="image_attachment" name="image_attachment" class="form-control" multiple>
-                    </div>
-                    -->
                 </fieldset>
                 <div class="form-actions">
-                    <button type="submit" class="btn btn-success">保存报告并标记完成</button>
-                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="btn btn-secondary">取消</a>
+                    <?php if ($allow_form_submission && !$is_readonly): ?>
+                        <button type="submit" class="btn btn-success">保存报告并标记完成</button>
+                    <?php endif; ?>
+                    
+                    <?php if ($is_readonly && $current_status === 'completed'): ?>
+                         <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_enter_report&ordered_imaging_exam_id=<?php echo $ordered_imaging_exam_id_for_form; ?>&edit=true" class="btn btn-warning">修改报告</a>
+                    <?php endif; ?>
+                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="btn btn-secondary">返回工作台</a>
                 </div>
             </form>
         <?php else: ?>
-            <div class="message info-message">此检查单当前状态不允许录入或修改报告。</div>
+            <div class="message info-message">此检查单当前状态不允许操作。</div>
         <?php endif; ?>
     <?php else: ?>
         <div class="message error-message">无法加载检查单详情。</div>
@@ -90,4 +95,10 @@ $status_map_display = [ /* 确保此映射在视图中可用 */
     }
     .enter-report-container .order-summary h4 { margin-top: 0; }
     .enter-report-container .order-summary p { margin: 5px 0; }
+    fieldset[disabled] textarea {
+        background-color: var(--bg-color-input-disabled) !important;
+        color: var(--text-color-input-disabled) !important;
+        border-color: var(--border-color-input-disabled) !important;
+        cursor: default;
+    }
 </style>
