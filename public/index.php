@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本20 - 添加收费路由)
+// 描述: 应用程序主入口文件 (版本21 - 添加医生开具检验/检查单路由)
 
 // 引入应用程序全局配置文件，此文件应包含会话启动等
 require_once __DIR__ . '/../config/app.php';
@@ -276,6 +276,16 @@ $current_user_id = get_current_user_id();
                         case 'doctor_process_transfer_department_action': 
                             doctor_process_transfer_department_action($pdo);
                             break;
+                        // 新增：处理开具医嘱的动作路由
+                        case 'doctor_order_lab_test_action':
+                            doctor_order_lab_test_action($pdo);
+                            break;
+                        case 'doctor_order_imaging_exam_action':
+                            doctor_order_imaging_exam_action($pdo);
+                            break;
+                        // case 'doctor_order_prescription_action': // 处方后续添加
+                        //    doctor_order_prescription_action($pdo);
+                        //    break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
                             break;
