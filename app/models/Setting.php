@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Setting.php
-// 描述: 系统设置模型，用于处理与settings表相关的数据库操作
+// 描述: 系统设置模型 (版本2 - 添加页脚版权文本处理)
 
 /**
  * 获取当前系统设置。
@@ -11,7 +11,8 @@
  */
 function getSystemSettings(PDO $pdo) {
     try {
-        $stmt = $pdo->query("SELECT id, hospital_name, hospital_secondary_name, hospital_logo_path, timezone, admin_username, initial_setup_complete FROM settings WHERE id = 1");
+        // 确保查询所有需要的字段，包括新的 copyright_text
+        $stmt = $pdo->query("SELECT id, hospital_name, hospital_secondary_name, hospital_logo_path, timezone, admin_username, initial_setup_complete, copyright_text FROM settings WHERE id = 1");
         $settings = $stmt->fetch(PDO::FETCH_ASSOC);
         return $settings === false ? false : $settings;
     } catch (PDOException $e) {
@@ -26,7 +27,7 @@ function getSystemSettings(PDO $pdo) {
  * @param PDO $pdo PDO数据库连接对象。
  * @param array $settingsData 包含要更新的设置数据的数组。
  * 键可以是 'hospital_name', 'hospital_secondary_name', 
- * 'hospital_logo_path', 'timezone'。
+ * 'hospital_logo_path', 'timezone', 'copyright_text'。
  * @return bool 更新成功返回true，失败返回false。
  */
 function updateSystemSettings(PDO $pdo, array $settingsData): bool {
@@ -46,7 +47,6 @@ function updateSystemSettings(PDO $pdo, array $settingsData): bool {
         $params[':hospital_secondary_name'] = trim($settingsData['hospital_secondary_name']);
     }
     if (array_key_exists('hospital_logo_path', $settingsData)) {
-        // 如果值为null，表示要清除logo路径
         $fields[] = 'hospital_logo_path = :hospital_logo_path';
         $params[':hospital_logo_path'] = $settingsData['hospital_logo_path'] === '' ? null : trim($settingsData['hospital_logo_path']);
     }
@@ -54,13 +54,21 @@ function updateSystemSettings(PDO $pdo, array $settingsData): bool {
         $fields[] = 'timezone = :timezone';
         $params[':timezone'] = trim($settingsData['timezone']);
     }
-    // admin_password_hash 和 initial_setup_complete 通常不在此处更新
+    if (array_key_exists('copyright_text', $settingsData)) { // 新增对 copyright_text 的处理
+        $fields[] = 'copyright_text = :copyright_text';
+        $params[':copyright_text'] = trim($settingsData['copyright_text']);
+    }
+
 
     if (empty($fields)) {
         return true; // 没有有效字段更新
     }
 
-    $sql = "UPDATE settings SET " . implode(', ', $fields) . " WHERE id = 1"; // 假设设置总是在 id=1 的行
+    // 确保 updated_at 字段也会被更新 (如果 settings 表有 updated_at 和相应的触发器)
+    // 如果没有触发器，可以在这里手动添加 updated_at = CURRENT_TIMESTAMP
+    // $fields[] = 'updated_at = CURRENT_TIMESTAMP'; // 如果需要手动更新
+
+    $sql = "UPDATE settings SET " . implode(', ', $fields) . " WHERE id = 1";
 
     try {
         $stmt = $pdo->prepare($sql);

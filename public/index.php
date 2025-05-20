@@ -1,36 +1,40 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本8 - 添加挂号收费路由)
+// 描述: 应用程序主入口文件 (版本9 - 可自定义页脚版权)
 
-// 引入应用程序配置
 require_once __DIR__ . '/../config/app.php';
-// 引入数据库辅助函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
-// 引入认证辅助函数
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-// 引入控制器
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
-require_once __DIR__ . '/../app/controllers/ReceptionController.php'; // 新增挂号控制器
+require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
+// 从数据库获取最新的系统设置，包括版权文本
+$site_settings = []; // 初始化
 try {
-    $stmt_settings_load = $pdo->query("SELECT initial_setup_complete, timezone, hospital_name, hospital_secondary_name, hospital_logo_path FROM settings WHERE id = 1");
-    $current_db_settings = $stmt_settings_load->fetch(PDO::FETCH_ASSOC);
+    // 确保 Setting.php 模型文件已包含 (通常在控制器中包含，或者在这里直接包含)
+    if (!function_exists('getSystemSettings')) {
+        require_once __DIR__ . '/../app/models/Setting.php';
+    }
+    $site_settings = getSystemSettings($pdo);
 
-    if (!$current_db_settings) { die("系统配置错误，请联系管理员。"); }
+    if (!$site_settings) { die("系统配置错误，请联系管理员。"); }
 
-    if (!empty($current_db_settings['timezone'])) { date_default_timezone_set($current_db_settings['timezone']); }
+    if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
     
-    define('HOSPITAL_NAME', $current_db_settings['hospital_name'] ?? APP_NAME);
-    define('HOSPITAL_SECONDARY_NAME', $current_db_settings['hospital_secondary_name'] ?? '');
-    $logo_filename = $current_db_settings['hospital_logo_path'] ?? '';
+    // 使用从数据库实时获取的设置
+    // 这些常量主要用于在PHP脚本中方便访问，HTML部分可以直接使用 $site_settings 数组
+    define('HOSPITAL_NAME', $site_settings['hospital_name'] ?? APP_NAME);
+    define('HOSPITAL_SECONDARY_NAME', $site_settings['hospital_secondary_name'] ?? '');
+    $logo_filename = $site_settings['hospital_logo_path'] ?? '';
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
+    define('COPYRIGHT_TEXT', $site_settings['copyright_text'] ?? '版权所有'); // 定义版权文本常量
 
-    if ((int)$current_db_settings['initial_setup_complete'] === 0) {
+    if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin') {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
         exit;
     }
@@ -57,7 +61,7 @@ $current_user_id = get_current_user_id();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo HOSPITAL_NAME; ?> - <?php echo htmlspecialchars(ucfirst(str_replace(['_', '-'], ' ', $page))); ?></title>
+    <title><?php echo htmlspecialchars(HOSPITAL_NAME); ?> - <?php echo htmlspecialchars(ucfirst(str_replace(['_', '-'], ' ', $page))); ?></title>
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
 </head>
 <body>
@@ -65,13 +69,13 @@ $current_user_id = get_current_user_id();
         <aside class="sidebar">
             <div class="sidebar-header">
                 <?php if (HOSPITAL_LOGO_PATH): ?>
-                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); ?>" alt="<?php echo HOSPITAL_NAME; ?> Logo" class="logo">
+                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); ?>" alt="<?php echo htmlspecialchars(HOSPITAL_NAME); ?> Logo" class="logo">
                 <?php else: ?>
-                    <div class="logo-placeholder"><?php echo mb_substr(HOSPITAL_NAME, 0, 1, 'UTF-8'); ?></div>
+                    <div class="logo-placeholder"><?php echo htmlspecialchars(mb_substr(HOSPITAL_NAME, 0, 1, 'UTF-8')); ?></div>
                 <?php endif; ?>
-                <h3><?php echo HOSPITAL_NAME; ?></h3>
+                <h3><?php echo htmlspecialchars(HOSPITAL_NAME); ?></h3>
                 <?php if (HOSPITAL_SECONDARY_NAME): ?>
-                    <p><?php echo HOSPITAL_SECONDARY_NAME; ?></p>
+                    <p><?php echo htmlspecialchars(HOSPITAL_SECONDARY_NAME); ?></p>
                 <?php endif; ?>
             </div>
             <nav>
@@ -90,7 +94,7 @@ $current_user_id = get_current_user_id();
                     <?php if (user_has_role('receptionist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" 
                                class="<?php echo (strpos($page, 'reception_') !== false) ? 'active' : ''; ?>">患者挂号</a></li>
-                        <?php endif; ?>
+                    <?php endif; ?>
                      <?php if (user_has_role('doctor')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patients" class="<?php echo ($page === 'doctor_patients') ? 'active' : ''; ?>">我的患者</a></li>
                     <?php endif; ?>
@@ -118,10 +122,9 @@ $current_user_id = get_current_user_id();
             <main class="content-area">
                 <div class="content-container">
                 <?php
-                // 路由逻辑
+                // 路由逻辑 (保持不变，省略)
                 if (user_has_role('admin')) {
                     switch ($page) {
-                        // ... (admin routes from previous step) ...
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
                         case 'admin_add_user': admin_add_user_form($pdo); break;
@@ -169,26 +172,21 @@ $current_user_id = get_current_user_id();
                     }
                 } elseif (user_has_role('receptionist')) {
                      switch ($page) {
-                        case 'dashboard': // 挂号员的仪表盘可以就是挂号页面
+                        case 'dashboard': 
                         case 'reception_register':
                             reception_register_form($pdo);
                             break;
-                        case 'reception_search_patient_action': // 处理患者查询的动作
-                            reception_search_patient($pdo); // 此函数会重定向
+                        case 'reception_search_patient_action': 
+                            reception_search_patient($pdo); 
                             break;
-                        case 'reception_process_registration_action': // 处理登记和挂号的动作
-                            reception_process_registration($pdo); // 此函数会重定向
+                        case 'reception_process_registration_action': 
+                            reception_process_registration($pdo); 
                             break;
-                        case 'reception_confirm_payment_action': // 处理确认缴费的动作
-                            reception_confirm_payment($pdo); // 此函数会重定向
+                        case 'reception_confirm_payment_action': 
+                            reception_confirm_payment($pdo); 
                             break;
-                        // case 'reception_manage': // 挂号管理列表 (后续添加)
-                        //     echo "<h2>挂号管理</h2><p>此功能正在建设中。</p>";
-                        //     break;
                         default: 
                             echo "<p>挂号员请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
-                            // 如果默认是挂号页面:
-                            // reception_register_form($pdo);
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
@@ -205,7 +203,7 @@ $current_user_id = get_current_user_id();
                 </div>
             </main>
             <footer>
-                &copy; <?php echo date('Y'); ?> <?php echo HOSPITAL_NAME; ?>. 版权所有.
+                &copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(COPYRIGHT_TEXT); // 使用新的常量 ?>
             </footer>
         </div>
     </div>
@@ -217,7 +215,6 @@ $current_user_id = get_current_user_id();
              sidebar.classList.toggle('open');
         }
     }
-
     function changeTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         const xhr = new XMLHttpRequest();
@@ -232,7 +229,6 @@ $current_user_id = get_current_user_id();
         };
         xhr.send("theme=" + theme);
     }
-
     function applySystemThemePreference() {
         const currentSelectedTheme = document.getElementById('theme_select').value;
         if (currentSelectedTheme === 'auto') {
@@ -245,7 +241,6 @@ $current_user_id = get_current_user_id();
             document.documentElement.setAttribute('data-theme', currentSelectedTheme);
         }
     }
-
     document.addEventListener('DOMContentLoaded', () => {
         applySystemThemePreference();
         const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
