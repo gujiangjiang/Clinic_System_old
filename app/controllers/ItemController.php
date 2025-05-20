@@ -1,12 +1,12 @@
 <?php
 // 文件路径: app/controllers/ItemController.php
-// 描述: 检验与检查项目及分类管理的控制器 (版本2 - 添加分类管理)
+// 描述: 检验与检查项目及分类管理的控制器 (版本3 - 修复创建项目时的验证逻辑)
 
 require_once __DIR__ . '/../models/LabTestItem.php';
 require_once __DIR__ . '/../models/ImagingExamItem.php';
-require_once __DIR__ . '/../models/LabTestCategory.php'; // 新增: 检验分类模型
-require_once __DIR__ . '/../models/ImagingExamCategory.php'; // 新增: 检查分类模型
-require_once __DIR__ . '/../helpers/auth_helper.php'; // for get_current_user_id()
+require_once __DIR__ . '/../models/LabTestCategory.php';
+require_once __DIR__ . '/../models/ImagingExamCategory.php';
+require_once __DIR__ . '/../helpers/auth_helper.php';
 
 
 /**
@@ -19,7 +19,7 @@ function admin_items_dashboard(PDO $pdo): void {
 }
 
 // --- 检验项目分类 (Lab Test Categories) ---
-
+// ... (分类相关的函数保持不变，此处省略以保持简洁) ...
 /**
  * 显示检验项目分类列表。
  * @param PDO $pdo
@@ -27,7 +27,7 @@ function admin_items_dashboard(PDO $pdo): void {
 function admin_lab_test_categories_list(PDO $pdo): void {
     $page_title = "检验项目分类管理";
     $categories = getAllLabTestCategories($pdo);
-    require_once __DIR__ . '/../views/admin/lab_test_categories_list_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/lab_test_categories_list_view.php';
 }
 
 /**
@@ -36,7 +36,7 @@ function admin_lab_test_categories_list(PDO $pdo): void {
  */
 function admin_add_lab_test_category_form(PDO $pdo): void {
     $page_title = "添加新检验分类";
-    require_once __DIR__ . '/../views/admin/lab_test_category_form_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/lab_test_category_form_view.php';
 }
 
 /**
@@ -90,7 +90,7 @@ function admin_edit_lab_test_category_form(PDO $pdo, ?int $categoryId): void {
         exit;
     }
     $page_title = "编辑检验分类: " . htmlspecialchars($category['name']);
-    require_once __DIR__ . '/../views/admin/lab_test_category_form_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/lab_test_category_form_view.php'; 
 }
 
 /**
@@ -149,46 +149,35 @@ function admin_delete_lab_test_category(PDO $pdo, ?int $categoryId): void {
 
 // --- 检验项目 (Lab Test Items) ---
 
-/**
- * 显示检验项目列表。
- * @param PDO $pdo
- */
 function admin_lab_test_items_list(PDO $pdo): void {
     $page_title = "检验项目管理";
-    $lab_test_items = getAllLabTestItems($pdo); // Model should be updated to join category name
-    // 为了在列表页显示分类名称，我们需要修改 getAllLabTestItems 或者在这里额外查询
-    // 暂时保持原样，列表页将只显示 category_id
+    $lab_test_items = getAllLabTestItems($pdo);
     require_once __DIR__ . '/../views/admin/lab_test_items_list_view.php';
 }
 
-/**
- * 显示添加检验项目的表单。
- * @param PDO $pdo
- */
 function admin_add_lab_test_item_form(PDO $pdo): void {
     $page_title = "添加新检验项目";
-    $categories = getAllLabTestCategories($pdo, true); // 获取激活的分类用于下拉选择
+    $categories = getAllLabTestCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/lab_test_item_form_view.php';
 }
 
-/**
- * 处理创建检验项目的请求。
- * @param PDO $pdo
- */
 function admin_create_lab_test_item(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $current_user_id = get_current_user_id(); // 获取当前登录用户ID
         $itemData = [
             'name' => trim($_POST['name'] ?? ''),
-            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null, // 修改
+            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null,
             'unit' => trim($_POST['unit'] ?? ''),
             'reference_range' => trim($_POST['reference_range'] ?? ''),
             'is_active' => isset($_POST['is_active']) ? 1 : 0,
-            'created_by_user_id' => get_current_user_id(),
+            'created_by_user_id' => $current_user_id, 
         ];
         $_SESSION['form_input_data'] = $_POST;
 
-        if (empty($itemData['name']) || empty($itemData['created_by_user_id'])) {
+        if (empty($itemData['name'])) { // 主要检查项目名称
             $_SESSION['error_message'] = "项目名称不能为空。";
+        } elseif ($itemData['created_by_user_id'] === null) { // 确保创建者ID有效
+            $_SESSION['error_message'] = "无法确定项目创建者，请重新登录后尝试。";
         } else {
             $itemId = createLabTestItem($pdo, $itemData);
             if ($itemId) {
@@ -207,11 +196,6 @@ function admin_create_lab_test_item(PDO $pdo): void {
     exit;
 }
 
-/**
- * 显示编辑检验项目的表单。
- * @param PDO $pdo
- * @param int|null $itemId
- */
 function admin_edit_lab_test_item_form(PDO $pdo, ?int $itemId): void {
     if ($itemId === null || $itemId <= 0) {
         $_SESSION['error_message'] = "无效的检验项目ID。";
@@ -225,20 +209,16 @@ function admin_edit_lab_test_item_form(PDO $pdo, ?int $itemId): void {
         exit;
     }
     $page_title = "编辑检验项目: " . htmlspecialchars($item['name']);
-    $categories = getAllLabTestCategories($pdo, true); // 获取激活的分类
+    $categories = getAllLabTestCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/lab_test_item_form_view.php';
 }
 
-/**
- * 处理更新检验项目的请求。
- * @param PDO $pdo
- */
 function admin_update_lab_test_item(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) {
         $itemId = (int)$_GET['id'];
         $itemData = [
             'name' => trim($_POST['name'] ?? ''),
-            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null, // 修改
+            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null,
             'unit' => trim($_POST['unit'] ?? ''),
             'reference_range' => trim($_POST['reference_range'] ?? ''),
             'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
@@ -265,11 +245,6 @@ function admin_update_lab_test_item(PDO $pdo): void {
     exit;
 }
 
-/**
- * 处理删除检验项目的请求。
- * @param PDO $pdo
- * @param int|null $itemId
- */
 function admin_delete_lab_test_item(PDO $pdo, ?int $itemId): void {
     if ($itemId === null || $itemId <= 0) {
         $_SESSION['error_message'] = "无效的检验项目ID。";
@@ -286,30 +261,16 @@ function admin_delete_lab_test_item(PDO $pdo, ?int $itemId): void {
 
 
 // --- 检查项目分类 (Imaging Exam Categories) ---
-
-/**
- * 显示检查项目分类列表。
- * @param PDO $pdo
- */
+// ... (分类相关的函数保持不变，此处省略) ...
 function admin_imaging_exam_categories_list(PDO $pdo): void {
     $page_title = "检查项目分类管理";
     $categories = getAllImagingExamCategories($pdo);
-    require_once __DIR__ . '/../views/admin/imaging_exam_categories_list_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/imaging_exam_categories_list_view.php';
 }
-
-/**
- * 显示添加检查项目分类的表单。
- * @param PDO $pdo
- */
 function admin_add_imaging_exam_category_form(PDO $pdo): void {
     $page_title = "添加新检查分类";
-    require_once __DIR__ . '/../views/admin/imaging_exam_category_form_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/imaging_exam_category_form_view.php';
 }
-
-/**
- * 处理创建检查项目分类的请求。
- * @param PDO $pdo
- */
 function admin_create_imaging_exam_category(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $categoryData = [
@@ -318,7 +279,6 @@ function admin_create_imaging_exam_category(PDO $pdo): void {
             'is_active' => isset($_POST['is_active']) ? 1 : 0,
         ];
         $_SESSION['form_input_data'] = $_POST;
-
         if (empty($categoryData['name'])) {
             $_SESSION['error_message'] = "分类名称不能为空。";
         } else {
@@ -338,12 +298,6 @@ function admin_create_imaging_exam_category(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_categories');
     exit;
 }
-
-/**
- * 显示编辑检查项目分类的表单。
- * @param PDO $pdo
- * @param int|null $categoryId
- */
 function admin_edit_imaging_exam_category_form(PDO $pdo, ?int $categoryId): void {
     if ($categoryId === null || $categoryId <= 0) {
         $_SESSION['error_message'] = "无效的检查分类ID。";
@@ -357,13 +311,8 @@ function admin_edit_imaging_exam_category_form(PDO $pdo, ?int $categoryId): void
         exit;
     }
     $page_title = "编辑检查分类: " . htmlspecialchars($category['name']);
-    require_once __DIR__ . '/../views/admin/imaging_exam_category_form_view.php'; // 新视图
+    require_once __DIR__ . '/../views/admin/imaging_exam_category_form_view.php';
 }
-
-/**
- * 处理更新检查项目分类的请求。
- * @param PDO $pdo
- */
 function admin_update_imaging_exam_category(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) {
         $categoryId = (int)$_GET['id'];
@@ -374,7 +323,6 @@ function admin_update_imaging_exam_category(PDO $pdo): void {
         ];
         if ($categoryData['is_active'] === null) unset($categoryData['is_active']);
         $_SESSION['form_input_data'] = $_POST;
-
         if (empty($categoryData['name'])) {
             $_SESSION['error_message'] = "分类名称不能为空。";
         } else {
@@ -393,12 +341,6 @@ function admin_update_imaging_exam_category(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_categories');
     exit;
 }
-
-/**
- * 处理删除检查项目分类的请求。
- * @param PDO $pdo
- * @param int|null $categoryId
- */
 function admin_delete_imaging_exam_category(PDO $pdo, ?int $categoryId): void {
     if ($categoryId === null || $categoryId <= 0) {
         $_SESSION['error_message'] = "无效的检查分类ID。";
@@ -416,43 +358,34 @@ function admin_delete_imaging_exam_category(PDO $pdo, ?int $categoryId): void {
 
 // --- 检查项目 (Imaging Exam Items) ---
 
-/**
- * 显示检查项目列表。
- * @param PDO $pdo
- */
 function admin_imaging_exam_items_list(PDO $pdo): void {
     $page_title = "检查项目管理";
-    $imaging_exam_items = getAllImagingExamItems($pdo); // Model should be updated
+    $imaging_exam_items = getAllImagingExamItems($pdo);
     require_once __DIR__ . '/../views/admin/imaging_exam_items_list_view.php';
 }
 
-/**
- * 显示添加检查项目的表单。
- * @param PDO $pdo
- */
 function admin_add_imaging_exam_item_form(PDO $pdo): void {
     $page_title = "添加新检查项目";
-    $categories = getAllImagingExamCategories($pdo, true); // 获取激活的分类
+    $categories = getAllImagingExamCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/imaging_exam_item_form_view.php';
 }
 
-/**
- * 处理创建检查项目的请求。
- * @param PDO $pdo
- */
 function admin_create_imaging_exam_item(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $current_user_id = get_current_user_id();
         $itemData = [
             'name' => trim($_POST['name'] ?? ''),
-            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null, // 修改
+            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null,
             'description' => trim($_POST['description'] ?? ''),
             'is_active' => isset($_POST['is_active']) ? 1 : 0,
-            'created_by_user_id' => get_current_user_id(),
+            'created_by_user_id' => $current_user_id,
         ];
         $_SESSION['form_input_data'] = $_POST;
 
-        if (empty($itemData['name']) || empty($itemData['created_by_user_id'])) {
+        if (empty($itemData['name'])) { // 主要检查项目名称
             $_SESSION['error_message'] = "项目名称不能为空。";
+        } elseif ($itemData['created_by_user_id'] === null) { // 确保创建者ID有效
+             $_SESSION['error_message'] = "无法确定项目创建者，请重新登录后尝试。";
         } else {
             $itemId = createImagingExamItem($pdo, $itemData);
             if ($itemId) {
@@ -471,11 +404,6 @@ function admin_create_imaging_exam_item(PDO $pdo): void {
     exit;
 }
 
-/**
- * 显示编辑检查项目的表单。
- * @param PDO $pdo
- * @param int|null $itemId
- */
 function admin_edit_imaging_exam_item_form(PDO $pdo, ?int $itemId): void {
     if ($itemId === null || $itemId <= 0) {
         $_SESSION['error_message'] = "无效的检查项目ID。";
@@ -489,20 +417,16 @@ function admin_edit_imaging_exam_item_form(PDO $pdo, ?int $itemId): void {
         exit;
     }
     $page_title = "编辑检查项目: " . htmlspecialchars($item['name']);
-    $categories = getAllImagingExamCategories($pdo, true); // 获取激活的分类
+    $categories = getAllImagingExamCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/imaging_exam_item_form_view.php';
 }
 
-/**
- * 处理更新检查项目的请求。
- * @param PDO $pdo
- */
 function admin_update_imaging_exam_item(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) {
         $itemId = (int)$_GET['id'];
         $itemData = [
             'name' => trim($_POST['name'] ?? ''),
-            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null, // 修改
+            'category_id' => !empty($_POST['category_id']) ? (int)$_POST['category_id'] : null,
             'description' => trim($_POST['description'] ?? ''),
             'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
         ];
@@ -528,11 +452,6 @@ function admin_update_imaging_exam_item(PDO $pdo): void {
     exit;
 }
 
-/**
- * 处理删除检查项目的请求。
- * @param PDO $pdo
- * @param int|null $itemId
- */
 function admin_delete_imaging_exam_item(PDO $pdo, ?int $itemId): void {
     if ($itemId === null || $itemId <= 0) {
         $_SESSION['error_message'] = "无效的检查项目ID。";
