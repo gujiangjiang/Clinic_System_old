@@ -1,11 +1,10 @@
 <?php
 // 文件路径: public/setup_admin.php
-// 描述: 管理员首次密码设置页面 (版本4 - 改进暗色模式)
+// 描述: 管理员首次密码设置页面 (版本5 - 移除只读输入框的内联背景样式)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-// 确保 User 模型已引入，因为我们要在首次设置时创建 admin 用户
 require_once __DIR__ . '/../app/models/User.php';
 
 
@@ -19,7 +18,7 @@ $success_message = '';
 
 try {
     $stmt_check = $pdo->query("SELECT initial_setup_complete, admin_username FROM settings WHERE id = 1");
-    $current_settings_for_setup = $stmt_check->fetch(PDO::FETCH_ASSOC); // 使用不同变量名
+    $current_settings_for_setup = $stmt_check->fetch(PDO::FETCH_ASSOC); 
 
     if (!$current_settings_for_setup) {
         die("系统配置错误，无法读取设置。");
@@ -52,11 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
     } elseif (empty($hospital_name)) {
         $error_message = '医院名称不能为空。';
     } else {
-        $pdo->beginTransaction(); // 开始事务
+        $pdo->beginTransaction(); 
         try {
             $hashed_password = hash_password($new_password);
             
-            // 1. 更新 settings 表
             $update_stmt = $pdo->prepare(
                 "UPDATE settings SET admin_password_hash = ?, initial_setup_complete = 1, hospital_name = ?, timezone = ?, copyright_text = ? WHERE id = 1"
             );
@@ -64,31 +62,27 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
                 throw new Exception("更新系统设置失败。");
             }
 
-            // 2. 在 users 表中创建 admin 用户记录
             $adminUserData = [
-                'username' => $admin_username_from_settings, // 使用 settings 表中的 admin 用户名
-                'password' => $new_password, // createUser 会哈希它
-                'full_name' => '系统管理员', // 或其他默认全名
+                'username' => $admin_username_from_settings, 
+                'password' => $new_password, 
+                'full_name' => '系统管理员', 
                 'role' => 'admin',
                 'is_active' => 1,
-                'theme_preference' => 'auto' // 默认主题
+                'theme_preference' => 'auto' 
             ];
-            // createUser 函数现在不需要 $assignedDepartmentIds 参数，除非明确为医生
             $adminUserIdInUsersTable = createUser($pdo, $adminUserData); 
             
             if (!$adminUserIdInUsersTable) {
-                 // 如果 createUser 内部有自己的事务且失败回滚，这里可能需要特定处理
-                 // 但我们已修改 createUser 使其在事务内操作，或依赖外部事务
                 throw new Exception("在 users 表中创建管理员记录失败。可能是用户名已存在。");
             }
 
-            $pdo->commit(); // 提交事务
+            $pdo->commit(); 
             $_SESSION['flash_message'] = '管理员账户设置成功！医院信息及默认版权已更新。请使用 ' . htmlspecialchars($admin_username_from_settings) . ' 和您设置的密码登录。';
             header('Location: ' . APP_BASE_URL . 'index.php');
             exit;
 
-        } catch (Exception $e) { // 捕获自定义异常和PDOException
-            $pdo->rollBack(); // 回滚事务
+        } catch (Exception $e) { 
+            $pdo->rollBack(); 
             error_log("管理员首次设置失败: " . $e->getMessage());
             $error_message = '管理员设置过程中发生错误：' . $e->getMessage();
         }
@@ -108,13 +102,13 @@ $initial_theme_for_setup = 'auto';
     <style>
         body { 
             font-family: 'Inter', Arial, sans-serif; 
-            background-color: var(--bg-color-main); /* 使用CSS变量 */
-            color: var(--text-color-primary); /* 使用CSS变量 */
+            background-color: var(--bg-color-main);
+            color: var(--text-color-primary);
             display: flex; justify-content: center; align-items: center; min-height: 100vh; margin: 0; padding: 20px; box-sizing: border-box; 
         }
         .setup-container { 
-            background-color: var(--bg-color-content); /* 使用CSS变量 */
-            border: 1px solid var(--border-color-light); /* 添加边框 */
+            background-color: var(--bg-color-content);
+            border: 1px solid var(--border-color-light);
             padding: 30px 40px; border-radius: 8px; box-shadow: 0 4px 12px var(--shadow-color-medium); width: 100%; max-width: 450px; 
         }
         h2 { text-align: center; color: var(--text-color-primary); margin-bottom: 25px; }
@@ -125,30 +119,31 @@ $initial_theme_for_setup = 'auto';
             background-color: var(--bg-color-input);
             color: var(--text-color-primary);
             border: 1px solid var(--border-color-input);
-            /* 其他样式保持 */
             width: 100%; padding: 12px; border-radius: 5px; box-sizing: border-box; font-size: 16px; 
         }
         .form-group input:focus, .form-group select:focus { 
             border-color: var(--border-color-input-focus); 
             box-shadow: 0 0 0 2px var(--shadow-color-input-focus); 
-            /* 其他样式保持 */
             outline: none; 
+        }
+        /* 移除内联样式后，只读/禁用输入框将依赖全局 style.css */
+        .form-group input[readonly][disabled] { /* 示例：可以这样指定更具体的样式 */
+             /* background-color: var(--bg-color-input-disabled); /* 假设在style.css中定义 */
+             /* color: var(--text-color-input-disabled); */
+             /* cursor: not-allowed; */
         }
         .btn-submit { 
             background-color: var(--bg-color-button-primary); 
             color: var(--text-color-button-primary); 
-            /* 其他样式保持 */
             width: 100%; padding: 12px; border: none; border-radius: 5px; cursor: pointer; font-size: 16px; font-weight: bold; transition: background-color 0.3s ease; 
         }
         .btn-submit:hover { background-color: var(--bg-color-button-primary-hover); }
-        .info-message { /* 样式已在 style.css 通过变量定义，这里可移除或保留特定微调 */
+        .info-message { 
             background-color: var(--message-info-bg); 
             color: var(--message-info-text); 
             border: 1px solid var(--message-info-border);
-            /* 其他样式保持 */
             padding: 10px; margin-bottom:15px; font-size: 13px; 
         }
-        /* error-message 和 success-message 应该也从 style.css 继承 */
     </style>
 </head>
 <body>
@@ -164,7 +159,7 @@ $initial_theme_for_setup = 'auto';
         <form action="<?php echo APP_BASE_URL; ?>setup_admin.php" method="POST">
             <div class="form-group">
                 <label for="admin_username">管理员用户名</label>
-                <input type="text" id="admin_username" name="admin_username" value="<?php echo htmlspecialchars($admin_username_from_settings ?? 'admin'); ?>" readonly disabled style="background-color: #e9ecef;">
+                <input type="text" id="admin_username" name="admin_username" value="<?php echo htmlspecialchars($admin_username_from_settings ?? 'admin'); ?>" readonly disabled>
                  <small>管理员用户名固定为 '<?php echo htmlspecialchars($admin_username_from_settings ?? 'admin'); ?>'，不可更改。</small>
             </div>
             <div class="form-group">
@@ -195,6 +190,7 @@ $initial_theme_for_setup = 'auto';
         </form>
     </div>
 <script>
+    // ... (JavaScript 保持不变) ...
     function applyInitialThemeForSetup() {
         const htmlElement = document.documentElement;
         if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
