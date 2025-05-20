@@ -1,13 +1,14 @@
 <?php
 // 文件路径: app/models/Prescription.php
-// 描述: 处方及其明细相关的数据库操作 (版本2 - 添加删除待支付处方逻辑)
+// 描述: 处方及其明细相关的数据库操作 (版本3 - 创建处方时扣减药品库存)
 
 /**
- * 创建一个新的处方主记录，并保存其明细。
+ * 创建一个新的处方主记录，并保存其明细，同时扣减药品库存。
+ *
  * @param PDO $pdo
- * @param array $prescriptionData
- * @param array $detailsData
- * @return string|false
+ * @param array $prescriptionData (medical_record_id, appointment_id, patient_id, doctor_id)
+ * @param array $detailsData 包含处方明细的数组
+ * @return string|false 新创建的处方ID (prescriptions.id)，或在失败时返回false。
  */
 function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array $detailsData) {
     if (empty($prescriptionData['medical_record_id']) || empty($prescriptionData['appointment_id']) || 
@@ -16,33 +17,42 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
         return false;
     }
 
-    $pdo->beginTransaction();
+    $pdo->beginTransaction(); // 确保整个操作是原子的
     try {
         $total_price = 0;
         $processed_details = []; 
 
         if (!function_exists('getDrugById')) { 
-            require_once __DIR__ . '/Drug.php';
+            require_once __DIR__ . '/Drug.php'; // 确保 Drug 模型函数可用
         }
+        if (!function_exists('decreaseDrugStock')) { // 确保库存扣减函数可用
+             require_once __DIR__ . '/Drug.php'; // 通常 Drug.php 应该只被包含一次
+        }
+
 
         foreach ($detailsData as $detail) {
             if (empty($detail['drug_id']) || empty($detail['quantity']) || (int)$detail['quantity'] <= 0) {
                 throw new Exception("处方明细无效：药品ID和数量为必填项，且数量必须大于0。");
             }
-            $drug_info = getDrugById($pdo, (int)$detail['drug_id']);
+            $drug_id = (int)$detail['drug_id'];
+            $quantity_ordered = (int)$detail['quantity'];
+
+            $drug_info = getDrugById($pdo, $drug_id);
             if (!$drug_info || !isset($drug_info['price'])) {
-                throw new Exception("无法获取药品ID " . $detail['drug_id'] . " 的信息或价格。");
+                throw new Exception("无法获取药品ID " . $drug_id . " 的信息或价格。");
+            }
+            if ((int)$drug_info['stock'] < $quantity_ordered) { // 先检查库存是否足够
+                throw new Exception("药品 '" . htmlspecialchars($drug_info['name']) . "' 库存不足 (需求: {$quantity_ordered}, 当前: {$drug_info['stock']})。");
             }
             
             $price_at_order = (float)$drug_info['price'];
-            $quantity = (int)$detail['quantity'];
-            $total_price += $price_at_order * $quantity;
+            $total_price += $price_at_order * $quantity_ordered;
 
             $processed_details[] = [
-                'drug_id' => (int)$detail['drug_id'],
+                'drug_id' => $drug_id,
                 'drug_name_at_order' => $drug_info['name'], 
                 'strength_at_order' => $drug_info['strength'], 
-                'quantity' => $quantity,
+                'quantity' => $quantity_ordered,
                 'unit_at_order' => $drug_info['unit'], 
                 'price_at_order' => $price_at_order,
                 'dosage' => trim($detail['dosage'] ?? ''),
@@ -81,6 +91,12 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 
         foreach ($processed_details as $p_detail) {
             $stmt_details->execute(array_merge([':prescription_id' => $prescriptionId], $p_detail));
+            // 扣减库存
+            if (!decreaseDrugStock($pdo, $p_detail['drug_id'], $p_detail['quantity'])) {
+                // decreaseDrugStock 内部会抛出异常如果失败，这里理论上不需要再次检查返回值
+                // 但如果它返回false而不是抛异常，则需要处理
+                throw new Exception("扣减药品ID " . $p_detail['drug_id'] . " 库存失败。");
+            }
         }
 
         $pdo->commit();
@@ -88,11 +104,14 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 
     } catch (Exception $e) {
         $pdo->rollBack();
-        error_log("创建处方及明细失败: " . $e->getMessage());
+        error_log("创建处方及明细并扣减库存失败: " . $e->getMessage());
+        // 将具体的库存不足信息传递给控制器，以便在前端显示
+        if (strpos($e->getMessage(), "库存不足") !== false) {
+             $_SESSION['prescription_error_specific'] = $e->getMessage();
+        }
         return false;
     }
 }
-
 
 /**
  * 获取指定预约ID下的所有处方及其明细。

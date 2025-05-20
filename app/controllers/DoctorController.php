@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本13 - 添加删除已开具未付费项目/处方的动作)
+// 描述: 医生工作站模块的控制器 (版本11 - 处理处方库存扣减及错误反馈)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
@@ -8,11 +8,14 @@ require_once __DIR__ . '/../models/MedicalRecord.php';
 require_once __DIR__ . '/../models/LabTestItem.php'; 
 require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/Department.php'; 
-require_once __DIR__ . '/../models/Drug.php'; 
-require_once __DIR__ . '/../models/Prescription.php'; 
+require_once __DIR__ . '/../models/Drug.php'; // 确保药品模型已引入
+require_once __DIR__ . '/../models/Prescription.php'; // 确保处方模型已引入
 require_once __DIR__ . '/../helpers/auth_helper.php';
 
-// --- 医生仪表盘、科室选择、切换科室、患者列表函数 (保持不变) ---
+/**
+ * 医生工作站主页/仪表盘。
+ * @param PDO $pdo PDO数据库连接对象
+ */
 function doctor_dashboard_or_select_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     if (!$doctor_id || get_current_user_role() !== 'doctor') {
@@ -55,6 +58,11 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         require_once __DIR__ . '/../views/doctor/no_department_view.php';
     }
 }
+
+/**
+ * 处理医生选择工作科室的表单提交。
+ * @param PDO $pdo PDO数据库连接对象
+ */
 function doctor_set_working_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -97,6 +105,11 @@ function doctor_set_working_department(PDO $pdo): void {
     }
     exit;
 }
+
+/**
+ * 医生切换工作科室。
+ * @param PDO $pdo PDO数据库连接对象
+ */
 function doctor_switch_department(PDO $pdo): void {
     unset($_SESSION['current_doctor_department_id']);
     unset($_SESSION['current_doctor_department_name']);
@@ -104,6 +117,11 @@ function doctor_switch_department(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     exit;
 }
+
+/**
+ * 显示当前选定科室的患者列表。
+ * @param PDO $pdo PDO数据库连接对象
+ */
 function doctor_patient_list(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     $current_department_id = $_SESSION['current_doctor_department_id'] ?? null;
@@ -588,9 +606,14 @@ function doctor_order_prescription_action(PDO $pdo): void {
     if (function_exists('createPrescriptionWithDetails')) {
         $prescriptionId = createPrescriptionWithDetails($pdo, $prescriptionData, $validDetailsData);
         if ($prescriptionId) {
-            $_SESSION['success_message'] = "处方 (ID: {$prescriptionId}) 开具成功！";
+            $_SESSION['success_message'] = "处方 (ID: {$prescriptionId}) 开具成功！药品库存已更新。";
         } else {
-            $_SESSION['error_message'] = "开具处方失败，请检查药品信息或联系管理员。";
+            if (isset($_SESSION['prescription_error_specific'])) {
+                $_SESSION['error_message'] = $_SESSION['prescription_error_specific'];
+                unset($_SESSION['prescription_error_specific']);
+            } else {
+                $_SESSION['error_message'] = "开具处方失败，请检查药品信息或联系管理员。";
+            }
         }
     } else {
         $_SESSION['error_message'] = "系统错误：处方功能不可用。";
@@ -600,15 +623,13 @@ function doctor_order_prescription_action(PDO $pdo): void {
     exit;
 }
 
-// --- 新增：删除已开具项目的动作函数 ---
-
 /**
  * 处理删除医生开具的待收费检验单的请求。
- * @param PDO $pdo
+ * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
     $doctor_id = get_current_user_id();
-    $appointment_id_redirect = $_GET['appointment_id'] ?? null; // 用于重定向回就诊页面
+    $appointment_id_redirect = $_GET['appointment_id'] ?? null; 
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         $_SESSION['error_message'] = "非法操作。";
@@ -627,18 +648,17 @@ function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
             $_SESSION['error_message'] = "删除待收费检验单 (ID: " . htmlspecialchars($ordered_item_id) . ") 失败。可能已被支付或不存在。";
         }
     }
-    // 确保重定向URL包含appointment_id
     if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect);
     } else {
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); // Fallback
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
     }
     exit;
 }
 
 /**
  * 处理删除医生开具的待收费检查单的请求。
- * @param PDO $pdo
+ * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
     $doctor_id = get_current_user_id();
@@ -671,7 +691,7 @@ function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
 
 /**
  * 处理删除医生开具的待支付处方的请求。
- * @param PDO $pdo
+ * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_delete_prescription_action(PDO $pdo): void {
     $doctor_id = get_current_user_id();
@@ -701,5 +721,4 @@ function doctor_delete_prescription_action(PDO $pdo): void {
     }
     exit;
 }
-
 ?>

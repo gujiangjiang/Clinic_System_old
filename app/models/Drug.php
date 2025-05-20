@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Drug.php
-// 描述: 药品信息模型 (版本2 - 确保 getAllDrugs 返回开处方所需字段)
+// 描述: 药品信息模型 (版本3 - 添加库存扣减函数)
 
 /**
  * 获取所有药品信息，并可选择包含分类名称。
@@ -15,16 +15,16 @@ function getAllDrugs(PDO $pdo, bool $only_active = false): array {
                     d.name, 
                     d.generic_name, 
                     d.manufacturer,
-                    d.dosage_form,          -- 确保包含 剂型
-                    d.strength,             -- 确保包含 规格/含量
-                    d.unit,                 -- 确保包含 包装单位
-                    d.route_of_administration, -- 确保包含 给药途径
-                    d.frequency,            -- 确保包含 频次建议
+                    d.dosage_form,
+                    d.strength,
+                    d.unit,
+                    d.route_of_administration,
+                    d.frequency,
                     d.price,
                     d.is_prescription,
                     d.is_restricted,
-                    d.stock,                -- 确保包含 库存
-                    d.notes,                -- 确保包含 备注 (可能包含默认用法)
+                    d.stock, 
+                    d.notes,
                     d.is_active, 
                     d.created_at,
                     dc.name as category_name,
@@ -58,7 +58,6 @@ function getAllDrugs(PDO $pdo, bool $only_active = false): array {
  */
 function getDrugById(PDO $pdo, int $drugId) {
     try {
-        // 确保查询所有需要的字段
         $stmt = $pdo->prepare("SELECT id, name, generic_name, manufacturer, dosage_form, strength, unit, route_of_administration, frequency, category_id, price, is_prescription, is_restricted, stock, notes, is_active FROM drugs WHERE id = ?");
         $stmt->execute([$drugId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -167,20 +166,51 @@ function updateDrug(PDO $pdo, int $drugId, array $drugData): bool {
         return $stmt->execute($params);
     } catch (PDOException $e) {
         $logMessage = "更新药品信息数据库操作失败 (ID: {$drugId}). 输入名称: '" . htmlspecialchars($drugData['name'] ?? 'N/A') . "'. ";
-        if ($e->getCode() == 23000) {
-            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
-                $logMessage .= "错误类型: 药品名称可能已存在 (UNIQUE constraint violation). ";
-            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
-                $logMessage .= "错误类型: 外键约束失败 (FOREIGN KEY constraint failed). ";
-            } else {
-                $logMessage .= "错误类型: 完整性约束冲突. ";
-            }
-        }
+        if ($e->getCode() == 23000) { /* ... */ }
         $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
         error_log($logMessage);
         return false;
     }
 }
+
+/**
+ * 扣减指定药品的库存数量。
+ * 此函数应在事务中被调用，以确保数据一致性。
+ * @param PDO $pdo
+ * @param int $drugId 药品ID
+ * @param int $quantityToDecrease 要扣减的数量
+ * @return bool 成功返回true，库存不足或失败返回false。
+ * @throws Exception 如果药品不存在或库存不足。
+ */
+function decreaseDrugStock(PDO $pdo, int $drugId, int $quantityToDecrease): bool {
+    if ($quantityToDecrease <= 0) {
+        throw new Exception("扣减库存数量必须为正数。");
+    }
+
+    // 1. 获取当前库存并锁定行 (如果数据库支持 SELECT ... FOR UPDATE)
+    // SQLite 不直接支持行级锁定，但事务可以保证操作的原子性。
+    // 我们先获取库存，然后更新。在并发场景下，这可能不是最优的，但对于当前系统足够。
+    $drug = getDrugById($pdo, $drugId);
+    if (!$drug) {
+        throw new Exception("药品ID {$drugId} 不存在，无法扣减库存。");
+    }
+
+    $currentStock = (int)$drug['stock'];
+    if ($currentStock < $quantityToDecrease) {
+        throw new Exception("药品 '" . htmlspecialchars($drug['name']) . "' (ID: {$drugId}) 库存不足 (当前: {$currentStock}, 需求: {$quantityToDecrease})。");
+    }
+
+    // 2. 更新库存
+    $newStock = $currentStock - $quantityToDecrease;
+    $stmt = $pdo->prepare("UPDATE drugs SET stock = ? WHERE id = ?");
+    if ($stmt->execute([$newStock, $drugId])) {
+        return true;
+    } else {
+        // 此处不太可能发生，因为我们已经检查了药品存在
+        throw new Exception("更新药品ID {$drugId} 库存失败。");
+    }
+}
+
 
 /**
  * 删除一个药品记录。
@@ -189,6 +219,14 @@ function updateDrug(PDO $pdo, int $drugId, array $drugData): bool {
  * @return bool
  */
 function deleteDrug(PDO $pdo, int $drugId): bool {
+    // 检查是否被处方明细引用
+    $stmt_check = $pdo->prepare("SELECT COUNT(*) FROM prescription_details WHERE drug_id = ?");
+    $stmt_check->execute([$drugId]);
+    if ($stmt_check->fetchColumn() > 0) {
+        error_log("删除药品ID {$drugId} 失败：该药品已被处方引用。");
+        return false; // 不允许删除已被引用的药品
+    }
+
     $sql = "DELETE FROM drugs WHERE id = ?";
     try {
         $stmt = $pdo->prepare($sql);
