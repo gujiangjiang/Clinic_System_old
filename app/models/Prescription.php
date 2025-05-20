@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Prescription.php
-// 描述: 处方及其明细相关的数据库操作 (版本3 - 创建处方时扣减药品库存)
+// 描述: 处方及其明细相关的数据库操作 (版本4 - 删除待支付处方时恢复药品库存)
 
 /**
  * 创建一个新的处方主记录，并保存其明细，同时扣减药品库存。
@@ -198,7 +198,7 @@ function updatePrescriptionPaymentStatus(PDO $pdo, int $prescriptionId, string $
 }
 
 /**
- * 删除一个指定的待支付处方及其所有明细。
+ * 删除一个指定的待支付处方及其所有明细，并恢复药品库存。
  * @param PDO $pdo
  * @param int $prescriptionId
  * @return bool
@@ -213,23 +213,40 @@ function deletePendingPrescription(PDO $pdo, int $prescriptionId): bool {
 
         if (!$prescription || $prescription['payment_status'] !== 'pending') {
             error_log("删除处方 (ID: {$prescriptionId}) 失败：处方不存在或不是待支付状态。");
-            $pdo->rollBack();
+            $pdo->rollBack(); // 确保回滚
             return false;
         }
 
-        // 2. 删除处方明细 (由于外键设置了 ON DELETE CASCADE, 理论上这一步可以省略，但显式删除更安全)
+        // 2. 获取处方明细以恢复库存
+        $stmt_details = $pdo->prepare("SELECT drug_id, quantity FROM prescription_details WHERE prescription_id = ?");
+        $stmt_details->execute([$prescriptionId]);
+        $details_to_restore = $stmt_details->fetchAll(PDO::FETCH_ASSOC);
+
+        if (!function_exists('increaseDrugStock')) { // 确保 Drug 模型函数可用
+            require_once __DIR__ . '/Drug.php'; 
+        }
+
+        foreach ($details_to_restore as $detail) {
+            if (!increaseDrugStock($pdo, (int)$detail['drug_id'], (int)$detail['quantity'])) {
+                // increaseDrugStock 内部会抛出异常，这里理论上不需要再次检查返回值
+                // 但为了健壮性，可以添加一个检查
+                throw new Exception("恢复药品ID " . $detail['drug_id'] . " 库存失败。");
+            }
+        }
+
+        // 3. 删除处方明细 (由于外键设置了 ON DELETE CASCADE, 理论上这一步会自动发生，但显式删除更安全)
         // $stmt_delete_details = $pdo->prepare("DELETE FROM prescription_details WHERE prescription_id = ?");
         // $stmt_delete_details->execute([$prescriptionId]);
 
-        // 3. 删除处方主记录
+        // 4. 删除处方主记录 (这将由于CASCADE约束自动删除明细)
         $stmt_delete_main = $pdo->prepare("DELETE FROM prescriptions WHERE id = ?");
         $stmt_delete_main->execute([$prescriptionId]);
         
         $pdo->commit();
         return true;
-    } catch (PDOException $e) {
+    } catch (Exception $e) { // 捕获 PDOException 和自定义 Exception
         $pdo->rollBack();
-        error_log("删除待支付处方 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
+        error_log("删除待支付处方并恢复库存 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
         return false;
     }
 }
