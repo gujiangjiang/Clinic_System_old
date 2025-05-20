@@ -1,23 +1,30 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (患者查询、登记、挂号)
+// 描述: 挂号收费主界面 (版本3 - 修复手机号样式，身份证查询后自动填充到登记表)
 
 // 由 ReceptionController 中的 reception_register_form 函数加载
-// 控制器应传递:
-// $page_title
-// $departments (用于挂号科室选择)
-// $patient_data (查询到的患者信息，可选)
-// $search_message (患者查询结果消息，可选)
-// $appointment_success_message, $appointment_error_message (挂号结果消息，可选)
+// $departments, $patient_data, $search_message, 
+// $appointment_success_message, $appointment_error_message,
+// $appointment_for_payment_confirmation, $id_card_to_autofill (新) 由控制器传递
 
-// 从会话中获取可能由控制器设置的表单回填数据
 $form_input = $_SESSION['form_input_data'] ?? [];
-unset($_SESSION['form_input_data']); // 用后即焚
 
-// 如果有查询到的患者数据，则优先使用它填充表单
-// 否则，使用表单回填数据（如果存在），最后才是空值
+// 优先顺序: 已查询到的患者数据 -> 表单回填数据 -> 查询未找到时用于自动填充的身份证号 -> 空
 $patient_id_val = $patient_data['id'] ?? ($form_input['patient_id'] ?? '');
-$id_card_val = $patient_data['id_card_number'] ?? ($form_input['id_card_number'] ?? '');
+
+// 对于身份证号，如果 $id_card_to_autofill 存在 (表示查询未找到，应填充新患者表单)
+// 且 $patient_data 为空 (确保不是找到了老患者的情况)
+// 且 $form_input['id_card_number'] 也为空 (确保不是表单提交错误回填)
+// 则使用 $id_card_to_autofill
+if (!empty($id_card_to_autofill) && empty($patient_data) && empty($form_input['id_card_number'])) {
+    $id_card_val = $id_card_to_autofill;
+} else {
+    $id_card_val = $patient_data['id_card_number'] ?? ($form_input['id_card_number'] ?? '');
+}
+// 查询框的身份证号也应考虑 $id_card_to_autofill
+$id_card_search_val = $id_card_to_autofill ?? ($patient_data['id_card_number'] ?? ($form_input['id_card_number_search'] ?? ''));
+
+
 $name_val = $patient_data['name'] ?? ($form_input['name'] ?? '');
 $age_val = $patient_data['age'] ?? ($form_input['age'] ?? '');
 $gender_val = $patient_data['gender'] ?? ($form_input['gender'] ?? '');
@@ -29,34 +36,8 @@ $work_unit_val = $patient_data['work_unit'] ?? ($form_input['work_unit'] ?? '');
 
 $selected_department_id = $form_input['department_id_to_register'] ?? null;
 
-$gender_options = [
-    'male' => '男',
-    'female' => '女',
-    'other' => '其他'
-];
-$marital_status_options = [
-    'single' => '未婚',
-    'married' => '已婚',
-    'divorced' => '离异',
-    'widowed' => '丧偶',
-    'unknown' => '未知'
-];
-
-// 用于模拟显示最近一次挂号信息，以便进行“缴费确认”
-$last_appointment_info = null;
-if (isset($_SESSION['last_successful_appointment'])) {
-    $last_appointment_info = $_SESSION['last_successful_appointment'];
-    // unset($_SESSION['last_successful_appointment']); // 根据需要决定是否显示后即焚
-}
-// 或者，如果挂号成功消息中包含了门诊号和预约ID，也可以利用它
-if ($appointment_success_message && strpos($appointment_success_message, "门诊号:") !== false) {
-    // 这是一个简化的提取，实际应用中应从控制器传递更结构化的数据
-    // preg_match("/门诊号: (\S+)/", $appointment_success_message, $matches_outpatient);
-    // preg_match("/预约ID (\d+)/", $appointment_success_message, $matches_appid); // 假设消息格式
-    // if(isset($matches_outpatient[1])) $temp_outpatient_id = $matches_outpatient[1];
-    // if(isset($matches_appid[1])) $temp_appointment_id = $matches_appid[1];
-}
-
+$gender_options = ['male' => '男', 'female' => '女', 'other' => '其他'];
+$marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorced' => '离异', 'widowed' => '丧偶', 'unknown' => '未知'];
 
 ?>
 <div class="reception-content">
@@ -67,7 +48,7 @@ if ($appointment_success_message && strpos($appointment_success_message, "门诊
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_search_patient_action" method="POST" class="form-inline">
             <div class="form-group">
                 <label for="id_card_number_search">身份证号:</label>
-                <input type="text" id="id_card_number_search" name="id_card_number_search" value="<?php echo htmlspecialchars($id_card_val); // 如果有查询结果，也显示在这里 ?>" placeholder="输入身份证号查询">
+                <input type="text" id="id_card_number_search" name="id_card_number_search" value="<?php echo htmlspecialchars($id_card_search_val); ?>" placeholder="输入18位身份证号查询">
             </div>
             <button type="submit" class="btn btn-info btn-sm">查询患者</button>
         </form>
@@ -92,12 +73,16 @@ if ($appointment_success_message && strpos($appointment_success_message, "门诊
             <legend><?php echo $patient_id_val ? '患者信息 (已查到记录，请核对)' : '新患者信息登记'; ?></legend>
             <div class="form-grid">
                 <div class="form-group">
+                    <label for="id_card_number">身份证号</label>
+                    <input type="text" id="id_card_number" name="id_card_number" value="<?php echo htmlspecialchars($id_card_val); ?>" maxlength="18" placeholder="输入18位身份证号">
+                </div>
+                <div class="form-group">
                     <label for="name">姓名 <span class="required">*</span></label>
                     <input type="text" id="name" name="name" value="<?php echo htmlspecialchars($name_val); ?>" required>
                 </div>
                 <div class="form-group">
                     <label for="age">年龄 <span class="required">*</span></label>
-                    <input type="number" id="age" name="age" value="<?php echo htmlspecialchars($age_val); ?>" required min="0" max="150">
+                    <input type="number" id="age" name="age" value="<?php echo htmlspecialchars($age_val); ?>" required min="0" max="150" <?php echo (!empty($id_card_val) && strlen($id_card_val) == 18) ? 'readonly' : ''; ?>>
                 </div>
                 <div class="form-group">
                     <label for="gender">性别 <span class="required">*</span></label>
@@ -109,12 +94,8 @@ if ($appointment_success_message && strpos($appointment_success_message, "门诊
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="id_card_number">身份证号</label>
-                    <input type="text" id="id_card_number" name="id_card_number" value="<?php echo htmlspecialchars($id_card_val); ?>">
-                </div>
-                <div class="form-group">
                     <label for="phone_number">手机号码</label>
-                    <input type="tel" id="phone_number" name="phone_number" value="<?php echo htmlspecialchars($phone_number_val); ?>">
+                    <input type="tel" id="phone_number" name="phone_number" value="<?php echo htmlspecialchars($phone_number_val); ?>" placeholder="输入手机号码">
                 </div>
                  <div class="form-group">
                     <label for="marital_status">婚姻状况</label>
@@ -164,87 +145,127 @@ if ($appointment_success_message && strpos($appointment_success_message, "门诊
         </div>
     </form>
 
-    <?php
-    // 简化：如果最近一次挂号成功，显示一个模拟缴费按钮
-    // 实际应用中，这里应该是一个待缴费列表或通过门诊号查询后操作
-    if ($appointment_success_message && preg_match("/门诊号: (\S+).*预约ID (\d+)/", $appointment_success_message, $matches)) {
-        $display_outpatient_id = $matches[1];
-        $display_appointment_id = $matches[2];
-    ?>
+    <?php if (isset($appointment_for_payment_confirmation) && !empty($appointment_for_payment_confirmation['appointment_id'])): ?>
     <fieldset class="form-fieldset payment-confirmation-section">
-        <legend>缴费确认 (模拟)</legend>
-        <p>患者 <strong><?php echo htmlspecialchars($name_val); ?></strong> (门诊号: <strong><?php echo htmlspecialchars($display_outpatient_id); ?></strong>) 挂号已提交，状态：等待缴费。</p>
+        <legend>缴费确认</legend>
+        <p>患者 <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['patient_name']); ?></strong> 
+           (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['outpatient_id']); ?></strong>) 
+           已提交挂号，状态：等待缴费。</p>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" class="form-inline">
-            <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($display_appointment_id); ?>">
+            <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认患者已缴费</button>
         </form>
     </fieldset>
-    <?php } ?>
+    <?php endif; ?>
 
 </div>
 
 <style>
+    /* reception_view.php 特定样式 */
     .reception-content h2 { margin-bottom: 20px; }
-    .form-fieldset {
-        border: 1px solid var(--border-color-light);
-        padding: 15px 20px;
-        margin-bottom: 25px;
-        border-radius: 5px;
-    }
-    .form-fieldset legend {
-        font-weight: bold;
-        color: var(--text-color-primary);
-        padding: 0 10px;
-        font-size: 1.1em;
-    }
-    .form-inline { display: flex; align-items: flex-end; gap: 10px; }
-    .form-inline .form-group { margin-bottom: 0; } /* 移除内联表单组的底部边距 */
+    .form-fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
+    .form-fieldset legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
+    
+    .form-inline { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+    .form-inline .form-group { margin-bottom: 0; flex-grow: 1; }
+    .form-inline input[type="text"] { min-width: 200px; }
+    .form-inline button { flex-shrink: 0; }
 
     .form-styled.patient-registration-form .form-grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); /* 响应式列 */
-        gap: 15px 20px; /* 行间距 列间距 */
+        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+        gap: 15px 20px;
     }
     .form-styled.patient-registration-form .form-group-full-width {
-        grid-column: 1 / -1; /* 占满整行 */
+        grid-column: 1 / -1;
     }
+    /* 手机号输入框将通过全局 .form-group input[type="tel"] 获得样式 */
+
     .form-actions { text-align: center; margin-top: 20px; }
     .btn-lg { padding: 12px 25px; font-size: 1.1em; }
 
-    .payment-confirmation-section {
-        margin-top: 30px;
-        background-color: var(--bg-color-table-row-even); /* 淡色背景以区分 */
-    }
+    .payment-confirmation-section { margin-top: 30px; background-color: var(--bg-color-table-row-even); }
     .payment-confirmation-section p { margin-bottom: 15px; }
 </style>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // 身份证输入后，如果查询到结果，可以考虑禁用某些字段或高亮显示
     const idCardInput = document.getElementById('id_card_number');
-    const patientIdField = document.querySelector('input[name="patient_id"]');
+    const ageInput = document.getElementById('age');
+    const genderSelect = document.getElementById('gender');
+    const idCardSearchInput = document.getElementById('id_card_number_search');
 
-    if (idCardInput && patientIdField) {
-        if (patientIdField.value !== '') { // 如果 patient_id 有值，说明是老患者
-            // 可以考虑让姓名、性别、年龄等字段只读，或给出提示
-            // document.getElementById('name').readOnly = true;
-            // document.getElementById('age').readOnly = true;
-            // document.getElementById('gender').disabled = true;
+    function calculateAgeAndSetGender(idCardValue) {
+        if (idCardValue && idCardValue.length === 18) {
+            try {
+                const year = parseInt(idCardValue.substring(6, 10));
+                const month = parseInt(idCardValue.substring(10, 12));
+                const day = parseInt(idCardValue.substring(12, 14));
+                
+                const birthDate = new Date(year, month - 1, day);
+                if (isNaN(birthDate.getTime()) || 
+                    birthDate.getFullYear() !== year || 
+                    birthDate.getMonth() !== month - 1 || 
+                    birthDate.getDate() !== day) {
+                    ageInput.readOnly = false;
+                    return;
+                }
+
+                const today = new Date();
+                let age = today.getFullYear() - birthDate.getFullYear();
+                const monthDiff = today.getMonth() - birthDate.getMonth();
+                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
+                    age--;
+                }
+                ageInput.value = age >= 0 ? age : 0;
+                ageInput.readOnly = true;
+
+                const genderCode = parseInt(idCardValue.substring(16, 17));
+                if (!isNaN(genderCode)) {
+                    if (genderCode % 2 !== 0) { 
+                        genderSelect.value = 'male';
+                    } else { 
+                        genderSelect.value = 'female';
+                    }
+                }
+            } catch (e) {
+                console.error("Error parsing ID card for age/gender:", e);
+                ageInput.readOnly = false;
+            }
+        } else {
+            ageInput.readOnly = false;
         }
     }
 
-    // 提交前确认 (可选)
+    if (idCardInput && ageInput && genderSelect) {
+        idCardInput.addEventListener('input', function() { calculateAgeAndSetGender(this.value); });
+        idCardInput.addEventListener('change', function() { calculateAgeAndSetGender(this.value); });
+        if (idCardInput.value) { calculateAgeAndSetGender(idCardInput.value); }
+    }
+    
+    if (idCardSearchInput && idCardInput) {
+        idCardSearchInput.addEventListener('change', function() {
+            // 当查询框内容改变后，如果登记表单的身份证框为空，或者与查询框不同，则同步
+            if (idCardInput.value === '' || idCardInput.value !== this.value) {
+                 idCardInput.value = this.value;
+                 calculateAgeAndSetGender(this.value);
+            }
+        });
+        // 页面加载时，如果查询框有值（例如来自 $id_card_search_val），也尝试同步一次
+        if (idCardSearchInput.value && (idCardInput.value === '' || idCardInput.value !== idCardSearchInput.value)) {
+            idCardInput.value = idCardSearchInput.value;
+            calculateAgeAndSetGender(idCardSearchInput.value);
+        }
+    }
+
     const registrationForm = document.querySelector('.patient-registration-form');
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
-            // 可以添加一些客户端校验逻辑
-            const ageInput = document.getElementById('age');
             if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
                 alert('请输入有效的年龄 (0-150)。');
                 event.preventDefault();
                 return;
             }
-            // 更多校验...
         });
     }
 });
