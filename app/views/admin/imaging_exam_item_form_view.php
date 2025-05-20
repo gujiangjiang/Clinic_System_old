@@ -1,6 +1,9 @@
 <?php
 // 文件路径: app/views/admin/imaging_exam_item_form_view.php
+// 版本2 - 分类改为下拉选择
 // 由 ItemController 加载
+// 控制器应传递 $item (用于编辑), $categories (检查分类列表), $page_title
+
 $is_edit_mode = isset($item) && !empty($item);
 $form_action_url = $is_edit_mode ?
     APP_BASE_URL . 'index.php?page=admin_update_imaging_exam_item_action&id=' . htmlspecialchars($item['id']) :
@@ -10,9 +13,12 @@ $form_data = $_SESSION['form_input_data'] ?? [];
 unset($_SESSION['form_input_data']);
 
 $current_name = $form_data['name'] ?? ($item['name'] ?? '');
-$current_category = $form_data['category'] ?? ($item['category'] ?? '');
+$current_category_id = $form_data['category_id'] ?? ($item['category_id'] ?? null);
 $current_description = $form_data['description'] ?? ($item['description'] ?? '');
 $current_is_active = isset($form_data['is_active_submitted']) ? isset($form_data['is_active']) : (isset($item['is_active']) ? (bool)$item['is_active'] : true);
+
+// $categories 变量应由控制器传递 (e.g., $categories = getAllImagingExamCategories($pdo, true);)
+$imaging_categories = $categories ?? [];
 ?>
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? ($is_edit_mode ? '编辑检查项目' : '添加新检查项目')); ?></h2>
@@ -27,10 +33,24 @@ $current_is_active = isset($form_data['is_active_submitted']) ? isset($form_data
             <label for="name">项目名称 <span class="required">*</span></label>
             <input type="text" id="name" name="name" value="<?php echo htmlspecialchars($current_name); ?>" required>
         </div>
+
         <div class="form-group">
-            <label for="category">分类 (如: DR, CT, MRI, 超声)</label>
-            <input type="text" id="category" name="category" value="<?php echo htmlspecialchars($current_category); ?>">
+            <label for="category_id">分类</label>
+            <select id="category_id" name="category_id">
+                <option value="">-- 无分类 --</option>
+                <?php if (!empty($imaging_categories)): ?>
+                    <?php foreach ($imaging_categories as $cat): ?>
+                        <option value="<?php echo htmlspecialchars($cat['id']); ?>" <?php echo ($current_category_id == $cat['id']) ? 'selected' : ''; ?>>
+                            <?php echo htmlspecialchars($cat['name']); ?>
+                        </option>
+                    <?php endforeach; ?>
+                <?php else: ?>
+                     <option value="" disabled>暂无可用分类，请先添加</option>
+                <?php endif; ?>
+            </select>
+            <small><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_imaging_exam_categories" target="_blank">管理检查分类</a></small>
         </div>
+
         <div class="form-group">
             <label for="description">描述</label>
             <textarea id="description" name="description" rows="4"><?php echo htmlspecialchars($current_description); ?></textarea>

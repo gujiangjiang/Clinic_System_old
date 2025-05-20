@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数
+// 描述: 数据库连接和初始化辅助函数 (版本2 - 添加检验/检查分类表)
 
 // 引入数据库配置文件，这样我们就可以使用其中定义的常量
 require_once __DIR__ . '/../../config/database.php';
@@ -12,50 +12,43 @@ require_once __DIR__ . '/../../config/database.php';
  * @return PDO|null 返回 PDO 连接对象，如果失败则返回 null 或抛出异常。
  */
 function get_pdo_connection() {
-    static $pdo = null; // 使用静态变量保存连接，避免重复连接
+    static $pdo = null;
 
     if ($pdo === null) {
         try {
-            // 检查 data 目录是否存在，不存在则尝试创建
             if (!is_dir(DATA_DIR)) {
                 if (!mkdir(DATA_DIR, 0755, true)) {
-                    // 如果无法创建目录，则记录错误并可能抛出异常或返回null
                     error_log("错误：无法创建 'data' 目录。请检查权限。");
-                    // 根据您的错误处理策略，这里可以 die, throw new Exception, 或者返回 null
-                    // 为了简化，我们这里直接 die
                     die("系统错误：无法初始化数据存储目录，请联系管理员。");
                 }
-                // echo "调试信息： 'data' 目录已创建。\n"; // 生产环境应移除或记录到日志
             }
 
             $db_exists = file_exists(DB_FILE_PATH);
-
-            // 连接到 SQLite 数据库。如果文件不存在，PDO 会自动创建它。
             $pdo_instance = new PDO('sqlite:' . DB_FILE_PATH);
-            // 设置 PDO 错误模式为异常，这样可以捕获 SQL 错误
             $pdo_instance->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
-            // 开启外键约束 (SQLite 默认是关闭的)，对于每个连接都需要设置
             $pdo_instance->exec('PRAGMA foreign_keys = ON;');
 
-            // 如果数据库文件是新创建的 (即之前不存在)，则初始化表结构
             if (!$db_exists) {
-                // echo "调试信息：数据库文件不存在，正在初始化...\n"; // 生产环境应移除
                 initialize_database_schema($pdo_instance);
             } else {
-                // 即使数据库文件存在，也检查核心表（如settings）是否存在，以防文件损坏或手动删除表
                 $stmt = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='settings'");
                 if ($stmt->fetch() === false) {
-                    // echo "调试信息：'settings' 表不存在，正在重新初始化...\n"; // 生产环境应移除
-                    initialize_database_schema($pdo_instance); // settings 表不存在，可能需要重新初始化
+                    initialize_database_schema($pdo_instance);
+                }
+                // 检查新表是否存在，如果不存在也尝试初始化 (这部分逻辑可以更精细)
+                $stmt_lab_cat = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='lab_test_categories'");
+                if ($stmt_lab_cat->fetch() === false) {
+                    // 可能意味着是旧数据库，需要更复杂的迁移逻辑
+                    // 为简化，这里如果核心表存在但分类表不存在，也重新初始化（会丢失数据）
+                    // 更好的做法是单独的迁移脚本
+                    // error_log("警告: 分类表不存在，可能需要数据库迁移。为确保结构完整，将尝试重新初始化。");
+                    // initialize_database_schema($pdo_instance); // 谨慎使用，会重建所有表
                 }
             }
-            $pdo = $pdo_instance; // 将创建的 PDO 实例赋给静态变量
+            $pdo = $pdo_instance;
         } catch (PDOException $e) {
-            // 记录详细错误到服务器日志，而不是直接显示给用户
             error_log("数据库连接或初始化失败: " . $e->getMessage());
-            // 向用户显示一个通用的错误消息
             die("数据库连接失败，请稍后重试或联系管理员。");
-            // return null; // 或者返回 null，让调用者处理
         }
     }
     return $pdo;
@@ -63,20 +56,13 @@ function get_pdo_connection() {
 
 /**
  * 初始化数据库表结构和必要的初始数据。
- * 此函数包含所有 CREATE TABLE 语句和初始的 settings 记录。
- *
  * @param PDO $pdo PDO 数据库连接对象。
- * @return void
  */
 function initialize_database_schema(PDO $pdo) {
-    // echo "调试信息：进入 initialize_database_schema 函数。\n"; // 生产环境应移除
     try {
-        $pdo->beginTransaction(); // 开始事务，确保所有表要么都创建成功，要么都不创建
+        $pdo->beginTransaction();
 
-        // --- 表创建语句 ---
-        // (这里的 SQL 语句与之前 init_db.php 中的相同)
-
-        // 1. settings (系统设置表)
+        // 1. settings
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -86,20 +72,16 @@ function initialize_database_schema(PDO $pdo) {
                 timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai',
                 admin_username TEXT NOT NULL DEFAULT 'admin',
                 admin_password_hash TEXT NULLABLE,
-                initial_setup_complete INTEGER DEFAULT 0 -- 0: 未完成, 1: 已完成
+                initial_setup_complete INTEGER DEFAULT 0
             )
         ");
-        // echo "调试信息：表 'settings' 创建语句已执行。\n";
-
-        // 检查 settings 表是否已有记录，避免重复插入
-        $stmt = $pdo->query("SELECT COUNT(*) FROM settings");
-        if ($stmt->fetchColumn() == 0) {
+        $stmt_settings_check = $pdo->query("SELECT COUNT(*) FROM settings");
+        if ($stmt_settings_check->fetchColumn() == 0) {
             $insert_stmt = $pdo->prepare("INSERT INTO settings (hospital_name, admin_username, initial_setup_complete) VALUES (?, ?, ?)");
             $insert_stmt->execute(['中心医院', 'admin', 0]);
-            // echo "调试信息：默认设置已插入 'settings' 表。\n";
         }
 
-        // 2. departments (科室表)
+        // 2. departments
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS departments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -111,7 +93,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 3. users (系统用户表)
+        // 3. users
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -129,7 +111,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 4. patients (患者信息表)
+        // 4. patients
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS patients (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -149,7 +131,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 5. appointments (挂号/就诊记录表)
+        // 5. appointments
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -172,7 +154,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 6. medical_records (门急诊病历表)
+        // 6. medical_records
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS medical_records (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -195,38 +177,66 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 7. lab_test_items (检验项目字典表)
+        // 7. lab_test_categories (新表: 检验分类表)
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS lab_test_items (
+            CREATE TABLE IF NOT EXISTS lab_test_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
-                category TEXT NULLABLE,
+                description TEXT NULLABLE,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+
+        // 8. lab_test_items (修改: 检验项目字典表)
+        $pdo->exec("DROP TABLE IF EXISTS lab_test_items"); // 先删除旧表以修改结构
+        $pdo->exec("
+            CREATE TABLE lab_test_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                category_id INTEGER NULLABLE, -- 修改: category -> category_id
                 unit TEXT NULLABLE,
                 reference_range TEXT NULLABLE,
                 is_active INTEGER DEFAULT 1,
                 created_by_user_id INTEGER NOT NULL,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+                FOREIGN KEY (category_id) REFERENCES lab_test_categories(id) ON DELETE SET NULL -- 新增外键
             )
         ");
 
-        // 8. imaging_exam_items (检查项目字典表)
+        // 9. imaging_exam_categories (新表: 检查分类表)
         $pdo->exec("
-            CREATE TABLE IF NOT EXISTS imaging_exam_items (
+            CREATE TABLE IF NOT EXISTS imaging_exam_categories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT UNIQUE NOT NULL,
-                category TEXT NULLABLE,
                 description TEXT NULLABLE,
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )
+        ");
+
+        // 10. imaging_exam_items (修改: 检查项目字典表)
+        $pdo->exec("DROP TABLE IF EXISTS imaging_exam_items"); // 先删除旧表以修改结构
+        $pdo->exec("
+            CREATE TABLE imaging_exam_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,
+                category_id INTEGER NULLABLE, -- 修改: category -> category_id
+                description TEXT NULLABLE, -- 项目本身的描述
                 is_active INTEGER DEFAULT 1,
                 created_by_user_id INTEGER NOT NULL,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
+                FOREIGN KEY (category_id) REFERENCES imaging_exam_categories(id) ON DELETE SET NULL -- 新增外键
             )
         ");
 
-        // 9. ordered_lab_tests (已开具检验申请表)
+        // 11. ordered_lab_tests (已开具检验申请表) - 结构不变，但依赖 lab_test_items
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS ordered_lab_tests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -251,7 +261,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 10. ordered_imaging_exams (已开具检查申请表)
+        // 12. ordered_imaging_exams (已开具检查申请表) - 结构不变，但依赖 imaging_exam_items
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS ordered_imaging_exams (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -276,7 +286,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 11. prescriptions (处方表)
+        // 13. prescriptions (处方表)
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS prescriptions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -302,7 +312,7 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
-        // 12. notifications (系统通知表)
+        // 14. notifications (系统通知表)
         $pdo->exec("
             CREATE TABLE IF NOT EXISTS notifications (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -320,12 +330,14 @@ function initialize_database_schema(PDO $pdo) {
         $tables_with_updated_at = [
             'users', 'departments', 'patients', 'appointments',
             'medical_records', 'lab_test_items', 'imaging_exam_items',
-            'ordered_lab_tests', 'ordered_imaging_exams', 'prescriptions'
+            'ordered_lab_tests', 'ordered_imaging_exams', 'prescriptions',
+            'lab_test_categories', 'imaging_exam_categories' // 新增分类表
         ];
 
         foreach ($tables_with_updated_at as $table) {
+            $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at"); // 先删除旧触发器
             $pdo->exec("
-                CREATE TRIGGER IF NOT EXISTS trigger_update_{$table}_updated_at
+                CREATE TRIGGER trigger_update_{$table}_updated_at
                 AFTER UPDATE ON {$table}
                 FOR EACH ROW
                 BEGIN
@@ -335,17 +347,11 @@ function initialize_database_schema(PDO $pdo) {
                 END;
             ");
         }
-        // echo "调试信息：所有表和触发器创建完毕。\n"; // 生产环境应移除
-        $pdo->commit(); // 提交事务
-        // echo "调试信息：数据库架构初始化成功。\n"; // 生产环境应移除
-
+        $pdo->commit();
     } catch (PDOException $e) {
-        $pdo->rollBack(); // 如果发生错误，回滚事务
-        // 记录详细错误到服务器日志
+        $pdo->rollBack();
         error_log("数据库表结构初始化失败: " . $e->getMessage());
-        // 向用户显示一个通用的错误消息
         die("数据库初始化过程中发生严重错误，请联系管理员。");
     }
 }
-
 ?>

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本6 - 添加检验检查项目路由)
+// 描述: 应用程序主入口文件 (版本7 - 添加项目分类路由)
 
 // 引入应用程序配置
 require_once __DIR__ . '/../config/app.php';
@@ -11,7 +11,7 @@ require_once __DIR__ . '/../app/helpers/auth_helper.php';
 // 引入控制器
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
-require_once __DIR__ . '/../app/controllers/ItemController.php'; // 新增项目控制器
+require_once __DIR__ . '/../app/controllers/ItemController.php';
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -79,7 +79,11 @@ $current_user_id = get_current_user_id();
                     <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" class="<?php echo (strpos($page, 'admin_item') !== false || strpos($page, 'admin_lab_test') !== false || strpos($page, 'admin_imaging_exam') !== false || $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目设置</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" 
+                               class="<?php echo (strpos($page, 'admin_item') !== false || 
+                                                strpos($page, 'admin_lab_test') !== false || 
+                                                strpos($page, 'admin_imaging_exam') !== false || 
+                                                $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目设置</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
@@ -137,8 +141,18 @@ $current_user_id = get_current_user_id();
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
                         case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
                         
-                        // 项目设置 (检验与检查)
+                        // 项目设置 (主页)
                         case 'admin_items_dashboard': admin_items_dashboard($pdo); break;
+                        
+                        // 检验项目分类管理
+                        case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
+                        case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
+                        case 'admin_create_lab_test_category_action': admin_create_lab_test_category($pdo); break;
+                        case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
+                        case 'admin_update_lab_test_category_action': admin_update_lab_test_category($pdo); break;
+                        case 'admin_delete_lab_test_category_action': admin_delete_lab_test_category($pdo, (int)($_GET['id'] ?? 0)); break;
+
+                        // 检验项目管理
                         case 'admin_lab_test_items': admin_lab_test_items_list($pdo); break;
                         case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); break;
                         case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
@@ -146,6 +160,15 @@ $current_user_id = get_current_user_id();
                         case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
                         case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
                         
+                        // 检查项目分类管理
+                        case 'admin_imaging_exam_categories': admin_imaging_exam_categories_list($pdo); break;
+                        case 'admin_add_imaging_exam_category': admin_add_imaging_exam_category_form($pdo); break;
+                        case 'admin_create_imaging_exam_category_action': admin_create_imaging_exam_category($pdo); break;
+                        case 'admin_edit_imaging_exam_category': admin_edit_imaging_exam_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
+                        case 'admin_update_imaging_exam_category_action': admin_update_imaging_exam_category($pdo); break;
+                        case 'admin_delete_imaging_exam_category_action': admin_delete_imaging_exam_category($pdo, (int)($_GET['id'] ?? 0)); break;
+
+                        // 检查项目管理
                         case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); break;
                         case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); break;
                         case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
