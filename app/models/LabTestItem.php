@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/models/LabTestItem.php
-// 描述: 检验项目模型 (版本2 - JOIN 分类名称)
+// 描述: 检验项目模型 (版本4 - 改进外键错误日志)
 
 /**
- * 获取所有检验项目，并包含分类名称。
+ * 获取所有检验项目。
  * @param PDO $pdo PDO数据库连接对象。
  * @param bool $only_active 是否只获取激活的项目。
  * @return array
@@ -17,8 +17,8 @@ function getAllLabTestItems(PDO $pdo, bool $only_active = false): array {
                     li.reference_range, 
                     li.is_active, 
                     li.created_at,
-                    lc.name as category_name,  -- 获取分类名称
-                    li.category_id             -- 仍然获取 category_id 以便其他操作
+                    lc.name as category_name,
+                    li.category_id
                 FROM lab_test_items li
                 LEFT JOIN lab_test_categories lc ON li.category_id = lc.id";
         
@@ -43,7 +43,6 @@ function getAllLabTestItems(PDO $pdo, bool $only_active = false): array {
  */
 function getLabTestItemById(PDO $pdo, int $itemId) {
     try {
-        // 如果编辑时也需要显示分类名称，这里也可以JOIN，但通常表单会用ID去匹配下拉列表
         $stmt = $pdo->prepare("SELECT id, name, category_id, unit, reference_range, is_active FROM lab_test_items WHERE id = ?");
         $stmt->execute([$itemId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
@@ -72,7 +71,7 @@ function createLabTestItem(PDO $pdo, array $itemData) {
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':name' => trim($itemData['name']),
-            ':category_id' => $itemData['category_id'] ?? null, // 允许 category_id 为空
+            ':category_id' => $itemData['category_id'] ?? null,
             ':unit' => trim($itemData['unit'] ?? ''),
             ':reference_range' => trim($itemData['reference_range'] ?? ''),
             ':is_active' => $itemData['is_active'] ?? 1,
@@ -81,11 +80,18 @@ function createLabTestItem(PDO $pdo, array $itemData) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
-            error_log("创建检验项目失败：项目名称 '" . htmlspecialchars($itemData['name']) . "' 已存在。");
-        } else {
-            error_log("创建检验项目数据库操作失败: " . $e->getMessage());
+        $logMessage = "创建检验项目数据库操作失败。输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
+        if ($e->getCode() == 23000) { // Integrity constraint violation
+            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
+                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
+            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
+                $logMessage .= "错误类型: 外键约束失败 (FOREIGN KEY constraint failed). 检查 created_by_user_id 或 category_id 是否有效. ";
+            } else {
+                $logMessage .= "错误类型: 完整性约束冲突. ";
+            }
         }
+        $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
+        error_log($logMessage);
         return false;
     }
 }
@@ -105,7 +111,6 @@ function updateLabTestItem(PDO $pdo, int $itemId, array $itemData): bool {
         $fields[] = 'name = :name';
         $params[':name'] = trim($itemData['name']);
     }
-    // category_id 可以被设为 null
     if (array_key_exists('category_id', $itemData)) {
         $fields[] = 'category_id = :category_id';
         $params[':category_id'] = $itemData['category_id'] === '' || $itemData['category_id'] === null ? null : (int)$itemData['category_id'];
@@ -132,11 +137,18 @@ function updateLabTestItem(PDO $pdo, int $itemId, array $itemData): bool {
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
-            error_log("更新检验项目失败：项目名称 '" . htmlspecialchars($itemData['name'] ?? '') . "' 可能已存在。");
-        } else {
-            error_log("更新检验项目数据库操作失败: " . $e->getMessage());
+        $logMessage = "更新检验项目数据库操作失败 (ID: {$itemId}). 输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
+        if ($e->getCode() == 23000) { // Integrity constraint violation
+            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
+                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
+            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
+                $logMessage .= "错误类型: 外键约束失败. ";
+            } else {
+                $logMessage .= "错误类型: 完整性约束冲突. ";
+            }
         }
+        $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
+        error_log($logMessage);
         return false;
     }
 }

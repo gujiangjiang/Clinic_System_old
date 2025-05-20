@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/User.php
-// 描述: 用户模型 (版本6 - 添加获取医生激活科室的函数)
+// 描述: 用户模型 (版本7 - 从 createUser/updateUser 中移除内部事务管理)
 
 require_once __DIR__ . '/../helpers/database_helper.php';
 
@@ -101,12 +101,14 @@ function clearDoctorDepartmentAssignments(PDO $pdo, int $doctorId): bool {
         return $stmt->execute([$doctorId]);
     } catch (PDOException $e) {
         error_log("清除医生科室关联失败 (Doctor ID: {$doctorId}): " . $e->getMessage());
-        return false;
+        // 重新抛出异常，以便外部事务可以捕获并回滚
+        throw $e; 
     }
 }
 
 /**
  * 为指定医生用户分配科室。
+ * 注意：此函数不处理事务，应由调用它的函数管理事务。
  * @param PDO $pdo
  * @param int $doctorId
  * @param array $departmentIds 科室ID数组。
@@ -131,19 +133,24 @@ function assignDoctorToDepartments(PDO $pdo, int $doctorId, array $departmentIds
     }
 }
 
+
 /**
  * 创建一个新用户。
+ * 如果是医生角色，并且提供了多个科室，则会更新 doctor_departments 表。
+ * 注意：此函数不管理事务，应由调用方处理事务。
+ *
  * @param PDO $pdo
  * @param array $userData
- * @param array $assignedDepartmentIds (可选) 仅当角色为医生时使用。
+ * @param array $assignedDepartmentIds (可选) 仅当角色为医生时使用，包含科室ID数组。
  * @return string|false Inserted user ID or false on failure.
+ * @throws PDOException 如果数据库操作失败。
  */
 function createUser(PDO $pdo, array $userData, array $assignedDepartmentIds = []) {
     require_once __DIR__ . '/../helpers/auth_helper.php';
 
     if (empty($userData['username']) || empty($userData['password']) || empty($userData['full_name']) || empty($userData['role'])) {
         error_log("创建用户失败：缺少必要字段。");
-        return false;
+        return false; // 或者抛出InvalidArgumentException
     }
 
     $hashed_password = hash_password($userData['password']);
@@ -161,7 +168,7 @@ function createUser(PDO $pdo, array $userData, array $assignedDepartmentIds = []
     $sql = "INSERT INTO users (username, password_hash, full_name, role, department_id, title, is_active, theme_preference)
             VALUES (:username, :password_hash, :full_name, :role, :department_id, :title, :is_active, :theme_preference)";
     
-    $pdo->beginTransaction();
+    // 移除了此处的 $pdo->beginTransaction();
     try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -177,35 +184,36 @@ function createUser(PDO $pdo, array $userData, array $assignedDepartmentIds = []
         $userId = $pdo->lastInsertId();
 
         if (!$userId || $userId === "0") {
+            // 抛出异常而不是直接返回false，以便外部事务可以捕获
             throw new PDOException("创建用户记录失败，未能获取用户ID。");
         }
         $userIdStr = (string)$userId;
 
         if ($userData['role'] === 'doctor' && !empty($assignedDepartmentIds)) {
+            // assignDoctorToDepartments 现在如果失败会抛出异常
             assignDoctorToDepartments($pdo, (int)$userIdStr, $assignedDepartmentIds);
         }
         
-        $pdo->commit();
+        // 移除了此处的 $pdo->commit();
         return $userIdStr;
 
     } catch (PDOException $e) {
-        $pdo->rollBack();
-        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
-             error_log("创建用户失败：用户名 '" . htmlspecialchars($userData['username']) . "' 已存在，或医生科室分配问题。详细: " . $e->getMessage());
-        } else {
-            error_log("创建用户数据库操作失败: " . $e->getMessage());
-        }
-        return false;
+        // 移除了此处的 $pdo->rollBack();
+        // 重新抛出异常，让调用方处理事务回滚
+        error_log("createUser 模型函数内部错误: " . $e->getMessage()); // 记录具体错误
+        throw $e; 
     }
 }
 
 /**
  * 更新现有用户信息。
+ * 注意：此函数不管理事务，应由调用方处理事务。
  * @param PDO $pdo
  * @param int $userId
  * @param array $userData
  * @param array $assignedDepartmentIds (可选) 仅当角色为医生时使用。
  * @return bool
+ * @throws PDOException 如果数据库操作失败。
  */
 function updateUser(PDO $pdo, int $userId, array $userData, array $assignedDepartmentIds = []): bool {
     require_once __DIR__ . '/../helpers/auth_helper.php';
@@ -255,12 +263,13 @@ function updateUser(PDO $pdo, int $userId, array $userData, array $assignedDepar
         $params[':password_hash'] = hash_password($userData['password']);
     }
 
-    $pdo->beginTransaction();
+    // 移除了此处的 $pdo->beginTransaction();
     try {
         if (!empty($fields)) {
             $sql = "UPDATE users SET " . implode(', ', $fields) . " WHERE id = :id";
             $stmt = $pdo->prepare($sql);
             if (!$stmt->execute($params)) {
+                // 抛出异常而不是直接返回false
                 throw new PDOException("更新用户主表信息失败。");
             }
         }
@@ -271,17 +280,13 @@ function updateUser(PDO $pdo, int $userId, array $userData, array $assignedDepar
             clearDoctorDepartmentAssignments($pdo, $userId);
         }
         
-        $pdo->commit();
+        // 移除了此处的 $pdo->commit();
         return true;
 
     } catch (PDOException $e) {
-        $pdo->rollBack();
-        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
-             error_log("更新用户失败：用户名可能已存在，或医生科室分配问题。详细: " . $e->getMessage());
-        } else {
-            error_log("更新用户数据库操作失败: " . $e->getMessage());
-        }
-        return false;
+        // 移除了此处的 $pdo->rollBack();
+        error_log("updateUser 模型函数内部错误: " . $e->getMessage());
+        throw $e;
     }
 }
 
@@ -298,7 +303,7 @@ function deleteUser(PDO $pdo, int $userId): bool {
         return $stmt->execute([$userId]);
     } catch (PDOException $e) {
         error_log("删除用户失败: " . $e->getMessage());
-        return false;
+        return false; // 或者也向上抛出异常
     }
 }
 

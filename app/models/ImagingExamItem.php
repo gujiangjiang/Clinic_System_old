@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/ImagingExamItem.php
-// 描述: 检查项目模型 (版本2 - JOIN 分类名称)
+// 描述: 检查项目模型 (版本4 - 改进外键错误日志)
 
 /**
  * 获取所有检查项目，并包含分类名称。
@@ -16,8 +16,8 @@ function getAllImagingExamItems(PDO $pdo, bool $only_active = false): array {
                     iei.description, 
                     iei.is_active, 
                     iei.created_at,
-                    iec.name as category_name, -- 获取分类名称
-                    iei.category_id            -- 仍然获取 category_id
+                    iec.name as category_name, 
+                    iei.category_id
                 FROM imaging_exam_items iei
                 LEFT JOIN imaging_exam_categories iec ON iei.category_id = iec.id";
         
@@ -78,11 +78,18 @@ function createImagingExamItem(PDO $pdo, array $itemData) {
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
-            error_log("创建检查项目失败：项目名称 '" . htmlspecialchars($itemData['name']) . "' 已存在。");
-        } else {
-            error_log("创建检查项目数据库操作失败: " . $e->getMessage());
+        $logMessage = "创建检查项目数据库操作失败。输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
+        if ($e->getCode() == 23000) { // Integrity constraint violation
+            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
+                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
+            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
+                $logMessage .= "错误类型: 外键约束失败 (FOREIGN KEY constraint failed). 检查 created_by_user_id 或 category_id 是否有效. ";
+            } else {
+                $logMessage .= "错误类型: 完整性约束冲突. ";
+            }
         }
+        $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
+        error_log($logMessage);
         return false;
     }
 }
@@ -124,11 +131,18 @@ function updateImagingExamItem(PDO $pdo, int $itemId, array $itemData): bool {
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
-        if ($e->getCode() == 23000 || str_contains($e->getMessage(), 'UNIQUE constraint failed')) {
-            error_log("更新检查项目失败：项目名称 '" . htmlspecialchars($itemData['name'] ?? '') . "' 可能已存在。");
-        } else {
-            error_log("更新检查项目数据库操作失败: " . $e->getMessage());
+        $logMessage = "更新检查项目数据库操作失败 (ID: {$itemId}). 输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
+         if ($e->getCode() == 23000) { // Integrity constraint violation
+            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
+                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
+            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
+                $logMessage .= "错误类型: 外键约束失败. ";
+            } else {
+                $logMessage .= "错误类型: 完整性约束冲突. ";
+            }
         }
+        $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
+        error_log($logMessage);
         return false;
     }
 }
