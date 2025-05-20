@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本5 - 添加收费界面和逻辑)
+// 描述: 挂号收费模块的控制器 (版本13 - 更安全地访问身份证号)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
@@ -238,19 +238,26 @@ function reception_billing_form(PDO $pdo): void {
     $appointment_id_for_billing = null;
 
     if (!empty($search_term)) {
-        // 尝试通过门诊号或身份证号查询患者最近一次未完全支付的预约
-        // 1. 尝试门诊号
-        $appointment = getAppointmentByOutpatientId($pdo, $search_term);
-        if ($appointment) {
-            $appointment_id_for_billing = $appointment['id'];
-            $patient_info_for_billing = ['id' => $appointment['patient_id'], 'name' => $appointment['patient_name'], 'id_card_number' => $appointment['id_card_number'] ?? 'N/A', 'full_outpatient_id' => $appointment['full_outpatient_id']];
+        $appointment_data_from_search = null; 
+        if (function_exists('getAppointmentByOutpatientId')) {
+            $appointment_data_from_search = getAppointmentByOutpatientId($pdo, $search_term);
+        }
+
+        if ($appointment_data_from_search) {
+            $appointment_id_for_billing = $appointment_data_from_search['id'];
+            $patient_info_for_billing = [
+                'id' => $appointment_data_from_search['patient_id'], 
+                'name' => $appointment_data_from_search['patient_name'], 
+                // 确保从 getAppointmentByOutpatientId 返回的数组中获取 id_card_number
+                'id_card_number' => $appointment_data_from_search['id_card_number'] ?? null, // 直接使用，后续视图会处理null
+                'full_outpatient_id' => $appointment_data_from_search['full_outpatient_id']
+            ];
         } else {
-            // 2. 尝试身份证号 (获取该身份证号下最近一次有待缴费项目的预约)
-            $patient = getPatientByIdCard($pdo, $search_term);
-            if ($patient) {
-                // 获取该患者最近的、有待缴费项目的预约ID
-                // 这个逻辑可能比较复杂，需要找到一个合适的“当前就诊”的预约
-                // 简化：先找到该患者最近的一个状态不是 'consultation_completed', 'cancelled', 'refunded' 的预约
+            $patient = null;
+            if (function_exists('getPatientByIdCard')) {
+                $patient = getPatientByIdCard($pdo, $search_term);
+            }
+            if ($patient) { 
                 $stmt_last_appt = $pdo->prepare("SELECT id, full_outpatient_id FROM appointments WHERE patient_id = ? AND status NOT IN ('consultation_completed', 'cancelled', 'refunded') ORDER BY created_at DESC LIMIT 1");
                 $stmt_last_appt->execute([$patient['id']]);
                 $last_appt = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
@@ -264,10 +271,8 @@ function reception_billing_form(PDO $pdo): void {
         if ($appointment_id_for_billing) {
             if (function_exists('getPendingBillableItemsForAppointment')) {
                 $pending_items = getPendingBillableItemsForAppointment($pdo, $appointment_id_for_billing);
-            } else {
-                 $_SESSION['error_message'] = "系统错误：无法获取待缴费项目。";
-            }
-             if (empty($pending_items) && $patient_info_for_billing) { // 确保即使没有项目也显示患者信息
+            } else { $_SESSION['error_message'] = "系统错误：无法获取待缴费项目。"; }
+             if (empty($pending_items) && $patient_info_for_billing) { 
                 $_SESSION['info_message'] = "患者 " . htmlspecialchars($patient_info_for_billing['name']) . " (门诊号: " . htmlspecialchars($patient_info_for_billing['full_outpatient_id']) . ") 当前没有待缴费项目。";
             }
         } elseif (!empty($search_term)) {
@@ -277,9 +282,8 @@ function reception_billing_form(PDO $pdo): void {
     require_once __DIR__ . '/../views/receptionist/billing_view.php';
 }
 
-
 /**
- * 处理收费确认。
+ * 处理收费确认 (针对选中的项目)。
  * @param PDO $pdo
  */
 function reception_process_bill_payment_action(PDO $pdo): void {
@@ -290,40 +294,57 @@ function reception_process_bill_payment_action(PDO $pdo): void {
 
     $appointment_id = (int)$_POST['appointment_id_for_billing'];
     $operator_id = get_current_user_id();
-    // 在实际应用中，这里会接收一个已选择支付的项目的列表
-    // 为简化，我们假设用户一次性支付所有待缴费项目
-    
-    // 重新获取待缴费项目，以确保我们处理的是最新的列表
-    $items_to_pay = getPendingBillableItemsForAppointment($pdo, $appointment_id);
+    $selected_item_values_from_post = $_POST['selected_items'] ?? []; 
+    $original_search_term = $_POST['original_search_term'] ?? ''; 
 
-    if (empty($items_to_pay)) {
-        $_SESSION['info_message'] = "没有需要支付的项目。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($_POST['original_search_term'] ?? ''));
+    if (empty($selected_item_values_from_post)) {
+        $_SESSION['info_message'] = "没有选择任何项目进行支付。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
+        exit;
+    }
+    
+    $itemsToPay = [];
+    foreach ($selected_item_values_from_post as $value_string) {
+        $last_underscore_pos = strrpos($value_string, '_');
+        if ($last_underscore_pos !== false) {
+            $item_type_parsed = substr($value_string, 0, $last_underscore_pos);
+            $item_id_parsed_str = substr($value_string, $last_underscore_pos + 1);
+            if (ctype_digit($item_id_parsed_str)) {
+                $item_id_parsed_int = (int)$item_id_parsed_str;
+                if ($item_id_parsed_int > 0 || ($item_type_parsed === 'registration' && $item_id_parsed_int == $appointment_id) ) {
+                     $itemsToPay[] = ['item_type' => $item_type_parsed, 'item_ordered_id' => $item_id_parsed_int];
+                }
+            }
+        }
+    }
+
+    if (empty($itemsToPay)) { 
+        $_SESSION['error_message'] = "选择的支付项目无效或解析失败。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
     }
 
-    if (function_exists('markOrderedItemsAsPaid')) {
-        if (markOrderedItemsAsPaid($pdo, $items_to_pay, $appointment_id)) {
-            $_SESSION['success_message'] = "收费成功！已更新相关项目状态。";
-            // 成功收费后，清除用于显示“确认缴费”按钮的信息 (如果挂号费也在此处处理了)
-            // 检查 appointments 表的 payment_status 是否已变为 'paid'
-            $apptStmt = $pdo->prepare("SELECT payment_status FROM appointments WHERE id = ?");
-            $apptStmt->execute([$appointment_id]);
-            $updatedAppointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
-            if ($updatedAppointment && $updatedAppointment['payment_status'] === 'paid') {
-                 unset($_SESSION['appointment_for_payment_confirmation']); // 如果挂号费已付
+    if (function_exists('markSelectedItemsAsPaid')) {
+        if (markSelectedItemsAsPaid($pdo, $itemsToPay, $appointment_id)) {
+            $_SESSION['success_message'] = "选中项目的收费已成功处理！";
+            foreach($itemsToPay as $paid_item_detail) {
+                if ($paid_item_detail['item_type'] === 'registration' && $paid_item_detail['item_ordered_id'] === $appointment_id) {
+                    $apptStmt = $pdo->prepare("SELECT payment_status FROM appointments WHERE id = ?");
+                    $apptStmt->execute([$appointment_id]);
+                    $updatedAppointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
+                    if ($updatedAppointment && $updatedAppointment['payment_status'] === 'paid') {
+                         unset($_SESSION['appointment_for_payment_confirmation']);
+                    }
+                    break; 
+                }
             }
-
         } else {
-            $_SESSION['error_message'] = "收费处理失败，部分项目可能未成功更新状态。";
+            $_SESSION['error_message'] = "收费处理失败，部分项目可能未成功更新状态。请查看日志。";
         }
     } else {
         $_SESSION['error_message'] = "系统错误：收费处理功能不可用。";
-        error_log("ReceptionController: markOrderedItemsAsPaid 函数未找到。");
     }
-    // 重定向回收费页面，并带上原搜索条件以便用户查看结果
-    header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($_POST['original_search_term'] ?? ''));
+    header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
     exit;
 }
-
 ?>

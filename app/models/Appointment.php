@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本11 - 添加删除待收费检验/检查单逻辑)
+// 描述: 挂号/就诊记录模型 (版本15 - 移除 getPendingBillableItemsForAppointment 中的调试日志)
 
 /**
  * 生成新的门诊号。
@@ -106,6 +106,8 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
+    // 移除了此处的调试日志
+
     $apptStmt = $pdo->prepare("SELECT payment_status, full_outpatient_id FROM appointments WHERE id = ?");
     $apptStmt->execute([$appointmentId]);
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
@@ -120,15 +122,15 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'quantity' => 1,
             'price' => DEFAULT_REGISTRATION_FEE,
             'item_ordered_id' => $appointmentId, 
-            'item_table_pk_name' => 'id',
-            'status' => 'pending_payment' // 挂号费本身的就诊状态
+            'item_table_pk_name' => 'id', 
+            'status' => 'pending_payment' 
         ];
     }
 
     $labSql = "SELECT olt.id, olt.price_at_order, olt.status, lti.name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
-               WHERE olt.appointment_id = ? AND olt.status = 'pending'"; // 只获取待收费的
+               WHERE olt.appointment_id = ? AND olt.status = 'pending'";
     $labStmt = $pdo->prepare($labSql);
     $labStmt->execute([$appointmentId]);
     while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -143,7 +145,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     $imgSql = "SELECT oie.id, oie.price_at_order, oie.status, iei.name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
-               WHERE oie.appointment_id = ? AND oie.status = 'pending'"; // 只获取待收费的
+               WHERE oie.appointment_id = ? AND oie.status = 'pending'";
     $imgStmt = $pdo->prepare($imgSql);
     $imgStmt->execute([$appointmentId]);
     while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -157,7 +159,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
 
     $prescSql = "SELECT id, total_price, created_at, payment_status 
                  FROM prescriptions 
-                 WHERE appointment_id = ? AND payment_status = 'pending'"; // 只获取待收费的处方
+                 WHERE appointment_id = ? AND payment_status = 'pending'";
     $prescStmt = $pdo->prepare($prescSql);
     $prescStmt->execute([$appointmentId]);
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -168,55 +170,84 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
             'item_table_pk_name' => 'id',
-            'status' => $prescItem['payment_status'] // 使用处方的支付状态
+            'status' => $prescItem['payment_status'] 
         ];
     }
     return $billableItems;
 }
 
 /**
- * 标记一组已开具的项目为已支付，并更新其状态。
+ * 标记一组选中的项目为已支付，并更新其状态。
  * @param PDO $pdo
- * @param array $paidItemsToMark 包含已支付项目信息的数组，每个元素应有 'item_type', 'item_ordered_id'
- * @param int $appointmentId 当前操作的预约ID
+ * @param array $paidItemsData 包含已选择支付项目信息的数组，每个元素是 ['item_type' => 'type', 'item_ordered_id' => id]
+ * @param int $mainAppointmentId 当前操作的主预约ID
  * @return bool
  */
-function markOrderedItemsAsPaid(PDO $pdo, array $paidItemsToMark, int $appointmentId): bool {
-    if (empty($paidItemsToMark)) return true; 
+function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppointmentId): bool {
+    if (empty($paidItemsData)) {
+        error_log("markSelectedItemsAsPaid: No items selected for payment.");
+        return true; 
+    }
 
     $pdo->beginTransaction();
     try {
-        foreach ($paidItemsToMark as $item) {
-            if (!isset($item['item_type']) || !isset($item['item_ordered_id'])) continue;
-            $itemId = (int)$item['item_ordered_id'];
+        if (!function_exists('updatePrescriptionPaymentStatus')) {
+            require_once __DIR__ . '/Prescription.php'; 
+        }
+
+        foreach ($paidItemsData as $item) { 
+            if (!isset($item['item_type']) || !isset($item['item_ordered_id'])) {
+                error_log("markSelectedItemsAsPaid: Invalid item data structure: " . print_r($item, true));
+                continue; 
+            }
+            $item_type = $item['item_type'];
+            $item_ordered_id = (int)$item['item_ordered_id'];
+
+            if ($item_ordered_id <= 0 && !($item_type === 'registration' && $item_ordered_id == $mainAppointmentId) ) { // 允许registration的ID为mainAppointmentId（可能为0，虽然不推荐）
+                error_log("markSelectedItemsAsPaid: Invalid item_ordered_id: " . $item_ordered_id . " for type: " . $item_type);
+                continue; 
+            }
             
-            if ($item['item_type'] === 'registration') {
-                if (function_exists('confirmAppointmentPayment')) {
-                    if(!confirmAppointmentPayment($pdo, $itemId)){
-                        throw new Exception("确认挂号费支付失败 (ID: {$itemId})");
-                    }
-                }
-            } elseif ($item['item_type'] === 'lab_test') {
-                $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND status = 'pending'");
-                $stmt->execute([$itemId]);
-            } elseif ($item['item_type'] === 'imaging_exam') {
-                $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND status = 'pending'");
-                $stmt->execute([$itemId]);
-            } elseif ($item['item_type'] === 'prescription') {
-                if (function_exists('updatePrescriptionPaymentStatus')) { 
-                    if (!updatePrescriptionPaymentStatus($pdo, $itemId, 'paid')) {
-                         throw new Exception("更新处方 (ID: {$itemId}) 支付状态失败。");
+            error_log("markSelectedItemsAsPaid: Processing item - Type: {$item_type}, ID: {$item_ordered_id}");
+
+            if ($item_type === 'registration') {
+                if ($item_ordered_id === $mainAppointmentId) { // 确保是当前主预约的挂号费
+                    if (function_exists('confirmAppointmentPayment')) {
+                        if(!confirmAppointmentPayment($pdo, $item_ordered_id)){
+                            throw new Exception("确认挂号费支付失败 (ID: {$item_ordered_id})");
+                        }
+                        error_log("markSelectedItemsAsPaid: Registration fee for appointment ID {$item_ordered_id} confirmed.");
                     }
                 } else {
-                    error_log("markOrderedItemsAsPaid: updatePrescriptionPaymentStatus 函数未找到。");
+                     error_log("markSelectedItemsAsPaid: Registration fee item ID {$item_ordered_id} does not match main appointment ID {$mainAppointmentId}. Skipping.");
                 }
+            } elseif ($item_type === 'lab_test') {
+                $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id]);
+                if ($stmt->rowCount() > 0) error_log("markSelectedItemsAsPaid: Lab test ID {$item_ordered_id} status updated to awaiting_sample."); else error_log("markSelectedItemsAsPaid: Lab test ID {$item_ordered_id} status NOT updated (not pending or not found).");
+            } elseif ($item_type === 'imaging_exam') {
+                $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id]);
+                if ($stmt->rowCount() > 0) error_log("markSelectedItemsAsPaid: Imaging exam ID {$item_ordered_id} status updated to awaiting_exam."); else error_log("markSelectedItemsAsPaid: Imaging exam ID {$item_ordered_id} status NOT updated (not pending or not found).");
+            } elseif ($item_type === 'prescription') {
+                if (function_exists('updatePrescriptionPaymentStatus')) { 
+                    if (!updatePrescriptionPaymentStatus($pdo, $item_ordered_id, 'paid')) {
+                         throw new Exception("更新处方 (ID: {$item_ordered_id}) 支付状态失败。");
+                    }
+                    error_log("markSelectedItemsAsPaid: Prescription ID {$item_ordered_id} payment status updated to paid.");
+                } else {
+                    error_log("markSelectedItemsAsPaid: updatePrescriptionPaymentStatus 函数未找到。");
+                    throw new Exception("系统配置错误，无法更新处方支付状态。");
+                }
+            } else {
+                error_log("markSelectedItemsAsPaid: 未知的项目类型 '{$item_type}' (ID: {$item_ordered_id})");
             }
         }
         $pdo->commit();
         return true;
     } catch (Exception $e) {
         $pdo->rollBack();
-        error_log("标记项目为已支付时发生错误: " . $e->getMessage());
+        error_log("标记选中项目为已支付时发生错误: " . $e->getMessage());
         return false;
     }
 }

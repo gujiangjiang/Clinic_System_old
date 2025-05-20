@@ -1,27 +1,28 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本5 - 确保禁用的性别字段在提交时可用)
+// 描述: 挂号收费主界面 (版本8 - 调整输入框布局)
 
-$form_input = $_SESSION['form_input_data'] ?? [];
+$form_input = $_SESSION['form_input_data'] ?? []; 
 
-$patient_id_val = $patient_data['id'] ?? ($form_input['patient_id'] ?? '');
+$patient_data_from_session = $_SESSION['searched_patient_data'] ?? null; // 从会话获取查询到的患者数据
+$id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null; // 从会话获取用于自动填充的身份证号
 
-if (!empty($id_card_to_autofill) && empty($patient_data) && empty($form_input['id_card_number'])) {
-    $id_card_val = $id_card_to_autofill;
-} else {
-    $id_card_val = $patient_data['id_card_number'] ?? ($form_input['id_card_number'] ?? '');
-}
-$id_card_search_val = $id_card_to_autofill ?? ($patient_data['id_card_number'] ?? ($form_input['id_card_number_search'] ?? ''));
+$patient_id_val = $patient_data_from_session['id'] ?? ($form_input['patient_id'] ?? '');
+
+// 优先使用表单回填的身份证号，其次是查询到的患者身份证号，再次是自动填充的身份证号
+$id_card_val = $form_input['id_card_number'] ?? ($patient_data_from_session['id_card_number'] ?? ($id_card_to_autofill_from_session ?? ''));
+// 查询框的值优先来自GET参数（如果通过GET刷新），其次是表单回填，再次是自动填充
+$id_card_search_val = $_GET['id_card_number_search'] ?? ($form_input['id_card_number_search'] ?? ($id_card_to_autofill_from_session ?? ''));
 
 
-$name_val = $patient_data['name'] ?? ($form_input['name'] ?? '');
-$age_val = $patient_data['age'] ?? ($form_input['age'] ?? '');
-$gender_val = $patient_data['gender'] ?? ($form_input['gender'] ?? '');
-$address_val = $patient_data['address'] ?? ($form_input['address'] ?? '');
-$marital_status_val = $patient_data['marital_status'] ?? ($form_input['marital_status'] ?? '');
-$phone_number_val = $patient_data['phone_number'] ?? ($form_input['phone_number'] ?? '');
-$occupation_val = $patient_data['occupation'] ?? ($form_input['occupation'] ?? '');
-$work_unit_val = $patient_data['work_unit'] ?? ($form_input['work_unit'] ?? '');
+$name_val = $patient_data_from_session['name'] ?? ($form_input['name'] ?? '');
+$age_val = $patient_data_from_session['age'] ?? ($form_input['age'] ?? '');
+$gender_val = $patient_data_from_session['gender'] ?? ($form_input['gender'] ?? '');
+$address_val = $patient_data_from_session['address'] ?? ($form_input['address'] ?? '');
+$marital_status_val = $patient_data_from_session['marital_status'] ?? ($form_input['marital_status'] ?? '');
+$phone_number_val = $patient_data_from_session['phone_number'] ?? ($form_input['phone_number'] ?? '');
+$occupation_val = $patient_data_from_session['occupation'] ?? ($form_input['occupation'] ?? '');
+$work_unit_val = $patient_data_from_session['work_unit'] ?? ($form_input['work_unit'] ?? '');
 
 $selected_department_id = $form_input['department_id_to_register'] ?? null;
 
@@ -30,13 +31,23 @@ $marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorce
 
 $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 
+// $departments 变量应该由控制器传递
+$departments = $departments ?? []; 
+// $search_message 变量应该由控制器传递
+$search_message = $search_message ?? null; 
+// $appointment_success_message 等消息变量也应该由控制器传递
+$appointment_success_message = $appointment_success_message ?? null;
+$appointment_error_message = $appointment_error_message ?? null;
+$appointment_for_payment_confirmation = $appointment_for_payment_confirmation ?? null;
+
+
 ?>
 <div class="reception-content">
     <h2><?php echo htmlspecialchars($page_title ?? '患者挂号登记'); ?></h2>
 
     <fieldset class="form-fieldset">
         <legend>患者查询 (通过身份证号)</legend>
-        <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_search_patient_action" method="POST" class="form-inline">
+        <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_search_patient_action" method="POST" class="form-inline search-patient-form">
             <div class="form-group">
                 <label for="id_card_number_search">身份证号:</label>
                 <input type="text" id="id_card_number_search" name="id_card_number_search" value="<?php echo htmlspecialchars($id_card_search_val); ?>" placeholder="输入18位身份证号查询">
@@ -62,7 +73,7 @@ $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18
 
         <fieldset class="form-fieldset">
             <legend><?php echo $patient_id_val ? '患者信息 (已查到记录，请核对)' : '新患者信息登记'; ?></legend>
-            <div class="form-grid">
+            <div class="form-grid-reception">
                 <div class="form-group">
                     <label for="id_card_number">身份证号</label>
                     <input type="text" id="id_card_number" name="id_card_number" value="<?php echo htmlspecialchars($id_card_val); ?>" maxlength="18" placeholder="输入18位身份证号">
@@ -97,7 +108,7 @@ $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="form-group form-group-full-width">
+                <div class="form-group form-group-full-width-reception">
                     <label for="address">联系地址</label>
                     <input type="text" id="address" name="address" value="<?php echo htmlspecialchars($address_val); ?>">
                 </div>
@@ -138,13 +149,13 @@ $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18
 
     <?php if (isset($appointment_for_payment_confirmation) && !empty($appointment_for_payment_confirmation['appointment_id'])): ?>
     <fieldset class="form-fieldset payment-confirmation-section">
-        <legend>缴费确认</legend>
+        <legend>挂号费缴费确认</legend>
         <p>患者 <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['patient_name']); ?></strong> 
            (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation['outpatient_id']); ?></strong>) 
            已提交挂号，状态：等待缴费。</p>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" class="form-inline">
             <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation['appointment_id']); ?>">
-            <button type="submit" class="btn btn-primary">确认患者已缴费</button>
+            <button type="submit" class="btn btn-primary">确认挂号费已缴</button>
         </form>
     </fieldset>
     <?php endif; ?>
@@ -152,18 +163,49 @@ $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18
 </div>
 
 <style>
-    /* ... (内联CSS样式保持不变) ... */
     .reception-content h2 { margin-bottom: 20px; }
     .form-fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
     .form-fieldset legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
-    .form-inline { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
-    .form-inline .form-group { margin-bottom: 0; flex-grow: 1; }
-    .form-inline input[type="text"] { min-width: 200px; }
-    .form-inline button { flex-shrink: 0; }
-    .form-styled.patient-registration-form .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 15px 20px; }
-    .form-styled.patient-registration-form .form-group-full-width { grid-column: 1 / -1; }
+    
+    .form-inline.search-patient-form { 
+        display: flex; 
+        align-items: flex-end; 
+        gap: 10px; 
+        flex-wrap: wrap;
+    }
+    .form-inline.search-patient-form .form-group { 
+        margin-bottom: 0; 
+        flex-grow: 1; 
+    }
+    .form-inline.search-patient-form input[type="text"] { 
+        min-width: 200px; 
+        max-width: 300px; 
+    }
+    .form-inline.search-patient-form button { 
+        flex-shrink: 0; 
+    }
+
+    /* 挂号登记表单的网格布局 */
+    .form-styled.patient-registration-form .form-grid-reception {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); /* 调整最小宽度，允许更多列 */
+        gap: 10px 15px; /* 调整间隙 */
+    }
+    .form-styled.patient-registration-form .form-group-full-width-reception {
+        grid-column: 1 / -1; 
+    }
+    /* 确保挂号登记表单中的所有输入框和下拉框有合适的默认宽度，但允许被网格单元限制 */
+    .form-styled.patient-registration-form .form-grid-reception .form-group input,
+    .form-styled.patient-registration-form .form-grid-reception .form-group select {
+        width: 100%; /* 占满其网格单元 */
+        max-width: 100%; /* 防止溢出其单元格 */
+        /* 移除之前可能存在的固定 max-width，让网格控制 */
+    }
+
+
     .form-actions { text-align: center; margin-top: 20px; }
     .btn-lg { padding: 12px 25px; font-size: 1.1em; }
+
     .payment-confirmation-section { margin-top: 30px; background-color: var(--bg-color-table-row-even); }
     .payment-confirmation-section p { margin-bottom: 15px; }
 </style>
@@ -182,46 +224,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 const year = parseInt(idCardValue.substring(6, 10));
                 const month = parseInt(idCardValue.substring(10, 12));
                 const day = parseInt(idCardValue.substring(12, 14));
-                
                 const birthDate = new Date(year, month - 1, day);
-                if (isNaN(birthDate.getTime()) || 
-                    birthDate.getFullYear() !== year || 
-                    birthDate.getMonth() !== month - 1 || 
-                    birthDate.getDate() !== day) {
-                    ageInput.readOnly = false;
-                    genderSelect.disabled = false;
-                    return;
+                if (isNaN(birthDate.getTime()) || birthDate.getFullYear() !== year || birthDate.getMonth() !== month - 1 || birthDate.getDate() !== day) {
+                    ageInput.readOnly = false; genderSelect.disabled = false; return;
                 }
-
-                const today = new Date();
-                let age = today.getFullYear() - birthDate.getFullYear();
+                const today = new Date(); let age = today.getFullYear() - birthDate.getFullYear();
                 const monthDiff = today.getMonth() - birthDate.getMonth();
-                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) {
-                    age--;
-                }
-                ageInput.value = age >= 0 ? age : 0;
-                ageInput.readOnly = true;
-
+                if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) { age--; }
+                ageInput.value = age >= 0 ? age : 0; ageInput.readOnly = true;
                 const genderCode = parseInt(idCardValue.substring(16, 17));
                 if (!isNaN(genderCode)) {
-                    if (genderCode % 2 !== 0) { 
-                        genderSelect.value = 'male';
-                    } else { 
-                        genderSelect.value = 'female';
-                    }
+                    genderSelect.value = (genderCode % 2 !== 0) ? 'male' : 'female';
                     genderSelect.disabled = true; 
-                } else {
-                    genderSelect.disabled = false; 
-                }
-            } catch (e) {
-                console.error("Error parsing ID card for age/gender:", e);
-                ageInput.readOnly = false; 
-                genderSelect.disabled = false;
-            }
-        } else {
-            ageInput.readOnly = false;
-            genderSelect.disabled = false;
-        }
+                } else { genderSelect.disabled = false; }
+            } catch (e) { console.error("Error parsing ID card:", e); ageInput.readOnly = false; genderSelect.disabled = false; }
+        } else { ageInput.readOnly = false; genderSelect.disabled = false; }
     }
 
     if (idCardInput && ageInput && genderSelect) {
@@ -229,36 +246,31 @@ document.addEventListener('DOMContentLoaded', function() {
         idCardInput.addEventListener('change', function() { calculateAgeAndSetGender(this.value); });
         if (idCardInput.value) { calculateAgeAndSetGender(idCardInput.value); }
     }
-    
     if (idCardSearchInput && idCardInput) {
         idCardSearchInput.addEventListener('change', function() {
             if (idCardInput.value === '' || idCardInput.value !== this.value) {
-                 idCardInput.value = this.value;
-                 calculateAgeAndSetGender(this.value);
+                 idCardInput.value = this.value; calculateAgeAndSetGender(this.value);
             }
         });
+        // 页面加载时，如果查询框有值（例如来自 $id_card_search_val），也尝试同步一次
         if (idCardSearchInput.value && (idCardInput.value === '' || idCardInput.value !== idCardSearchInput.value)) {
             idCardInput.value = idCardSearchInput.value;
             calculateAgeAndSetGender(idCardSearchInput.value);
         }
     }
-
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
-            // 在表单提交前，如果性别选择框是禁用的，则临时启用它，以确保其值能被提交
-            if (genderSelect && genderSelect.disabled) {
-                genderSelect.disabled = false;
-                // 注意：如果表单提交因其他原因失败并重新显示表单，
-                // 我们需要确保JS再次运行时能正确地重新禁用它（如果身份证号仍然有效）。
-                // 当前的 calculateAgeAndSetGender 函数在页面加载时会处理这个。
-            }
-            
+            if (genderSelect && genderSelect.disabled) { genderSelect.disabled = false; }
             if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
-                alert('请输入有效的年龄 (0-150)。');
-                event.preventDefault(); // 阻止表单提交
-                if (genderSelect.hasAttribute('data-reenable-on-error')) { // 重新禁用，如果之前被临时启用了
+                alert('请输入有效的年龄 (0-150)。'); event.preventDefault();
+                // 如果因为年龄验证失败而阻止提交，并且性别选择框之前被临时启用了，
+                // 最好在这里把它重新禁用，以保持UI一致性。
+                // 但由于页面可能会重新加载（如果后端验证也失败），
+                // 依赖页面加载时的JS重新设置disabled状态通常是可行的。
+                // 为保险起见，可以添加一个标记来在错误时重新禁用。
+                // genderSelect.setAttribute('data-reenable-on-error', 'true'); // 示例标记
+                if (idCardInput.value && idCardInput.value.length === 18) { // 如果身份证有效，重新禁用性别
                     genderSelect.disabled = true;
-                    genderSelect.removeAttribute('data-reenable-on-error');
                 }
                 return;
             }
