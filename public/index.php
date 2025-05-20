@@ -1,29 +1,21 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本25 - 添加打印病历路由，完整无省略代码)
+// 描述: 应用程序主入口文件 (版本26 - 添加检验科路由和导航)
 
-// 引入应用程序全局配置文件，此文件应包含会话启动等
 require_once __DIR__ . '/../config/app.php';
-// 引入数据库连接和初始化辅助函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
-// 引入认证相关的辅助函数 (如登录检查、获取用户角色等)
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
+require_once __DIR__ . '/../app/controllers/AdminController.php';
+require_once __DIR__ . '/../app/controllers/DepartmentController.php';
+require_once __DIR__ . '/../app/controllers/ItemController.php';
+require_once __DIR__ . '/../app/controllers/ReceptionController.php';
+require_once __DIR__ . '/../app/controllers/DoctorController.php';
+require_once __DIR__ . '/../app/controllers/DrugController.php';
+require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; // 新增检验科控制器
 
-// 引入所有模块的控制器文件
-require_once __DIR__ . '/../app/controllers/AdminController.php'; // 管理员模块控制器
-require_once __DIR__ . '/../app/controllers/DepartmentController.php'; // 科室管理控制器
-require_once __DIR__ . '/../app/controllers/ItemController.php'; // 检查/检验项目管理控制器
-require_once __DIR__ . '/../app/controllers/ReceptionController.php'; // 挂号收费模块控制器
-require_once __DIR__ . '/../app/controllers/DoctorController.php'; // 医生工作站模块控制器
-require_once __DIR__ . '/../app/controllers/DrugController.php'; // 药品管理控制器
-
-// 获取数据库连接实例 (此函数内部处理数据库和表的自动创建)
 $pdo = get_pdo_connection();
-if (!$pdo) { 
-    die("发生严重错误，无法连接到数据库。请联系管理员。"); 
-}
+if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
-// 初始化站点设置变量
 $site_settings = []; 
 try {
     if (!function_exists('getSystemSettings')) {
@@ -31,13 +23,9 @@ try {
     }
     $site_settings = getSystemSettings($pdo);
 
-    if (!$site_settings) { 
-        die("系统配置错误，无法加载基本设置，请联系管理员。"); 
-    }
+    if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
 
-    if (!empty($site_settings['timezone'])) { 
-        date_default_timezone_set($site_settings['timezone']); 
-    }
+    if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
     
     $hospital_name_const = $site_settings['hospital_name'] ?? APP_NAME;
     define('HOSPITAL_NAME', $hospital_name_const);
@@ -59,18 +47,20 @@ try {
 
 $page = $_GET['page'] ?? 'dashboard';
 
-// 对于打印页面，我们可能不需要完整的布局和登录检查
 if ($page === 'doctor_print_medical_record') {
-    if (!is_logged_in() || !user_has_role('doctor')) { // 确保是医生且已登录才能打印
-        // 可以重定向到登录页或显示错误
+    if (!is_logged_in() || !user_has_role('doctor')) { 
         $_SESSION['error_message'] = "您没有权限访问此页面或未登录。";
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
-    doctor_print_medical_record_page($pdo); // 直接调用打印页面函数并退出
-    exit;
+    if (function_exists('doctor_print_medical_record_page')) {
+        doctor_print_medical_record_page($pdo); 
+    } else {
+        error_log("CRITICAL ERROR: doctor_print_medical_record_page function is not defined in DoctorController.php");
+        die("系统错误：打印功能暂时不可用，请联系管理员。");
+    }
+    exit; 
 }
-
 
 if ($page !== 'login' && $page !== 'setup_admin') {
     if (!is_logged_in()) { 
@@ -134,6 +124,11 @@ $current_user_id = get_current_user_id();
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" 
                                class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard' || $page === 'doctor_print_medical_record') ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
+
+                    <?php if (user_has_role('lab_technician')): // 新增检验技师导航 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" 
+                               class="<?php echo (strpos($page, 'lab_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
+                    <?php endif; ?>
                 </ul>
             </nav>
         </aside>
@@ -158,8 +153,9 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
-                // 路由逻辑：根据用户角色和页面参数调用相应的控制器函数
+                // 路由逻辑
                 if (user_has_role('admin')) {
+                    // 管理员路由 (完整，无省略)
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -219,6 +215,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
+                    // 挂号收费员路由 (完整，无省略)
                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -253,6 +250,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
+                    // 医生路由 (完整，无省略)
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -297,11 +295,28 @@ $current_user_id = get_current_user_id();
                         case 'doctor_delete_prescription_action':
                             doctor_delete_prescription_action($pdo);
                             break;
-                        // case 'doctor_print_medical_record': // 这个路由已在文件顶部特殊处理
-                        //    doctor_print_medical_record_page($pdo); 
-                        //    break;
+                        // 打印病历路由已在文件顶部特殊处理，此处不再需要
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
+                            break;
+                    }
+                } elseif (user_has_role('lab_technician')) { // 新增检验技师路由
+                    switch ($page) {
+                        case 'dashboard':
+                        case 'lab_technician_dashboard':
+                            lab_technician_dashboard($pdo);
+                            break;
+                        case 'lab_technician_update_status_action':
+                            lab_technician_update_order_status_action($pdo);
+                            break;
+                        case 'lab_technician_enter_result':
+                            lab_technician_enter_result_form($pdo);
+                            break;
+                        case 'lab_technician_submit_result_action':
+                            lab_technician_submit_result_action($pdo);
+                            break;
+                        default:
+                            lab_technician_dashboard($pdo); // 默认到检验科工作台
                             break;
                     }
                 } else {

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本15 - 移除 getPendingBillableItemsForAppointment 中的调试日志)
+// 描述: 挂号/就诊记录模型 (版本17 - 添加检验单管理函数)
 
 /**
  * 生成新的门诊号。
@@ -106,8 +106,6 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
-    // 移除了此处的调试日志
-
     $apptStmt = $pdo->prepare("SELECT payment_status, full_outpatient_id FROM appointments WHERE id = ?");
     $apptStmt->execute([$appointmentId]);
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
@@ -184,10 +182,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
  * @return bool
  */
 function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppointmentId): bool {
-    if (empty($paidItemsData)) {
-        error_log("markSelectedItemsAsPaid: No items selected for payment.");
-        return true; 
-    }
+    if (empty($paidItemsData)) { return true; }
 
     $pdo->beginTransaction();
     try {
@@ -203,44 +198,33 @@ function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppoin
             $item_type = $item['item_type'];
             $item_ordered_id = (int)$item['item_ordered_id'];
 
-            if ($item_ordered_id <= 0 && !($item_type === 'registration' && $item_ordered_id == $mainAppointmentId) ) { // 允许registration的ID为mainAppointmentId（可能为0，虽然不推荐）
+            if ($item_ordered_id <= 0 && !($item_type === 'registration' && $item_ordered_id == $mainAppointmentId) ) {
                 error_log("markSelectedItemsAsPaid: Invalid item_ordered_id: " . $item_ordered_id . " for type: " . $item_type);
                 continue; 
             }
             
-            error_log("markSelectedItemsAsPaid: Processing item - Type: {$item_type}, ID: {$item_ordered_id}");
-
             if ($item_type === 'registration') {
-                if ($item_ordered_id === $mainAppointmentId) { // 确保是当前主预约的挂号费
+                if ($item_ordered_id === $mainAppointmentId) {
                     if (function_exists('confirmAppointmentPayment')) {
                         if(!confirmAppointmentPayment($pdo, $item_ordered_id)){
                             throw new Exception("确认挂号费支付失败 (ID: {$item_ordered_id})");
                         }
-                        error_log("markSelectedItemsAsPaid: Registration fee for appointment ID {$item_ordered_id} confirmed.");
                     }
-                } else {
-                     error_log("markSelectedItemsAsPaid: Registration fee item ID {$item_ordered_id} does not match main appointment ID {$mainAppointmentId}. Skipping.");
                 }
             } elseif ($item_type === 'lab_test') {
                 $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND status = 'pending'");
                 $stmt->execute([$item_ordered_id]);
-                if ($stmt->rowCount() > 0) error_log("markSelectedItemsAsPaid: Lab test ID {$item_ordered_id} status updated to awaiting_sample."); else error_log("markSelectedItemsAsPaid: Lab test ID {$item_ordered_id} status NOT updated (not pending or not found).");
             } elseif ($item_type === 'imaging_exam') {
                 $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND status = 'pending'");
                 $stmt->execute([$item_ordered_id]);
-                if ($stmt->rowCount() > 0) error_log("markSelectedItemsAsPaid: Imaging exam ID {$item_ordered_id} status updated to awaiting_exam."); else error_log("markSelectedItemsAsPaid: Imaging exam ID {$item_ordered_id} status NOT updated (not pending or not found).");
             } elseif ($item_type === 'prescription') {
                 if (function_exists('updatePrescriptionPaymentStatus')) { 
                     if (!updatePrescriptionPaymentStatus($pdo, $item_ordered_id, 'paid')) {
                          throw new Exception("更新处方 (ID: {$item_ordered_id}) 支付状态失败。");
                     }
-                    error_log("markSelectedItemsAsPaid: Prescription ID {$item_ordered_id} payment status updated to paid.");
                 } else {
-                    error_log("markSelectedItemsAsPaid: updatePrescriptionPaymentStatus 函数未找到。");
                     throw new Exception("系统配置错误，无法更新处方支付状态。");
                 }
-            } else {
-                error_log("markSelectedItemsAsPaid: 未知的项目类型 '{$item_type}' (ID: {$item_ordered_id})");
             }
         }
         $pdo->commit();
@@ -375,10 +359,9 @@ function getOrderedImagingExamsForAppointment(PDO $pdo, int $appointmentId): arr
  */
 function deletePendingOrderedLabTest(PDO $pdo, int $orderedLabTestId): bool {
     try {
-        // 只允许删除状态为 'pending' (待收费) 的检验单
         $stmt = $pdo->prepare("DELETE FROM ordered_lab_tests WHERE id = ? AND status = 'pending'");
         $stmt->execute([$orderedLabTestId]);
-        return $stmt->rowCount() > 0; // 如果有行被删除，则返回true
+        return $stmt->rowCount() > 0; 
     } catch (PDOException $e) {
         error_log("删除待收费检验单 (ID: {$orderedLabTestId}) 失败: " . $e->getMessage());
         return false;
@@ -393,12 +376,155 @@ function deletePendingOrderedLabTest(PDO $pdo, int $orderedLabTestId): bool {
  */
 function deletePendingOrderedImagingExam(PDO $pdo, int $orderedImagingExamId): bool {
     try {
-        // 只允许删除状态为 'pending' (待收费) 的检查单
         $stmt = $pdo->prepare("DELETE FROM ordered_imaging_exams WHERE id = ? AND status = 'pending'");
         $stmt->execute([$orderedImagingExamId]);
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log("删除待收费检查单 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+// --- 新增检验科相关模型函数 ---
+
+/**
+ * 根据状态获取检验申请单列表 (用于检验科工作台)。
+ * @param PDO $pdo
+ * @param array $statuses 状态数组，例如 ['awaiting_sample', 'sampled', 'processing']
+ * @return array
+ */
+function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
+    if (empty($statuses)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($statuses), '?'));
+    try {
+        $sql = "SELECT 
+                    olt.id as ordered_lab_test_id, 
+                    olt.status, 
+                    olt.price_at_order,
+                    olt.created_at as order_time,
+                    a.full_outpatient_id,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    lti.name as item_name,
+                    u_ordered.full_name as ordered_by_doctor_name
+                FROM ordered_lab_tests olt
+                JOIN appointments a ON olt.appointment_id = a.id
+                JOIN patients p ON olt.patient_id = p.id
+                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
+                JOIN users u_ordered ON olt.ordered_by_doctor_id = u_ordered.id
+                WHERE olt.status IN ({$placeholders})
+                ORDER BY olt.created_at ASC"; // 或者按优先级排序
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($statuses);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("按状态获取检验单列表失败: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * 更新已开具检验单的状态。
+ * @param PDO $pdo
+ * @param int $orderedLabTestId
+ * @param string $newStatus
+ * @param int|null $userId 操作员ID (例如，标记为已采样的技师ID)
+ * @return bool
+ */
+function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $newStatus, ?int $userId = null): bool {
+    $allowed_statuses = ['awaiting_sample', 'sampled', 'processing', 'completed', 'cancelled'];
+    if (!in_array($newStatus, $allowed_statuses)) {
+        error_log("更新检验单状态为无效值: {$newStatus}");
+        return false;
+    }
+    try {
+        $set_clauses = ["status = :new_status"];
+        $params = [':new_status' => $newStatus, ':id' => $orderedLabTestId];
+
+        if ($newStatus === 'completed' && $userId !== null) {
+            $set_clauses[] = "completed_at = CURRENT_TIMESTAMP";
+            $set_clauses[] = "completed_by_user_id = :user_id";
+            $params[':user_id'] = $userId;
+        } elseif (($newStatus === 'sampled' || $newStatus === 'processing') && $userId !== null) {
+            // 可以考虑记录采样员或开始处理的技师ID，如果表结构支持
+            // 例如: $set_clauses[] = "processed_by_user_id = :user_id";
+        }
+
+        $sql = "UPDATE ordered_lab_tests SET " . implode(', ', $set_clauses) . " WHERE id = :id";
+        // 可以添加条件，例如：AND status IN ('awaiting_sample', 'sampled') 才能更新为 'processing'
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("更新检验单 (ID: {$orderedLabTestId}) 状态为 {$newStatus} 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 获取单个已开具检验单的详细信息 (用于结果录入页面)。
+ * @param PDO $pdo
+ * @param int $orderedLabTestId
+ * @return array|false
+ */
+function getOrderedLabTestDetailsById(PDO $pdo, int $orderedLabTestId) {
+    try {
+        $sql = "SELECT 
+                    olt.*, 
+                    lti.name as item_name, 
+                    lti.unit as item_unit, 
+                    lti.reference_range as item_reference_range,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    a.full_outpatient_id
+                FROM ordered_lab_tests olt
+                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
+                JOIN patients p ON olt.patient_id = p.id
+                JOIN appointments a ON olt.appointment_id = a.id
+                WHERE olt.id = ?";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$orderedLabTestId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("获取检验单详情 (ID: {$orderedLabTestId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 保存检验结果并更新状态为已完成。
+ * @param PDO $pdo
+ * @param int $orderedLabTestId
+ * @param string $resultText 结果文本
+ * @param string|null $attachmentPath 附件路径 (可选)
+ * @param int $completedByUserId 完成人ID
+ * @return bool
+ */
+function saveLabTestResult(PDO $pdo, int $orderedLabTestId, string $resultText, ?string $attachmentPath, int $completedByUserId): bool {
+    try {
+        $sql = "UPDATE ordered_lab_tests 
+                SET result_text = :result_text, 
+                    result_attachment_path = :attachment_path, 
+                    status = 'completed', 
+                    completed_at = CURRENT_TIMESTAMP, 
+                    completed_by_user_id = :completed_by_user_id 
+                WHERE id = :id AND status IN ('sampled', 'processing')"; // 只能对已采样或处理中的录入结果
+
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':result_text' => $resultText,
+            ':attachment_path' => $attachmentPath,
+            ':completed_by_user_id' => $completedByUserId,
+            ':id' => $orderedLabTestId
+        ]);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("保存检验结果 (ID: {$orderedLabTestId}) 失败: " . $e->getMessage());
         return false;
     }
 }
