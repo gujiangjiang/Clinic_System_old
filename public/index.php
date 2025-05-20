@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本23 - 完整无省略代码，包含所有当前模块的路由)
+// 描述: 应用程序主入口文件 (版本24 - 添加删除医嘱/处方路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -22,7 +22,7 @@ try {
     }
     $site_settings = getSystemSettings($pdo);
 
-    if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
+    if (!$site_settings) { die("系统配置错误，请联系管理员。"); }
 
     if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
     
@@ -82,7 +82,6 @@ $current_user_id = get_current_user_id();
             <nav> 
                 <ul>
                     <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
-                    
                     <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
@@ -94,7 +93,6 @@ $current_user_id = get_current_user_id();
                                                 $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目与药品</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
-                    
                     <?php if (user_has_role('receptionist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" 
                                class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者挂号</a></li>
@@ -103,7 +101,6 @@ $current_user_id = get_current_user_id();
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" 
                                class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
-
                      <?php if (user_has_role('doctor')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" 
                                class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">我的工作台</a></li>
@@ -132,7 +129,6 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
-                // 路由逻辑：根据用户角色和页面参数调用相应的控制器函数
                 if (user_has_role('admin')) {
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
@@ -262,6 +258,16 @@ $current_user_id = get_current_user_id();
                         case 'doctor_order_prescription_action': 
                             doctor_order_prescription_action($pdo);
                             break;
+                        // 新增删除医嘱/处方的路由
+                        case 'doctor_delete_ordered_lab_test_action':
+                            doctor_delete_ordered_lab_test_action($pdo);
+                            break;
+                        case 'doctor_delete_ordered_imaging_exam_action':
+                            doctor_delete_ordered_imaging_exam_action($pdo);
+                            break;
+                        case 'doctor_delete_prescription_action':
+                            doctor_delete_prescription_action($pdo);
+                            break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 
                             break;
@@ -290,7 +296,6 @@ $current_user_id = get_current_user_id();
             }
         }
     }
-
     function changeTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         const xhr = new XMLHttpRequest();
@@ -310,11 +315,9 @@ $current_user_id = get_current_user_id();
         };
         xhr.send("theme=" + encodeURIComponent(theme));
     }
-
     function applySystemThemePreference() {
         const themeSelect = document.getElementById('theme_select');
         if (!themeSelect) return; 
-
         const currentSelectedTheme = themeSelect.value;
         if (currentSelectedTheme === 'auto') {
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -326,17 +329,14 @@ $current_user_id = get_current_user_id();
             document.documentElement.setAttribute('data-theme', currentSelectedTheme);
         }
     }
-
     document.addEventListener('DOMContentLoaded', () => {
         applySystemThemePreference(); 
-
         const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
         if (darkModeMediaQuery.addEventListener) { 
             darkModeMediaQuery.addEventListener('change', applySystemThemePreference);
         } else if (darkModeMediaQuery.addListener) { 
             darkModeMediaQuery.addListener(applySystemThemePreference);
         }
-
         if (window.innerWidth <= 768) {
             const sidebar = document.querySelector('.sidebar');
             if (sidebar && !sidebar.classList.contains('open')) {

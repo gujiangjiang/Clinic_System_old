@@ -1,15 +1,13 @@
 <?php
 // 文件路径: app/models/Prescription.php
-// 描述: 处方及其明细相关的数据库操作
+// 描述: 处方及其明细相关的数据库操作 (版本2 - 添加删除待支付处方逻辑)
 
 /**
  * 创建一个新的处方主记录，并保存其明细。
- *
  * @param PDO $pdo
- * @param array $prescriptionData (medical_record_id, appointment_id, patient_id, doctor_id)
- * @param array $detailsData 包含处方明细的数组，每个元素是一个包含药品信息的数组:
- * [ 'drug_id', 'quantity', 'dosage', 'frequency', 'route', 'notes' ]
- * @return string|false 新创建的处方ID (prescriptions.id)，或在失败时返回false。
+ * @param array $prescriptionData
+ * @param array $detailsData
+ * @return string|false
  */
 function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array $detailsData) {
     if (empty($prescriptionData['medical_record_id']) || empty($prescriptionData['appointment_id']) || 
@@ -20,11 +18,10 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 
     $pdo->beginTransaction();
     try {
-        // 1. 获取药品信息并计算总价
         $total_price = 0;
-        $processed_details = []; // 用于存储包含价格和名称的明细
+        $processed_details = []; 
 
-        if (!function_exists('getDrugById')) { // 确保 Drug 模型函数可用
+        if (!function_exists('getDrugById')) { 
             require_once __DIR__ . '/Drug.php';
         }
 
@@ -43,10 +40,10 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 
             $processed_details[] = [
                 'drug_id' => (int)$detail['drug_id'],
-                'drug_name_at_order' => $drug_info['name'], // 从药品主数据获取当前名称
-                'strength_at_order' => $drug_info['strength'], // 从药品主数据获取当前规格
+                'drug_name_at_order' => $drug_info['name'], 
+                'strength_at_order' => $drug_info['strength'], 
                 'quantity' => $quantity,
-                'unit_at_order' => $drug_info['unit'], // 从药品主数据获取当前包装单位
+                'unit_at_order' => $drug_info['unit'], 
                 'price_at_order' => $price_at_order,
                 'dosage' => trim($detail['dosage'] ?? ''),
                 'frequency' => trim($detail['frequency'] ?? ''),
@@ -55,7 +52,6 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
             ];
         }
 
-        // 2. 插入处方主记录 (prescriptions)
         $sql_prescription = "INSERT INTO prescriptions 
                                 (medical_record_id, appointment_id, patient_id, doctor_id, status, payment_status, total_price, prescription_text) 
                              VALUES 
@@ -66,10 +62,10 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
             ':appointment_id' => (int)$prescriptionData['appointment_id'],
             ':patient_id' => (int)$prescriptionData['patient_id'],
             ':doctor_id' => (int)$prescriptionData['doctor_id'],
-            ':status' => 'pending_pharmacy', // 初始状态：等待药房处理
-            ':payment_status' => 'pending',    // 初始支付状态：等待支付
+            ':status' => 'pending_pharmacy', 
+            ':payment_status' => 'pending',    
             ':total_price' => $total_price,
-            ':prescription_text' => $prescriptionData['prescription_text'] ?? null // 整体处方备注
+            ':prescription_text' => $prescriptionData['prescription_text'] ?? null 
         ]);
         $prescriptionId = $pdo->lastInsertId();
         if (!$prescriptionId || $prescriptionId === "0") {
@@ -77,7 +73,6 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
         }
         $prescriptionId = (string)$prescriptionId;
 
-        // 3. 插入处方明细记录 (prescription_details)
         $sql_details = "INSERT INTO prescription_details 
                             (prescription_id, drug_id, drug_name_at_order, strength_at_order, quantity, unit_at_order, price_at_order, dosage, frequency, route, notes)
                         VALUES 
@@ -103,17 +98,15 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
  * 获取指定预约ID下的所有处方及其明细。
  * @param PDO $pdo
  * @param int $appointmentId
- * @return array 返回处方列表，每个处方包含主信息和 details 数组 (包含药品明细)
+ * @return array
  */
 function getPrescriptionsForAppointment(PDO $pdo, int $appointmentId): array {
     $prescriptions = [];
     try {
-        // 1. 获取该预约下的所有处方主记录
         $stmt_main = $pdo->prepare("SELECT * FROM prescriptions WHERE appointment_id = ? ORDER BY created_at DESC");
         $stmt_main->execute([$appointmentId]);
         
         while ($prescription = $stmt_main->fetch(PDO::FETCH_ASSOC)) {
-            // 2. 为每个处方主记录获取其明细
             $stmt_details = $pdo->prepare("SELECT * FROM prescription_details WHERE prescription_id = ?");
             $stmt_details->execute([$prescription['id']]);
             $prescription['details'] = $stmt_details->fetchAll(PDO::FETCH_ASSOC);
@@ -127,11 +120,11 @@ function getPrescriptionsForAppointment(PDO $pdo, int $appointmentId): array {
 }
 
 /**
- * 更新处方主记录的状态 (例如，药房发药后)。
+ * 更新处方主记录的状态。
  * @param PDO $pdo
  * @param int $prescriptionId
- * @param string $newStatus (e.g., 'dispensed', 'pending_nursing')
- * @param int|null $pharmacistId (如果适用)
+ * @param string $newStatus
+ * @param int|null $pharmacistId
  * @return bool
  */
 function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStatus, ?int $pharmacistId = null): bool {
@@ -143,13 +136,10 @@ function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStat
     try {
         $fields_to_update = "status = :new_status";
         $params = [':new_status' => $newStatus, ':id' => $prescriptionId];
-
         if ($newStatus === 'dispensed' && $pharmacistId !== null) {
             $fields_to_update .= ", dispensed_at = CURRENT_TIMESTAMP, dispensed_by_pharmacist_id = :pharmacist_id";
             $params[':pharmacist_id'] = $pharmacistId;
         }
-        // 后续可以添加 administered 状态的更新逻辑
-
         $stmt = $pdo->prepare("UPDATE prescriptions SET {$fields_to_update} WHERE id = :id");
         $stmt->execute($params);
         return $stmt->rowCount() > 0;
@@ -160,7 +150,7 @@ function updatePrescriptionStatus(PDO $pdo, int $prescriptionId, string $newStat
 }
 
 /**
- * 更新处方支付状态 (例如，收费处收费后)。
+ * 更新处方支付状态。
  * @param PDO $pdo
  * @param int $prescriptionId
  * @param string $newPaymentStatus (e.g., 'paid', 'refunded')
@@ -173,8 +163,14 @@ function updatePrescriptionPaymentStatus(PDO $pdo, int $prescriptionId, string $
         return false;
     }
     try {
-        $stmt = $pdo->prepare("UPDATE prescriptions SET payment_status = ? WHERE id = ? AND payment_status = 'pending'"); // 只能从未支付更新
-        $stmt->execute([$newPaymentStatus, $prescriptionId]);
+        // 只允许从未支付 'pending' 更新为 'paid'
+        $sql = "UPDATE prescriptions SET payment_status = :new_payment_status WHERE id = :id AND payment_status = 'pending'";
+        if ($newPaymentStatus === 'refunded') { // 如果是退费，则可能需要从 'paid' 状态更新
+            $sql = "UPDATE prescriptions SET payment_status = :new_payment_status WHERE id = :id AND payment_status = 'paid'";
+        }
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([':new_payment_status' => $newPaymentStatus, ':id' => $prescriptionId]);
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log("更新处方 (ID: {$prescriptionId}) 支付状态为 {$newPaymentStatus} 失败: " . $e->getMessage());
@@ -182,10 +178,41 @@ function updatePrescriptionPaymentStatus(PDO $pdo, int $prescriptionId, string $
     }
 }
 
+/**
+ * 删除一个指定的待支付处方及其所有明细。
+ * @param PDO $pdo
+ * @param int $prescriptionId
+ * @return bool
+ */
+function deletePendingPrescription(PDO $pdo, int $prescriptionId): bool {
+    $pdo->beginTransaction();
+    try {
+        // 1. 检查处方支付状态是否为 'pending'
+        $stmt_check = $pdo->prepare("SELECT payment_status FROM prescriptions WHERE id = ?");
+        $stmt_check->execute([$prescriptionId]);
+        $prescription = $stmt_check->fetch(PDO::FETCH_ASSOC);
 
-// 未来可能需要的其他函数：
-// getPrescriptionByIdWithDetails(PDO $pdo, int $prescriptionId)
-// deletePrescription(PDO $pdo, int $prescriptionId) - 需要考虑是否允许删除已发药或已收费的处方
-// updatePrescriptionDetails(...) - 如果允许修改已开处方的明细 (通常不建议，应作废重开)
+        if (!$prescription || $prescription['payment_status'] !== 'pending') {
+            error_log("删除处方 (ID: {$prescriptionId}) 失败：处方不存在或不是待支付状态。");
+            $pdo->rollBack();
+            return false;
+        }
+
+        // 2. 删除处方明细 (由于外键设置了 ON DELETE CASCADE, 理论上这一步可以省略，但显式删除更安全)
+        // $stmt_delete_details = $pdo->prepare("DELETE FROM prescription_details WHERE prescription_id = ?");
+        // $stmt_delete_details->execute([$prescriptionId]);
+
+        // 3. 删除处方主记录
+        $stmt_delete_main = $pdo->prepare("DELETE FROM prescriptions WHERE id = ?");
+        $stmt_delete_main->execute([$prescriptionId]);
+        
+        $pdo->commit();
+        return true;
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        error_log("删除待支付处方 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
 
 ?>

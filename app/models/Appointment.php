@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本10 - 修正获取已开具项目及创建时日志)
+// 描述: 挂号/就诊记录模型 (版本11 - 添加删除待收费检验/检查单逻辑)
 
 /**
  * 生成新的门诊号。
@@ -120,51 +120,55 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'quantity' => 1,
             'price' => DEFAULT_REGISTRATION_FEE,
             'item_ordered_id' => $appointmentId, 
-            'item_table_pk_name' => 'id' 
+            'item_table_pk_name' => 'id',
+            'status' => 'pending_payment' // 挂号费本身的就诊状态
         ];
     }
 
-    $labSql = "SELECT olt.id, olt.price_at_order, lti.name 
+    $labSql = "SELECT olt.id, olt.price_at_order, olt.status, lti.name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
-               WHERE olt.appointment_id = ? AND olt.status = 'pending'";
+               WHERE olt.appointment_id = ? AND olt.status = 'pending'"; // 只获取待收费的
     $labStmt = $pdo->prepare($labSql);
     $labStmt->execute([$appointmentId]);
     while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
             'item_type' => 'lab_test', 'item_name' => htmlspecialchars($labItem['name']),
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
-            'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id'
+            'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
+            'status' => $labItem['status']
         ];
     }
 
-    $imgSql = "SELECT oie.id, oie.price_at_order, iei.name 
+    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status, iei.name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
-               WHERE oie.appointment_id = ? AND oie.status = 'pending'";
+               WHERE oie.appointment_id = ? AND oie.status = 'pending'"; // 只获取待收费的
     $imgStmt = $pdo->prepare($imgSql);
     $imgStmt->execute([$appointmentId]);
     while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
             'item_type' => 'imaging_exam', 'item_name' => htmlspecialchars($imgItem['name']),
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
-            'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id'
+            'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
+            'status' => $imgItem['status']
         ];
     }
 
-    $prescSql = "SELECT id, total_price, created_at 
+    $prescSql = "SELECT id, total_price, created_at, payment_status 
                  FROM prescriptions 
-                 WHERE appointment_id = ? AND payment_status = 'pending'";
+                 WHERE appointment_id = ? AND payment_status = 'pending'"; // 只获取待收费的处方
     $prescStmt = $pdo->prepare($prescSql);
     $prescStmt->execute([$appointmentId]);
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
             'item_type' => 'prescription',
-            'item_name' => '处方药品费 (处方号: #' . htmlspecialchars($prescItem['id']) . ', 开具于: ' . date('Y-m-d H:i', strtotime($prescItem['created_at'])) . ')',
+            'item_name' => '处方药品费 (处方号: #' . htmlspecialchars($prescItem['id']) . ')',
             'quantity' => 1, 
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
-            'item_table_pk_name' => 'id' 
+            'item_table_pk_name' => 'id',
+            'status' => $prescItem['payment_status'] // 使用处方的支付状态
         ];
     }
     return $billableItems;
@@ -173,16 +177,16 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
 /**
  * 标记一组已开具的项目为已支付，并更新其状态。
  * @param PDO $pdo
- * @param array $paidItems
- * @param int $appointmentId
+ * @param array $paidItemsToMark 包含已支付项目信息的数组，每个元素应有 'item_type', 'item_ordered_id'
+ * @param int $appointmentId 当前操作的预约ID
  * @return bool
  */
-function markOrderedItemsAsPaid(PDO $pdo, array $paidItems, int $appointmentId): bool {
-    if (empty($paidItems)) return true; 
+function markOrderedItemsAsPaid(PDO $pdo, array $paidItemsToMark, int $appointmentId): bool {
+    if (empty($paidItemsToMark)) return true; 
 
     $pdo->beginTransaction();
     try {
-        foreach ($paidItems as $item) {
+        foreach ($paidItemsToMark as $item) {
             if (!isset($item['item_type']) || !isset($item['item_ordered_id'])) continue;
             $itemId = (int)$item['item_ordered_id'];
             
@@ -225,7 +229,7 @@ function markOrderedItemsAsPaid(PDO $pdo, array $paidItems, int $appointmentId):
  */
 function createOrderedLabTest(PDO $pdo, array $data) {
     if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
-        empty($data['lab_test_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) { // ordered_by_doctor_id可以为0(admin)
+        empty($data['lab_test_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) {
         error_log("创建已开具检验项目失败：缺少必要字段。传入数据: " . print_r($data, true));
         return false;
     }
@@ -317,8 +321,6 @@ function getOrderedLabTestsForAppointment(PDO $pdo, int $appointmentId): array {
  */
 function getOrderedImagingExamsForAppointment(PDO $pdo, int $appointmentId): array {
     try {
-        // 修正：JOIN imaging_exam_categories 以获取分类名，如果需要显示的话
-        // 或者只选择 imaging_exam_items 中的描述
         $sql = "SELECT oie.*, iei.name as item_name, iei.description as item_description, iec.name as category_name
                 FROM ordered_imaging_exams oie
                 JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
@@ -331,6 +333,42 @@ function getOrderedImagingExamsForAppointment(PDO $pdo, int $appointmentId): arr
     } catch (PDOException $e) {
         error_log("获取预约 {$appointmentId} 的已开具检查单失败: " . $e->getMessage());
         return [];
+    }
+}
+
+/**
+ * 删除一个指定的已开具检验单 (如果状态允许)。
+ * @param PDO $pdo
+ * @param int $orderedLabTestId
+ * @return bool
+ */
+function deletePendingOrderedLabTest(PDO $pdo, int $orderedLabTestId): bool {
+    try {
+        // 只允许删除状态为 'pending' (待收费) 的检验单
+        $stmt = $pdo->prepare("DELETE FROM ordered_lab_tests WHERE id = ? AND status = 'pending'");
+        $stmt->execute([$orderedLabTestId]);
+        return $stmt->rowCount() > 0; // 如果有行被删除，则返回true
+    } catch (PDOException $e) {
+        error_log("删除待收费检验单 (ID: {$orderedLabTestId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 删除一个指定的已开具检查单 (如果状态允许)。
+ * @param PDO $pdo
+ * @param int $orderedImagingExamId
+ * @return bool
+ */
+function deletePendingOrderedImagingExam(PDO $pdo, int $orderedImagingExamId): bool {
+    try {
+        // 只允许删除状态为 'pending' (待收费) 的检查单
+        $stmt = $pdo->prepare("DELETE FROM ordered_imaging_exams WHERE id = ? AND status = 'pending'");
+        $stmt->execute([$orderedImagingExamId]);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("删除待收费检查单 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
+        return false;
     }
 }
 

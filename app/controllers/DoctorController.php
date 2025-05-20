@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本12 - 完整无省略代码，并检查重定向)
+// 描述: 医生工作站模块的控制器 (版本13 - 添加删除已开具未付费项目/处方的动作)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
@@ -12,90 +12,62 @@ require_once __DIR__ . '/../models/Drug.php';
 require_once __DIR__ . '/../models/Prescription.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
 
-/**
- * 医生工作站主页/仪表盘。
- * 如果医生有多个科室，则显示科室选择页面。
- * 如果只有一个科室，则自动选择并显示该科室的患者列表。
- * 如果没有分配科室，则显示提示信息。
- * @param PDO $pdo PDO数据库连接对象
- */
+// --- 医生仪表盘、科室选择、切换科室、患者列表函数 (保持不变) ---
 function doctor_dashboard_or_select_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
-    // 权限检查：确保是医生角色
     if (!$doctor_id || get_current_user_role() !== 'doctor') {
         $_SESSION['error_message'] = "访问被拒绝或无效的用户角色。";
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
-
-    // 检查会话中是否已选定工作科室
     if (isset($_SESSION['current_doctor_department_id'])) {
-        // 如果已选定，直接跳转到该科室的患者列表
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         exit;
     }
-
     $active_departments = [];
     if (function_exists('getDoctorActiveDepartments')) {
         $active_departments = getDoctorActiveDepartments($pdo, $doctor_id);
     } else {
-        // 记录严重错误，因为模型函数缺失
         error_log("DoctorController: CRITICAL - getDoctorActiveDepartments 函数未找到。");
         $_SESSION['error_message'] = "系统内部错误：无法加载医生科室信息，请联系管理员。";
-        // 可以重定向到错误页面或仪表盘（如果适用）
-        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); // 或一个更通用的错误提示页
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); 
         exit;
     }
-    
     if (count($active_departments) === 1) {
-        // 只有一个激活的科室，自动选定
-        $selected_department = array_shift($active_departments); // 获取第一个也是唯一一个元素
+        $selected_department = array_shift($active_departments);
         $_SESSION['current_doctor_department_id'] = $selected_department['department_id'];
         $_SESSION['current_doctor_department_name'] = $selected_department['department_name'];
-        
-        // 登录或选择科室时，同时获取并存储医生全名和职称到会话
         $doctor_user_info = null;
         if (function_exists('getUserById')) {
             $doctor_user_info = getUserById($pdo, $doctor_id);
         }
-        $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户'); // 使用会话中的username作为备用
+        $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
         $_SESSION['title'] = $doctor_user_info['title'] ?? '';
-
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         exit;
     } elseif (count($active_departments) > 1) {
-        // 有多个激活的科室，显示选择页面
         $page_title = "选择工作科室";
-        $departments_for_selection = $active_departments; // 将科室列表传递给视图
+        $departments_for_selection = $active_departments;
         require_once __DIR__ . '/../views/doctor/select_department_view.php';
     } else {
-        // 没有分配到任何激活的科室
         $page_title = "无可用科室";
         $_SESSION['info_message'] = "您当前未被分配到任何激活的科室，请联系管理员。";
         require_once __DIR__ . '/../views/doctor/no_department_view.php';
     }
 }
-
-/**
- * 处理医生选择工作科室的表单提交。
- * @param PDO $pdo PDO数据库连接对象
- */
 function doctor_set_working_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
-
     $selected_dept_id = $_POST['selected_department_id'] ?? null;
-
     if (empty($selected_dept_id) || !ctype_digit((string)$selected_dept_id)) {
         $_SESSION['error_message'] = "请选择一个有效的科室。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard'); 
         exit;
     }
     $selected_dept_id = (int)$selected_dept_id;
-
     $is_valid_selection = false;
     $selected_department_name = '';
     if (function_exists('getDoctorActiveDepartments')) {
@@ -108,18 +80,15 @@ function doctor_set_working_department(PDO $pdo): void {
             }
         }
     }
-
     if ($is_valid_selection) {
         $_SESSION['current_doctor_department_id'] = $selected_dept_id;
         $_SESSION['current_doctor_department_name'] = $selected_department_name;
-        
         $doctor_user_info = null;
         if (function_exists('getUserById')) {
             $doctor_user_info = getUserById($pdo, $doctor_id);
         }
         $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
         $_SESSION['title'] = $doctor_user_info['title'] ?? '';
-
         $_SESSION['success_message'] = "已选择工作科室：" . htmlspecialchars($selected_department_name);
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
     } else {
@@ -128,41 +97,24 @@ function doctor_set_working_department(PDO $pdo): void {
     }
     exit;
 }
-
-/**
- * 医生切换工作科室。
- * 清除当前选择的科室，并重定向到科室选择页面（即仪表盘）。
- * @param PDO $pdo PDO数据库连接对象
- */
 function doctor_switch_department(PDO $pdo): void {
     unset($_SESSION['current_doctor_department_id']);
     unset($_SESSION['current_doctor_department_name']);
-    // 可以选择性地保留 full_name 和 title，因为它们是用户本身的属性，不随工作科室改变
-    // unset($_SESSION['full_name']); 
-    // unset($_SESSION['title']);
     $_SESSION['info_message'] = "请重新选择您的工作科室。";
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     exit;
 }
-
-
-/**
- * 显示当前选定科室的患者列表。
- * @param PDO $pdo PDO数据库连接对象
- */
 function doctor_patient_list(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     $current_department_id = $_SESSION['current_doctor_department_id'] ?? null;
     $current_department_name = $_SESSION['current_doctor_department_name'] ?? '未指定';
-
     if (!$doctor_id || get_current_user_role() !== 'doctor' || !$current_department_id) {
-        // 如果没有当前工作科室，则重定向到仪表盘让医生选择
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
     $page_title = "患者列表 (" . htmlspecialchars($current_department_name) . ")";
     $patients_awaiting = []; 
-    $status_filter_param = $_GET['status_filter'] ?? 'pending'; // 默认筛选 "未诊"
+    $status_filter_param = $_GET['status_filter'] ?? 'pending';
     $statuses_to_fetch = [];
     switch ($status_filter_param) {
         case 'in_consultation': $statuses_to_fetch = ['in_consultation']; break;
@@ -172,7 +124,7 @@ function doctor_patient_list(PDO $pdo): void {
     if (function_exists('getTodaysPatientsByDeptAndStatus')) {
         $patients_awaiting = getTodaysPatientsByDeptAndStatus($pdo, $current_department_id, $statuses_to_fetch);
     } else { 
-        error_log("DoctorController: getTodaysPatientsByDeptAndStatus 函数未找到。");
+        error_log("DoctorController: CRITICAL - getTodaysPatientsByDeptAndStatus 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法加载患者列表。"; 
     }
     require_once __DIR__ . '/../views/doctor/patient_list_view.php';
@@ -225,7 +177,7 @@ function doctor_consultation_page(PDO $pdo): void {
             updateAppointmentStatus($pdo, $appointment_id, 'in_consultation'); 
             $appointment_details['appointment_status'] = 'in_consultation'; 
         } else {
-            error_log("DoctorController: updateAppointmentStatus 函数未找到。");
+            error_log("DoctorController: CRITICAL - updateAppointmentStatus 函数未找到。");
         }
     }
     $patient_id = (int)$appointment_details['patient_id'];
@@ -239,7 +191,7 @@ function doctor_consultation_page(PDO $pdo): void {
         error_log("DoctorController: CRITICAL - getOrCreateMedicalRecordByAppointmentId 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法加载或创建病历。"; 
     }
-    if (!$medical_record && !isset($_SESSION['error_message'])) { // 如果没有错误消息但病历为空，也设置一个
+    if (!$medical_record && !isset($_SESSION['error_message'])) { 
         $_SESSION['error_message'] = "无法加载或创建病历记录，请重试。"; 
     }
     
@@ -294,7 +246,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
             exit;
         }
     }
-    $medical_record_id = (int)$medical_record_id; // 确保是整数
+    $medical_record_id = (int)$medical_record_id; 
 
     $is_finishing_consultation = isset($_POST['finish_consultation']);
     if ($current_medical_record && $current_medical_record['status'] === 'finalized' && !$is_finishing_consultation) {
@@ -450,10 +402,10 @@ function doctor_order_lab_test_action(PDO $pdo): void {
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
         exit;
     }
-    $appointment_id_for_redirect = (int)$appointment_id; // 用于重定向
+    $appointment_id_for_redirect = (int)$appointment_id; 
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($lab_test_item_ids) || !is_array($lab_test_item_ids)) {
-        $_SESSION['error_message'] = "开具检验单失败：缺少必要信息或未选择项目。";
+        $_SESSION['error_message'] = "开具检验单失败：缺少必要信息（预约、患者、病历ID）或未选择项目。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -486,7 +438,7 @@ function doctor_order_lab_test_action(PDO $pdo): void {
             $success_count++;
         } else {
             $error_count++;
-            error_log("开具检验项目ID {$item_id} 失败 (Appt ID: {$appointment_id_for_redirect})。");
+            error_log("开具检验项目ID {$item_id} 失败 (Appt ID: {$appointment_id_for_redirect})。模型返回false。");
         }
     }
 
@@ -526,7 +478,7 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
     $appointment_id_for_redirect = (int)$appointment_id;
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($imaging_exam_item_ids) || !is_array($imaging_exam_item_ids)) {
-        $_SESSION['error_message'] = "开具检查单失败：缺少必要信息或未选择项目。";
+        $_SESSION['error_message'] = "开具检查单失败：缺少必要信息（预约、患者、病历ID）或未选择项目。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -642,9 +594,112 @@ function doctor_order_prescription_action(PDO $pdo): void {
         }
     } else {
         $_SESSION['error_message'] = "系统错误：处方功能不可用。";
-        error_log("DoctorController: createPrescriptionWithDetails 函数未找到。");
+        error_log("DoctorController: CRITICAL - createPrescriptionWithDetails 函数未找到。");
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
     exit;
 }
+
+// --- 新增：删除已开具项目的动作函数 ---
+
+/**
+ * 处理删除医生开具的待收费检验单的请求。
+ * @param PDO $pdo
+ */
+function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
+    $doctor_id = get_current_user_id();
+    $appointment_id_redirect = $_GET['appointment_id'] ?? null; // 用于重定向回就诊页面
+
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $_SESSION['error_message'] = "非法操作。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
+        exit;
+    }
+    
+    $ordered_item_id = $_POST['ordered_item_id'] ?? null;
+
+    if (empty($ordered_item_id) || !ctype_digit((string)$ordered_item_id)) {
+        $_SESSION['error_message'] = "无效的项目ID。";
+    } else {
+        if (function_exists('deletePendingOrderedLabTest') && deletePendingOrderedLabTest($pdo, (int)$ordered_item_id)) {
+            $_SESSION['success_message'] = "待收费检验单 (ID: " . htmlspecialchars($ordered_item_id) . ") 已成功删除。";
+        } else {
+            $_SESSION['error_message'] = "删除待收费检验单 (ID: " . htmlspecialchars($ordered_item_id) . ") 失败。可能已被支付或不存在。";
+        }
+    }
+    // 确保重定向URL包含appointment_id
+    if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect);
+    } else {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); // Fallback
+    }
+    exit;
+}
+
+/**
+ * 处理删除医生开具的待收费检查单的请求。
+ * @param PDO $pdo
+ */
+function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
+    $doctor_id = get_current_user_id();
+    $appointment_id_redirect = $_GET['appointment_id'] ?? null;
+
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $_SESSION['error_message'] = "非法操作。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
+        exit;
+    }
+    
+    $ordered_item_id = $_POST['ordered_item_id'] ?? null;
+
+    if (empty($ordered_item_id) || !ctype_digit((string)$ordered_item_id)) {
+        $_SESSION['error_message'] = "无效的项目ID。";
+    } else {
+        if (function_exists('deletePendingOrderedImagingExam') && deletePendingOrderedImagingExam($pdo, (int)$ordered_item_id)) {
+            $_SESSION['success_message'] = "待收费检查单 (ID: " . htmlspecialchars($ordered_item_id) . ") 已成功删除。";
+        } else {
+            $_SESSION['error_message'] = "删除待收费检查单 (ID: " . htmlspecialchars($ordered_item_id) . ") 失败。可能已被支付或不存在。";
+        }
+    }
+    if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect);
+    } else {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+    }
+    exit;
+}
+
+/**
+ * 处理删除医生开具的待支付处方的请求。
+ * @param PDO $pdo
+ */
+function doctor_delete_prescription_action(PDO $pdo): void {
+    $doctor_id = get_current_user_id();
+    $appointment_id_redirect = $_GET['appointment_id'] ?? null;
+
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $_SESSION['error_message'] = "非法操作。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
+        exit;
+    }
+    
+    $prescription_id = $_POST['prescription_id'] ?? null;
+
+    if (empty($prescription_id) || !ctype_digit((string)$prescription_id)) {
+        $_SESSION['error_message'] = "无效的处方ID。";
+    } else {
+        if (function_exists('deletePendingPrescription') && deletePendingPrescription($pdo, (int)$prescription_id)) {
+            $_SESSION['success_message'] = "待支付处方 (ID: " . htmlspecialchars($prescription_id) . ") 已成功删除。";
+        } else {
+            $_SESSION['error_message'] = "删除待支付处方 (ID: " . htmlspecialchars($prescription_id) . ") 失败。可能已被支付或不存在。";
+        }
+    }
+    if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect);
+    } else {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+    }
+    exit;
+}
+
 ?>
