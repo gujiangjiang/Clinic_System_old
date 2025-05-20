@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本12 - 添加医生保存病历路由)
+// 描述: 应用程序主入口文件 (版本13 - 添加挂号管理路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -93,7 +93,9 @@ $current_user_id = get_current_user_id();
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" 
-                               class="<?php echo (strpos($page, 'reception_') !== false) ? 'active' : ''; ?>">患者挂号</a></li>
+                               class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者挂号</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_appointments" 
+                               class="<?php echo ($page === 'reception_appointments') ? 'active' : ''; ?>">挂号管理</a></li>
                     <?php endif; ?>
                      <?php if (user_has_role('doctor')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" 
@@ -173,9 +175,8 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    // ... (receptionist routes - unchanged) ...
                      switch ($page) {
-                        case 'dashboard': 
+                        case 'dashboard': // 挂号员的仪表盘可以就是挂号登记页面
                         case 'reception_register':
                             reception_register_form($pdo);
                             break;
@@ -188,11 +189,23 @@ $current_user_id = get_current_user_id();
                         case 'reception_confirm_payment_action': 
                             reception_confirm_payment($pdo); 
                             break;
+                        case 'reception_appointments': // 新增：挂号记录查询页面
+                            reception_appointment_list($pdo);
+                            break;
+                        case 'reception_cancel_appointment_action': // 新增：取消挂号动作
+                            reception_cancel_appointment_action($pdo);
+                            break;
+                        case 'reception_process_refund_action': // 新增：处理退费动作
+                            reception_process_refund_action($pdo);
+                            break;
                         default: 
-                            echo "<p>挂号员请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
+                            // 默认重定向到挂号登记页
+                            reception_register_form($pdo);
+                            // echo "<p>挂号员请求的页面 '" . htmlspecialchars($page) . "' 未定义。</p>";
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
+                    // ... (doctor routes - unchanged) ...
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -210,7 +223,7 @@ $current_user_id = get_current_user_id();
                         case 'doctor_consultation': 
                             doctor_consultation_page($pdo);
                             break;
-                        case 'doctor_save_medical_record_action': // 新增路由
+                        case 'doctor_save_medical_record_action': 
                             doctor_save_medical_record_action($pdo);
                             break;
                         default: 
