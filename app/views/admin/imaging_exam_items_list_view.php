@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/admin/imaging_exam_items_list_view.php
-// 版本2 - 显示分类名称
+// 版本3 - 显示价格
 // 由 ItemController 加载
 ?>
 <div class="admin-content">
@@ -22,8 +22,9 @@
                 <tr>
                     <th>ID</th>
                     <th>项目名称</th>
-                    <th>分类</th> {/* 修改表头 */}
+                    <th>分类</th> 
                     <th>描述</th>
+                    <th>价格 (元)</th>
                     <th>状态</th>
                     <th>创建时间</th>
                     <th>操作</th>
@@ -34,8 +35,9 @@
                     <tr>
                         <td><?php echo htmlspecialchars($item['id']); ?></td>
                         <td><?php echo htmlspecialchars($item['name']); ?></td>
-                        <td><?php echo htmlspecialchars($item['category_name'] ?? 'N/A'); ?></td> {/* 显示分类名称 */}
+                        <td><?php echo htmlspecialchars($item['category_name'] ?? 'N/A'); ?></td> 
                         <td><?php echo nl2br(htmlspecialchars($item['description'] ?? '')); ?></td>
+                        <td><?php echo number_format($item['price'] ?? 0, 2); ?></td> 
                         <td><?php echo (int)$item['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
                         <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($item['created_at']))); ?></td>
                         <td>

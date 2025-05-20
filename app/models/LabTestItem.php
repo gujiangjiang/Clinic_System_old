@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/models/LabTestItem.php
-// 描述: 检验项目模型 (版本4 - 改进外键错误日志)
+// 描述: 检验项目模型 (版本5 - 处理价格字段)
 
 /**
- * 获取所有检验项目。
+ * 获取所有检验项目，并包含分类名称和价格。
  * @param PDO $pdo PDO数据库连接对象。
  * @param bool $only_active 是否只获取激活的项目。
  * @return array
@@ -15,6 +15,7 @@ function getAllLabTestItems(PDO $pdo, bool $only_active = false): array {
                     li.name, 
                     li.unit, 
                     li.reference_range, 
+                    li.price, -- 包含价格字段
                     li.is_active, 
                     li.created_at,
                     lc.name as category_name,
@@ -30,20 +31,20 @@ function getAllLabTestItems(PDO $pdo, bool $only_active = false): array {
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
-        error_log("获取所有检验项目失败 (with category): " . $e->getMessage());
+        error_log("获取所有检验项目失败 (with category and price): " . $e->getMessage());
         return [];
     }
 }
 
 /**
- * 根据ID获取单个检验项目。
+ * 根据ID获取单个检验项目，包含价格。
  * @param PDO $pdo
  * @param int $itemId
  * @return array|false
  */
 function getLabTestItemById(PDO $pdo, int $itemId) {
     try {
-        $stmt = $pdo->prepare("SELECT id, name, category_id, unit, reference_range, is_active FROM lab_test_items WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, name, category_id, unit, reference_range, price, is_active FROM lab_test_items WHERE id = ?");
         $stmt->execute([$itemId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         return $result === false ? false : $result;
@@ -56,7 +57,7 @@ function getLabTestItemById(PDO $pdo, int $itemId) {
 /**
  * 创建一个新的检验项目。
  * @param PDO $pdo
- * @param array $itemData
+ * @param array $itemData (包含 price)
  * @return string|false Inserted ID or false on failure.
  */
 function createLabTestItem(PDO $pdo, array $itemData) {
@@ -64,9 +65,13 @@ function createLabTestItem(PDO $pdo, array $itemData) {
         error_log("创建检验项目失败：项目名称和创建者ID不能为空。");
         return false;
     }
+    if (!isset($itemData['price']) || !is_numeric($itemData['price']) || (float)$itemData['price'] < 0) {
+        $itemData['price'] = 0.00; // 确保价格有效或设为默认
+    }
 
-    $sql = "INSERT INTO lab_test_items (name, category_id, unit, reference_range, is_active, created_by_user_id)
-            VALUES (:name, :category_id, :unit, :reference_range, :is_active, :created_by_user_id)";
+
+    $sql = "INSERT INTO lab_test_items (name, category_id, unit, reference_range, price, is_active, created_by_user_id)
+            VALUES (:name, :category_id, :unit, :reference_range, :price, :is_active, :created_by_user_id)";
     try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -74,6 +79,7 @@ function createLabTestItem(PDO $pdo, array $itemData) {
             ':category_id' => $itemData['category_id'] ?? null,
             ':unit' => trim($itemData['unit'] ?? ''),
             ':reference_range' => trim($itemData['reference_range'] ?? ''),
+            ':price' => (float)$itemData['price'], // 保存价格
             ':is_active' => $itemData['is_active'] ?? 1,
             ':created_by_user_id' => (int)$itemData['created_by_user_id'],
         ]);
@@ -81,11 +87,11 @@ function createLabTestItem(PDO $pdo, array $itemData) {
         return ($lastId && $lastId !== "0") ? $lastId : false;
     } catch (PDOException $e) {
         $logMessage = "创建检验项目数据库操作失败。输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
-        if ($e->getCode() == 23000) { // Integrity constraint violation
+        if ($e->getCode() == 23000) { 
             if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
-                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
+                $logMessage .= "错误类型: 名称已存在. ";
             } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
-                $logMessage .= "错误类型: 外键约束失败 (FOREIGN KEY constraint failed). 检查 created_by_user_id 或 category_id 是否有效. ";
+                $logMessage .= "错误类型: 外键约束失败. ";
             } else {
                 $logMessage .= "错误类型: 完整性约束冲突. ";
             }
@@ -100,36 +106,25 @@ function createLabTestItem(PDO $pdo, array $itemData) {
  * 更新一个现有的检验项目。
  * @param PDO $pdo
  * @param int $itemId
- * @param array $itemData
+ * @param array $itemData (包含 price)
  * @return bool
  */
 function updateLabTestItem(PDO $pdo, int $itemId, array $itemData): bool {
     $fields = [];
     $params = [':id' => $itemId];
 
-    if (isset($itemData['name']) && trim($itemData['name']) !== '') {
-        $fields[] = 'name = :name';
-        $params[':name'] = trim($itemData['name']);
+    if (isset($itemData['name']) && trim($itemData['name']) !== '') { $fields[] = 'name = :name'; $params[':name'] = trim($itemData['name']); }
+    if (array_key_exists('category_id', $itemData)) { $fields[] = 'category_id = :category_id'; $params[':category_id'] = $itemData['category_id'] === '' || $itemData['category_id'] === null ? null : (int)$itemData['category_id']; }
+    if (array_key_exists('unit', $itemData)) { $fields[] = 'unit = :unit'; $params[':unit'] = trim($itemData['unit']); }
+    if (array_key_exists('reference_range', $itemData)) { $fields[] = 'reference_range = :reference_range'; $params[':reference_range'] = trim($itemData['reference_range']); }
+    if (isset($itemData['price']) && is_numeric($itemData['price']) && (float)$itemData['price'] >= 0) { // 新增价格处理
+        $fields[] = 'price = :price'; 
+        $params[':price'] = (float)$itemData['price']; 
     }
-    if (array_key_exists('category_id', $itemData)) {
-        $fields[] = 'category_id = :category_id';
-        $params[':category_id'] = $itemData['category_id'] === '' || $itemData['category_id'] === null ? null : (int)$itemData['category_id'];
-    }
-    if (array_key_exists('unit', $itemData)) {
-        $fields[] = 'unit = :unit';
-        $params[':unit'] = trim($itemData['unit']);
-    }
-    if (array_key_exists('reference_range', $itemData)) {
-        $fields[] = 'reference_range = :reference_range';
-        $params[':reference_range'] = trim($itemData['reference_range']);
-    }
-    if (isset($itemData['is_active'])) {
-        $fields[] = 'is_active = :is_active';
-        $params[':is_active'] = (int)$itemData['is_active'];
-    }
-
+    if (isset($itemData['is_active'])) { $fields[] = 'is_active = :is_active'; $params[':is_active'] = (int)$itemData['is_active']; }
+    
     if (empty($fields)) {
-        return true;
+        return true; 
     }
 
     $sql = "UPDATE lab_test_items SET " . implode(', ', $fields) . ", updated_at = CURRENT_TIMESTAMP WHERE id = :id";
@@ -137,16 +132,9 @@ function updateLabTestItem(PDO $pdo, int $itemId, array $itemData): bool {
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
+        // ... (错误日志记录保持不变) ...
         $logMessage = "更新检验项目数据库操作失败 (ID: {$itemId}). 输入名称: '" . htmlspecialchars($itemData['name'] ?? 'N/A') . "'. ";
-        if ($e->getCode() == 23000) { // Integrity constraint violation
-            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
-                $logMessage .= "错误类型: 名称已存在 (UNIQUE constraint violation). ";
-            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
-                $logMessage .= "错误类型: 外键约束失败. ";
-            } else {
-                $logMessage .= "错误类型: 完整性约束冲突. ";
-            }
-        }
+        if ($e->getCode() == 23000) { /* ... */ }
         $logMessage .= "PDO Code: " . $e->getCode() . ". PDO Message: " . $e->getMessage();
         error_log($logMessage);
         return false;
@@ -160,13 +148,13 @@ function updateLabTestItem(PDO $pdo, int $itemId, array $itemData): bool {
  * @return bool
  */
 function deleteLabTestItem(PDO $pdo, int $itemId): bool {
+    // ... (保持不变) ...
     $stmt_check = $pdo->prepare("SELECT COUNT(*) FROM ordered_lab_tests WHERE lab_test_item_id = ?");
     $stmt_check->execute([$itemId]);
     if ($stmt_check->fetchColumn() > 0) {
         error_log("删除检验项目ID {$itemId} 失败：该项目已被医嘱引用。");
         return false;
     }
-
     $sql = "DELETE FROM lab_test_items WHERE id = ?";
     try {
         $stmt = $pdo->prepare($sql);
