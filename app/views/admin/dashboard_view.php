@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/admin/dashboard_view.php
-// 描述: 管理员仪表盘视图 (版本2 - 更新科室管理链接)
+// 描述: 管理员仪表盘视图 (版本3 - 更新项目设置链接)
 ?>
 
 <div class="admin-content">
@@ -39,21 +39,28 @@
             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="btn btn-sm">管理科室</a>
         </div>
         <div class="stat-card">
-            <h3>今日挂号</h3>
+            <h3>检验项目</h3>
             <p>
                 <?php
                 try {
-                    $today_date = date('Y-m-d');
-                    $stmt = $pdo->prepare("SELECT COUNT(*) FROM appointments WHERE appointment_date = ?");
-                    $stmt->execute([$today_date]);
+                    $stmt = $pdo->query("SELECT COUNT(*) FROM lab_test_items");
                     echo $stmt->fetchColumn();
-                } catch (PDOException $e) {
-                    echo "无法获取";
-                    error_log("仪表盘获取今日挂号数量失败: " . $e->getMessage());
-                }
+                } catch (PDOException $e) { echo "无法获取"; }
                 ?>
             </p>
-             <a href="<?php echo APP_BASE_URL; ?>index.php?page=appointments_today" class="btn btn-sm">查看详情</a>
+             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_lab_test_items" class="btn btn-sm">管理检验项目</a>
+        </div>
+        <div class="stat-card">
+            <h3>检查项目</h3>
+            <p>
+                <?php
+                try {
+                    $stmt = $pdo->query("SELECT COUNT(*) FROM imaging_exam_items");
+                    echo $stmt->fetchColumn();
+                } catch (PDOException $e) { echo "无法获取"; }
+                ?>
+            </p>
+             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_imaging_exam_items" class="btn btn-sm">管理检查项目</a>
         </div>
     </div>
 
@@ -61,6 +68,7 @@
     <ul>
         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_user">添加新用户</a></li>
         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_department">添加新科室</a></li>
+        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard">进入项目设置</a></li>
         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings">系统设置</a></li>
     </ul>
 </div>

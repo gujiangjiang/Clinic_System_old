@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本5 - 添加系统设置路由)
+// 描述: 应用程序主入口文件 (版本6 - 添加检验检查项目路由)
 
 // 引入应用程序配置
 require_once __DIR__ . '/../config/app.php';
@@ -11,12 +11,12 @@ require_once __DIR__ . '/../app/helpers/auth_helper.php';
 // 引入控制器
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
+require_once __DIR__ . '/../app/controllers/ItemController.php'; // 新增项目控制器
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
 
 try {
-    // 在每次页面加载时都从数据库获取最新的设置，以确保LOGO等信息是最新的
     $stmt_settings_load = $pdo->query("SELECT initial_setup_complete, timezone, hospital_name, hospital_secondary_name, hospital_logo_path FROM settings WHERE id = 1");
     $current_db_settings = $stmt_settings_load->fetch(PDO::FETCH_ASSOC);
 
@@ -24,13 +24,10 @@ try {
 
     if (!empty($current_db_settings['timezone'])) { date_default_timezone_set($current_db_settings['timezone']); }
     
-    // 使用从数据库实时获取的设置
     define('HOSPITAL_NAME', $current_db_settings['hospital_name'] ?? APP_NAME);
     define('HOSPITAL_SECONDARY_NAME', $current_db_settings['hospital_secondary_name'] ?? '');
     $logo_filename = $current_db_settings['hospital_logo_path'] ?? '';
-    // LOGO 存储在 public/storage/uploads/logos/ 目录下
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
-
 
     if ((int)$current_db_settings['initial_setup_complete'] === 0) {
         header('Location: ' . APP_BASE_URL . 'setup_admin.php');
@@ -67,7 +64,7 @@ $current_user_id = get_current_user_id();
         <aside class="sidebar">
             <div class="sidebar-header">
                 <?php if (HOSPITAL_LOGO_PATH): ?>
-                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); // 防缓存 ?>" alt="<?php echo HOSPITAL_NAME; ?> Logo" class="logo">
+                    <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); ?>" alt="<?php echo HOSPITAL_NAME; ?> Logo" class="logo">
                 <?php else: ?>
                     <div class="logo-placeholder"><?php echo mb_substr(HOSPITAL_NAME, 0, 1, 'UTF-8'); ?></div>
                 <?php endif; ?>
@@ -82,7 +79,7 @@ $current_user_id = get_current_user_id();
                     <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items" class="<?php echo ($page === 'admin_items') ? 'active' : ''; ?>">项目设置</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" class="<?php echo (strpos($page, 'admin_item') !== false || strpos($page, 'admin_lab_test') !== false || strpos($page, 'admin_imaging_exam') !== false || $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目设置</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
@@ -119,8 +116,8 @@ $current_user_id = get_current_user_id();
                 // 路由逻辑
                 if (user_has_role('admin')) {
                     switch ($page) {
-                        // 用户管理
                         case 'dashboard': admin_dashboard($pdo); break;
+                        // 用户管理
                         case 'admin_users': admin_users_list($pdo); break;
                         case 'admin_add_user': admin_add_user_form($pdo); break;
                         case 'admin_create_user_action': admin_create_user($pdo); break;
@@ -140,7 +137,22 @@ $current_user_id = get_current_user_id();
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
                         case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
                         
-                        // case 'admin_items': /* ... */ break;
+                        // 项目设置 (检验与检查)
+                        case 'admin_items_dashboard': admin_items_dashboard($pdo); break;
+                        case 'admin_lab_test_items': admin_lab_test_items_list($pdo); break;
+                        case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); break;
+                        case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
+                        case 'admin_edit_lab_test_item': admin_edit_lab_test_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
+                        case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
+                        case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
+                        
+                        case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); break;
+                        case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); break;
+                        case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
+                        case 'admin_edit_imaging_exam_item': admin_edit_imaging_exam_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
+                        case 'admin_update_imaging_exam_item_action': admin_update_imaging_exam_item($pdo); break;
+                        case 'admin_delete_imaging_exam_item_action': admin_delete_imaging_exam_item($pdo, (int)($_GET['id'] ?? 0)); break;
+
                         default:
                             if ($page === 'dashboard') admin_dashboard($pdo);
                             else echo "<p>管理员页面 '" . htmlspecialchars($page) . "' 未找到或正在建设中。</p>";

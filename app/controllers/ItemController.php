@@ -1,0 +1,285 @@
+<?php
+// 文件路径: app/controllers/ItemController.php
+// 描述: 检验与检查项目管理的控制器
+
+require_once __DIR__ . '/../models/LabTestItem.php';
+require_once __DIR__ . '/../models/ImagingExamItem.php';
+// auth_helper for get_current_user_id()
+require_once __DIR__ . '/../helpers/auth_helper.php';
+
+
+/**
+ * 显示项目设置的主仪表盘页面。
+ * @param PDO $pdo
+ */
+function admin_items_dashboard(PDO $pdo): void {
+    $page_title = "检查与检验项目设置";
+    require_once __DIR__ . '/../views/admin/items_dashboard_view.php';
+}
+
+// --- 检验项目 (Lab Test Items) ---
+
+/**
+ * 显示检验项目列表。
+ * @param PDO $pdo
+ */
+function admin_lab_test_items_list(PDO $pdo): void {
+    $page_title = "检验项目管理";
+    $lab_test_items = getAllLabTestItems($pdo);
+    require_once __DIR__ . '/../views/admin/lab_test_items_list_view.php';
+}
+
+/**
+ * 显示添加检验项目的表单。
+ * @param PDO $pdo
+ */
+function admin_add_lab_test_item_form(PDO $pdo): void {
+    $page_title = "添加新检验项目";
+    require_once __DIR__ . '/../views/admin/lab_test_item_form_view.php';
+}
+
+/**
+ * 处理创建检验项目的请求。
+ * @param PDO $pdo
+ */
+function admin_create_lab_test_item(PDO $pdo): void {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'category' => trim($_POST['category'] ?? ''),
+            'unit' => trim($_POST['unit'] ?? ''),
+            'reference_range' => trim($_POST['reference_range'] ?? ''),
+            'is_active' => isset($_POST['is_active']) ? 1 : 0,
+            'created_by_user_id' => get_current_user_id(), // 获取当前登录管理员ID
+        ];
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($itemData['name']) || empty($itemData['created_by_user_id'])) {
+            $_SESSION['error_message'] = "项目名称不能为空。";
+        } else {
+            $itemId = createLabTestItem($pdo, $itemData);
+            if ($itemId) {
+                $_SESSION['success_message'] = "检验项目 '" . htmlspecialchars($itemData['name']) . "' 创建成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "创建检验项目失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_add_lab_test_item');
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+    exit;
+}
+
+/**
+ * 显示编辑检验项目的表单。
+ * @param PDO $pdo
+ * @param int|null $itemId
+ */
+function admin_edit_lab_test_item_form(PDO $pdo, ?int $itemId): void {
+    if ($itemId === null || $itemId <= 0) {
+        $_SESSION['error_message'] = "无效的检验项目ID。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+        exit;
+    }
+    $item = getLabTestItemById($pdo, $itemId);
+    if (!$item) {
+        $_SESSION['error_message'] = "未找到ID为 " . htmlspecialchars($itemId) . " 的检验项目。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+        exit;
+    }
+    $page_title = "编辑检验项目: " . htmlspecialchars($item['name']);
+    require_once __DIR__ . '/../views/admin/lab_test_item_form_view.php';
+}
+
+/**
+ * 处理更新检验项目的请求。
+ * @param PDO $pdo
+ */
+function admin_update_lab_test_item(PDO $pdo): void {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) {
+        $itemId = (int)$_GET['id'];
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'category' => trim($_POST['category'] ?? ''),
+            'unit' => trim($_POST['unit'] ?? ''),
+            'reference_range' => trim($_POST['reference_range'] ?? ''),
+            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
+        ];
+        if ($itemData['is_active'] === null) unset($itemData['is_active']);
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($itemData['name'])) {
+            $_SESSION['error_message'] = "项目名称不能为空。";
+        } else {
+            if (updateLabTestItem($pdo, $itemId, $itemData)) {
+                $_SESSION['success_message'] = "检验项目更新成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "更新检验项目失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_lab_test_item&id=' . $itemId);
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+    exit;
+}
+
+/**
+ * 处理删除检验项目的请求。
+ * @param PDO $pdo
+ * @param int|null $itemId
+ */
+function admin_delete_lab_test_item(PDO $pdo, ?int $itemId): void {
+    if ($itemId === null || $itemId <= 0) {
+        $_SESSION['error_message'] = "无效的检验项目ID。";
+    } else {
+        if (deleteLabTestItem($pdo, $itemId)) {
+            $_SESSION['success_message'] = "检验项目 ID " . htmlspecialchars($itemId) . " 删除成功。";
+        } else {
+            $_SESSION['error_message'] = "删除检验项目 ID " . htmlspecialchars($itemId) . " 失败 (可能已被医嘱引用)。";
+        }
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_lab_test_items');
+    exit;
+}
+
+
+// --- 检查项目 (Imaging Exam Items) ---
+
+/**
+ * 显示检查项目列表。
+ * @param PDO $pdo
+ */
+function admin_imaging_exam_items_list(PDO $pdo): void {
+    $page_title = "检查项目管理";
+    $imaging_exam_items = getAllImagingExamItems($pdo);
+    require_once __DIR__ . '/../views/admin/imaging_exam_items_list_view.php';
+}
+
+/**
+ * 显示添加检查项目的表单。
+ * @param PDO $pdo
+ */
+function admin_add_imaging_exam_item_form(PDO $pdo): void {
+    $page_title = "添加新检查项目";
+    require_once __DIR__ . '/../views/admin/imaging_exam_item_form_view.php';
+}
+
+/**
+ * 处理创建检查项目的请求。
+ * @param PDO $pdo
+ */
+function admin_create_imaging_exam_item(PDO $pdo): void {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'category' => trim($_POST['category'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'is_active' => isset($_POST['is_active']) ? 1 : 0,
+            'created_by_user_id' => get_current_user_id(),
+        ];
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($itemData['name']) || empty($itemData['created_by_user_id'])) {
+            $_SESSION['error_message'] = "项目名称不能为空。";
+        } else {
+            $itemId = createImagingExamItem($pdo, $itemData);
+            if ($itemId) {
+                $_SESSION['success_message'] = "检查项目 '" . htmlspecialchars($itemData['name']) . "' 创建成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "创建检查项目失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_add_imaging_exam_item');
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+    exit;
+}
+
+/**
+ * 显示编辑检查项目的表单。
+ * @param PDO $pdo
+ * @param int|null $itemId
+ */
+function admin_edit_imaging_exam_item_form(PDO $pdo, ?int $itemId): void {
+    if ($itemId === null || $itemId <= 0) {
+        $_SESSION['error_message'] = "无效的检查项目ID。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+        exit;
+    }
+    $item = getImagingExamItemById($pdo, $itemId);
+    if (!$item) {
+        $_SESSION['error_message'] = "未找到ID为 " . htmlspecialchars($itemId) . " 的检查项目。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+        exit;
+    }
+    $page_title = "编辑检查项目: " . htmlspecialchars($item['name']);
+    require_once __DIR__ . '/../views/admin/imaging_exam_item_form_view.php';
+}
+
+/**
+ * 处理更新检查项目的请求。
+ * @param PDO $pdo
+ */
+function admin_update_imaging_exam_item(PDO $pdo): void {
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) {
+        $itemId = (int)$_GET['id'];
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'category' => trim($_POST['category'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
+        ];
+        if ($itemData['is_active'] === null) unset($itemData['is_active']);
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($itemData['name'])) {
+            $_SESSION['error_message'] = "项目名称不能为空。";
+        } else {
+            if (updateImagingExamItem($pdo, $itemId, $itemData)) {
+                $_SESSION['success_message'] = "检查项目更新成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "更新检查项目失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_imaging_exam_item&id=' . $itemId);
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+    exit;
+}
+
+/**
+ * 处理删除检查项目的请求。
+ * @param PDO $pdo
+ * @param int|null $itemId
+ */
+function admin_delete_imaging_exam_item(PDO $pdo, ?int $itemId): void {
+    if ($itemId === null || $itemId <= 0) {
+        $_SESSION['error_message'] = "无效的检查项目ID。";
+    } else {
+        if (deleteImagingExamItem($pdo, $itemId)) {
+            $_SESSION['success_message'] = "检查项目 ID " . htmlspecialchars($itemId) . " 删除成功。";
+        } else {
+            $_SESSION['error_message'] = "删除检查项目 ID " . htmlspecialchars($itemId) . " 失败 (可能已被医嘱引用)。";
+        }
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_imaging_exam_items');
+    exit;
+}
+
+?>
