@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本5 - 添加转科功能)
+// 描述: 挂号/就诊记录模型 (版本6 - 添加获取待缴费项目和标记项目已支付的逻辑)
 
 /**
  * 生成新的门诊号。
@@ -39,6 +39,9 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
         $appointment_date = date('Y-m-d');
 
+        // 假设挂号费也在此处定义或从设置获取，如果挂号本身需要收费
+        // define('REGISTRATION_FEE', 10.00); // 示例挂号费
+
         $sql = "INSERT INTO appointments 
                     (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status)
                 VALUES 
@@ -65,6 +68,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
                 'department_id' => $appointmentData['department_id'],
                 'status' => 'pending_payment',
                 'payment_status' => 'pending'
+                // 'registration_fee' => REGISTRATION_FEE // 如果有挂号费
             ];
         }
         return false;
@@ -78,7 +82,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
 }
 
 /**
- * 确认预约已缴费。
+ * 确认预约的初始挂号费已缴费。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return bool
@@ -87,13 +91,157 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
     try {
         $stmt = $pdo->prepare("UPDATE appointments 
                                SET status = 'awaiting_consultation', 
-                                   payment_status = 'paid',
+                                   payment_status = 'paid', -- 标记挂号费已付
                                    payment_confirmed_at = CURRENT_TIMESTAMP 
                                WHERE id = ? AND status = 'pending_payment' AND payment_status = 'pending'");
         $stmt->execute([$appointmentId]);
         return $stmt->rowCount() > 0; 
     } catch (PDOException $e) {
         error_log("确认预约缴费失败 (ID: {$appointmentId}): " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 获取指定预约ID下的所有待缴费项目。
+ * 包括挂号费（如果尚未支付）以及医生开具的未支付的检验和检查项目。
+ * @param PDO $pdo
+ * @param int $appointmentId
+ * @return array 返回待缴费项目列表，每个项目包含 type, name, quantity, price, item_ordered_id (对应各ordered表中的ID)
+ */
+function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
+    $billableItems = [];
+
+    // 1. 检查挂号费本身是否需要支付 (如果 appointments.payment_status 仍为 'pending')
+    $apptStmt = $pdo->prepare("SELECT payment_status, full_outpatient_id FROM appointments WHERE id = ?");
+    $apptStmt->execute([$appointmentId]);
+    $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
+
+    if ($appointment && $appointment['payment_status'] === 'pending') {
+        // 假设挂号费是一个固定值或从配置/科室获取
+        // 为简化，我们先设定一个固定的挂号费，例如10元
+        // 在实际应用中，这个费用可能需要更灵活的管理方式
+        define('DEFAULT_REGISTRATION_FEE', 10.00); // 示例挂号费
+        $billableItems[] = [
+            'item_type' => 'registration',
+            'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($appointment['full_outpatient_id']) . ')',
+            'quantity' => 1,
+            'price' => DEFAULT_REGISTRATION_FEE,
+            'item_ordered_id' => $appointmentId, // 用预约ID作为挂号费项目的ID
+            'item_table_pk_name' => 'id' // 指示这是 appointments 表的ID
+        ];
+    }
+
+    // 2. 查询已开具但尚未支付的检验项目
+    // 我们假设 ordered_lab_tests 的 status='pending' 表示待执行且待收费
+    $labSql = "SELECT olt.id, olt.price_at_order, lti.name 
+               FROM ordered_lab_tests olt
+               JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
+               WHERE olt.appointment_id = ? AND olt.status = 'pending'"; // 假设'pending'状态表示待收费
+    $labStmt = $pdo->prepare($labSql);
+    $labStmt->execute([$appointmentId]);
+    while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
+        $billableItems[] = [
+            'item_type' => 'lab_test',
+            'item_name' => htmlspecialchars($labItem['name']),
+            'quantity' => 1,
+            'price' => (float)$labItem['price_at_order'],
+            'item_ordered_id' => $labItem['id'], // ordered_lab_tests 表的ID
+            'item_table_pk_name' => 'id' // 指示这是 ordered_lab_tests 表的ID
+        ];
+    }
+
+    // 3. 查询已开具但尚未支付的检查项目
+    // 假设 ordered_imaging_exams 的 status='pending' 表示待执行且待收费
+    $imgSql = "SELECT oie.id, oie.price_at_order, iei.name 
+               FROM ordered_imaging_exams oie
+               JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+               WHERE oie.appointment_id = ? AND oie.status = 'pending'"; // 假设'pending'状态表示待收费
+    $imgStmt = $pdo->prepare($imgSql);
+    $imgStmt->execute([$appointmentId]);
+    while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
+        $billableItems[] = [
+            'item_type' => 'imaging_exam',
+            'item_name' => htmlspecialchars($imgItem['name']),
+            'quantity' => 1,
+            'price' => (float)$imgItem['price_at_order'],
+            'item_ordered_id' => $imgItem['id'], // ordered_imaging_exams 表的ID
+            'item_table_pk_name' => 'id' // 指示这是 ordered_imaging_exams 表的ID
+        ];
+    }
+
+    // 4. (未来) 查询已开具但尚未支付的药品费用
+    // 这需要 drugs 表和 prescription_details 表 (包含药品、数量、单价等)
+
+    return $billableItems;
+}
+
+/**
+ * 标记一组已开具的项目为已支付，并更新其状态。
+ * @param PDO $pdo
+ * @param array $paidItems 包含已支付项目信息的数组，每个元素应有 'item_type', 'item_ordered_id'
+ * @param int $appointmentId 当前操作的预约ID，用于更新主预约的支付状态（如果所有项目都付清了）
+ * @return bool
+ */
+function markOrderedItemsAsPaid(PDO $pdo, array $paidItems, int $appointmentId): bool {
+    if (empty($paidItems)) return true; // 没有项目需要标记
+
+    $pdo->beginTransaction();
+    try {
+        foreach ($paidItems as $item) {
+            if (!isset($item['item_type']) || !isset($item['item_ordered_id'])) continue;
+
+            $itemId = (int)$item['item_ordered_id'];
+            
+            if ($item['item_type'] === 'registration') {
+                // 挂号费的支付确认由 confirmAppointmentPayment 单独处理，这里不再重复
+                // 但如果所有项目都支付了，可能需要更新 appointments.payment_status 为 'paid_all' 或类似
+                // 这里我们假设 confirmAppointmentPayment 已经处理了挂号费本身的支付状态
+                // 如果 getPendingBillableItemsForAppointment 返回了挂号费，说明它未付
+                // 那么这里应该调用 confirmAppointmentPayment
+                if (function_exists('confirmAppointmentPayment')) {
+                    confirmAppointmentPayment($pdo, $itemId); // $itemId 此时是 appointmentId
+                }
+            } elseif ($item['item_type'] === 'lab_test') {
+                // 更新 ordered_lab_tests 状态，例如从 'pending' (待收费/待执行) 改为 'sampled' (已收费,待采样/执行) 或 'pending_sample'
+                $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'sampled' WHERE id = ? AND status = 'pending'");
+                $stmt->execute([$itemId]);
+            } elseif ($item['item_type'] === 'imaging_exam') {
+                // 更新 ordered_imaging_exams 状态
+                $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'pending_exam' WHERE id = ? AND status = 'pending'"); // 假设 'pending_exam' 是已付费待检查
+                $stmt->execute([$itemId]);
+            }
+            // 后续添加药品处方的状态更新
+        }
+
+        // 检查此预约下是否还有其他未支付的项目，如果没有，则可以更新主预约的 payment_status
+        // 这是一个简化逻辑，实际可能更复杂
+        $remainingPendingItems = getPendingBillableItemsForAppointment($pdo, $appointmentId);
+        // 注意：getPendingBillableItemsForAppointment 自身会检查 appointments.payment_status
+        // 如果挂号费本身是唯一的待支付项，且在此次支付中被处理，则 remainingPendingItems 会变空
+        
+        $all_items_paid_for_this_appointment = true;
+        // 重新获取挂号记录的支付状态
+        $apptStmt = $pdo->prepare("SELECT payment_status FROM appointments WHERE id = ?");
+        $apptStmt->execute([$appointmentId]);
+        $currentAppointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
+
+        if ($currentAppointment && $currentAppointment['payment_status'] === 'pending') {
+            // 如果挂号费本身还在pending，说明本次支付没有包含它，或者它不是通过这个函数处理的
+            $all_items_paid_for_this_appointment = false;
+        }
+        
+        // 检查是否有其他未支付的医嘱项目
+        // 这个逻辑需要小心，因为 getPendingBillableItemsForAppointment 可能会再次返回刚被标记为支付的项目（如果状态更新有延迟或逻辑不匹配）
+        // 一个更稳妥的方法是，如果本次支付成功，且没有其他错误，则认为与本次支付相关的项目已清。
+        // 主预约的 payment_status 的最终确认可能需要更复杂的逻辑，例如在所有开单都完成后。
+        // 暂时，我们只更新单个项目的状态。
+
+        $pdo->commit();
+        return true;
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        error_log("标记项目为已支付时发生错误: " . $e->getMessage());
         return false;
     }
 }

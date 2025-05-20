@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本19 - 完整无省略代码)
+// 描述: 应用程序主入口文件 (版本20 - 添加收费路由)
 
 // 引入应用程序全局配置文件，此文件应包含会话启动等
 require_once __DIR__ . '/../config/app.php';
@@ -113,6 +113,8 @@ $current_user_id = get_current_user_id();
                                class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者挂号</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_appointments" 
                                class="<?php echo ($page === 'reception_appointments') ? 'active' : ''; ?>">挂号管理</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" 
+                               class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
 
                      <?php if (user_has_role('doctor')): ?>
@@ -214,7 +216,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    switch ($page) {
+                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
                             reception_register_form($pdo);
@@ -225,7 +227,7 @@ $current_user_id = get_current_user_id();
                         case 'reception_process_registration_action': 
                             reception_process_registration($pdo); 
                             break;
-                        case 'reception_confirm_payment_action': 
+                        case 'reception_confirm_payment_action': // 用于登记页的挂号费确认
                             reception_confirm_payment($pdo); 
                             break;
                         case 'reception_appointments': 
@@ -236,6 +238,12 @@ $current_user_id = get_current_user_id();
                             break;
                         case 'reception_process_refund_action': 
                             reception_process_refund_action($pdo);
+                            break;
+                        case 'reception_billing': // 新增：患者缴费页面
+                            reception_billing_form($pdo);
+                            break;
+                        case 'reception_process_bill_payment_action': // 新增：处理缴费动作
+                            reception_process_bill_payment_action($pdo);
                             break;
                         default: 
                             reception_register_form($pdo); 
