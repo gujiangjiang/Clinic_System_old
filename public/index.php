@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本34 - 根据医院LOGO动态设置Favicon)
+// 描述: 应用程序主入口文件 (版本35 - 添加处置项目管理路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -122,6 +122,7 @@ $current_user_id = get_current_user_id();
                                                 strpos($page, 'admin_lab_test') !== false || 
                                                 strpos($page, 'admin_imaging_exam') !== false ||
                                                 strpos($page, 'admin_drug') !== false || 
+                                                strpos($page, 'admin_disposal') !== false || // 新增
                                                 $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目与药品</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings' || $page === 'admin_update_system_settings_action') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
@@ -240,6 +241,13 @@ $current_user_id = get_current_user_id();
                         case 'admin_edit_drug': admin_edit_drug_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_drug_action': admin_update_drug($pdo); break;
                         case 'admin_delete_drug_action': admin_delete_drug($pdo, (int)($_GET['id'] ?? 0)); break;
+                        // 新增处置项目管理路由
+                        case 'admin_disposal_items': admin_disposal_items_list($pdo); break;
+                        case 'admin_add_disposal_item': admin_add_disposal_item_form($pdo); break;
+                        case 'admin_create_disposal_item_action': admin_create_disposal_item_action($pdo); break;
+                        case 'admin_edit_disposal_item': admin_edit_disposal_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
+                        case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
+                        case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
                         default:
                             if ($page === 'dashboard') admin_dashboard($pdo); 
                             else echo "<p>管理员请求的页面 '" . htmlspecialchars($page) . "' 未找到或正在建设中。</p>";

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本14 - 向patients表添加fee_category字段)
+// 描述: 数据库连接和初始化辅助函数 (版本15 - 添加 disposal_items 表)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -22,6 +22,7 @@ function get_pdo_connection() {
             if (!$db_exists) {
                 initialize_database_schema($pdo_instance);
             } else {
+                // 简化迁移：如果核心表存在，尝试添加新列/表
                 $pdo_instance->beginTransaction();
                 try {
                     // 检查 settings 表的列
@@ -82,11 +83,28 @@ function get_pdo_connection() {
                     $columns_patients = $pdo_instance->query("PRAGMA table_info(patients)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('ethnicity', $columns_patients)) {
                         $pdo_instance->exec("ALTER TABLE patients ADD COLUMN ethnicity TEXT NULLABLE");
-                        error_log("数据库迁移：已向 patients 表添加 ethnicity 字段。");
                     }
                     if (!in_array('fee_category', $columns_patients)) {
                         $pdo_instance->exec("ALTER TABLE patients ADD COLUMN fee_category TEXT NULLABLE");
-                        error_log("数据库迁移：已向 patients 表添加 fee_category 字段。");
+                    }
+
+                    // 检查并创建 disposal_items 表
+                    $stmt_disposal_items_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='disposal_items'");
+                    if ($stmt_disposal_items_check->fetch() === false) {
+                        $pdo_instance->exec("
+                            CREATE TABLE disposal_items (
+                                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                                name TEXT UNIQUE NOT NULL,
+                                description TEXT NULLABLE,
+                                price REAL DEFAULT 0.00 NOT NULL,
+                                is_active INTEGER DEFAULT 1,
+                                created_by_user_id INTEGER NOT NULL,
+                                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+                            )
+                        ");
+                        error_log("数据库迁移：已创建 disposal_items 表。");
                     }
                     
                     $pdo_instance->commit();
@@ -113,7 +131,8 @@ function initialize_database_schema(PDO $pdo) {
                            'lab_test_items', 'lab_test_categories',
                            'vital_signs', 'medical_records', 'appointments', 
                            'patients', 'doctor_departments', 'users', 
-                           'departments', 'settings', 'drugs', 'drug_categories'];
+                           'departments', 'settings', 'drugs', 'drug_categories', 
+                           'disposal_items' /* 新增 */];
         foreach($tables_to_drop as $table){
             $pdo->exec("DROP TABLE IF EXISTS {$table}");
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at");
@@ -195,13 +214,27 @@ function initialize_database_schema(PDO $pdo) {
         // 13. Vital Signs
         $pdo->exec("CREATE TABLE vital_signs ( id INTEGER PRIMARY KEY AUTOINCREMENT, appointment_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, recorded_by_nurse_id INTEGER NOT NULL, recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, temperature REAL NULLABLE, bp_systolic INTEGER NULLABLE, bp_diastolic INTEGER NULLABLE, heart_rate INTEGER NULLABLE, respiratory_rate INTEGER NULLABLE, height REAL NULLABLE, weight REAL NULLABLE, oxygen_saturation REAL NULLABLE, notes TEXT NULLABLE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (recorded_by_nurse_id) REFERENCES users(id) ON DELETE RESTRICT )");
 
-       // 重新添加 updated_at 触发器
+        // 新增：处置项目表 (disposal_items)
+        $pdo->exec("
+            CREATE TABLE disposal_items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT UNIQUE NOT NULL,          -- 处置项目名称，如“石膏固定”，“清创缝合”
+                description TEXT NULLABLE,        -- 描述
+                price REAL DEFAULT 0.00 NOT NULL, -- 价格
+                is_active INTEGER DEFAULT 1,      -- 是否激活
+                created_by_user_id INTEGER NOT NULL, -- 创建人ID
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT
+            )
+        ");
+
         $tables_with_updated_at = [
             'settings', 'departments', 'users', 'patients', 'appointments', 'medical_records', 
             'lab_test_categories', 'lab_test_items', 'imaging_exam_categories', 'imaging_exam_items',
             'drug_categories', 'drugs', 'ordered_lab_tests', 'ordered_imaging_exams', 
             'prescriptions', 
-            'vital_signs'
+            'vital_signs', 'disposal_items' // 新增表也加入触发器
         ];
         foreach ($tables_with_updated_at as $table) {
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at"); 

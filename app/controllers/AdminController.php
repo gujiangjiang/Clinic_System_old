@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/AdminController.php
-// 描述: 管理员模块的控制器 (版本15 - 清理系统设置中LOGO处理的调试日志)
+// 描述: 管理员模块的控制器 (版本13 - 添加处置项目管理功能)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Department.php';
@@ -11,6 +11,7 @@ require_once __DIR__ . '/../models/LabTestItem.php';
 require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/DrugCategory.php';
 require_once __DIR__ . '/../models/Drug.php';
+require_once __DIR__ . '/../models/DisposalItem.php'; // 新增：引入处置项目模型
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/database_helper.php'; 
 
@@ -492,6 +493,155 @@ function admin_update_system_settings_action(PDO $pdo): void {
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
+    exit;
+}
+// --- 新增：处置项目管理 (Disposal Items Management) ---
+
+/**
+ * 显示处置项目列表页面。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_disposal_items_list(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    $page_title = "处置项目管理";
+    $disposal_items = getAllDisposalItems($pdo); // 从 DisposalItem 模型获取
+    require_once __DIR__ . '/../views/admin/disposal_items_list_view.php';
+}
+
+/**
+ * 显示添加新处置项目的表单页面。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_add_disposal_item_form(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    $page_title = "添加新处置项目";
+    require_once __DIR__ . '/../views/admin/disposal_item_form_view.php';
+}
+
+/**
+ * 处理创建新处置项目的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_create_disposal_item_action(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items'); exit; }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $current_user_id = get_current_user_id();
+        if ($current_user_id === null) {
+            $_SESSION['error_message'] = "无法确定创建者身份，请重新登录。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=admin_add_disposal_item');
+            exit;
+        }
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'price' => $_POST['price'] ?? '0.00',
+            'is_active' => isset($_POST['is_active']) ? 1 : 0,
+            'created_by_user_id' => $current_user_id,
+        ];
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($itemData['name'])) { 
+            $_SESSION['error_message'] = "处置项目名称不能为空。";
+        } elseif (!is_numeric($itemData['price']) || (float)$itemData['price'] < 0) {
+            $_SESSION['error_message'] = "价格必须为有效的非负数字。";
+        } else {
+            $itemId = createDisposalItem($pdo, $itemData);
+            if ($itemId) {
+                $_SESSION['success_message'] = "处置项目 '" . htmlspecialchars($itemData['name']) . "' 创建成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "创建处置项目失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_add_disposal_item');
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items');
+    exit;
+}
+
+/**
+ * 显示编辑处置项目的表单页面。
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int|null $itemId 要编辑的项目ID
+ */
+function admin_edit_disposal_item_form(PDO $pdo, ?int $itemId): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    if ($itemId === null || $itemId <= 0) { $_SESSION['error_message'] = "无效的处置项目ID。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items'); exit; }
+    
+    $item = getDisposalItemById($pdo, $itemId);
+    if (!$item) { $_SESSION['error_message'] = "未找到ID为 " . htmlspecialchars($itemId) . " 的处置项目。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items'); exit; }
+
+    $page_title = "编辑处置项目: " . htmlspecialchars($item['name']);
+    require_once __DIR__ . '/../views/admin/disposal_item_form_view.php';
+}
+
+/**
+ * 处理更新处置项目信息的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_update_disposal_item_action(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items'); exit; }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_GET['id'])) { 
+        $itemId = (int)$_GET['id'];
+        
+        $itemData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'price' => $_POST['price'] ?? null, // 价格可以为null，如果模型允许，或在模型中处理
+            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
+        ];
+         // 如果价格未提供或无效，则不包含在更新数据中
+        if ($itemData['price'] !== null && (!is_numeric($itemData['price']) || (float)$itemData['price'] < 0)) {
+            $_SESSION['error_message'] = "价格必须为有效的非负数字。";
+             header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_disposal_item&id=' . $itemId);
+            exit;
+        }
+        if ($itemData['price'] === null) unset($itemData['price']);
+
+
+        if ($itemData['is_active'] === null) unset($itemData['is_active']);
+        $_SESSION['form_input_data'] = $_POST; 
+
+        if (empty($itemData['name'])) {
+            $_SESSION['error_message'] = "处置项目名称不能为空。";
+        } else {
+            if (updateDisposalItem($pdo, $itemId, $itemData)) { 
+                $_SESSION['success_message'] = "处置项目信息更新成功！";
+                unset($_SESSION['form_input_data']);
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items');
+                exit;
+            } else {
+                $_SESSION['error_message'] = "更新处置项目信息失败。可能是名称已存在或数据库错误。";
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_disposal_item&id=' . $itemId);
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items');
+    exit;
+}
+
+/**
+ * 处理删除处置项目的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int|null $itemId 要删除的项目ID
+ */
+function admin_delete_disposal_item_action(PDO $pdo, ?int $itemId): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items'); exit; }
+    
+    if ($itemId === null || $itemId <= 0) {
+        $_SESSION['error_message'] = "无效的处置项目ID。";
+    } else {
+        if (deleteDisposalItem($pdo, $itemId)) { 
+            $_SESSION['success_message'] = "处置项目 ID " . htmlspecialchars($itemId) . " 已成功删除。";
+        } else {
+            $_SESSION['error_message'] = "删除处置项目 ID " . htmlspecialchars($itemId) . " 失败 (可能已被使用或数据库错误)。";
+        }
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_disposal_items');
     exit;
 }
 
