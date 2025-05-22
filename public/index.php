@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本33 - 修正系统设置更新动作的路由)
+// 描述: 应用程序主入口文件 (版本34 - 根据医院LOGO动态设置Favicon)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -41,6 +41,7 @@ try {
     define('HOSPITAL_NAME', $hospital_name_const);
     define('HOSPITAL_SECONDARY_NAME', $site_settings['hospital_secondary_name'] ?? '');
     $logo_filename = $site_settings['hospital_logo_path'] ?? '';
+    // HOSPITAL_LOGO_PATH 现在应该是一个完整的URL路径
     define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
     
     $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
@@ -89,6 +90,10 @@ $current_user_id = get_current_user_id();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(HOSPITAL_NAME); ?> - <?php echo htmlspecialchars(ucfirst(str_replace(['_', '-'], ' ', $page))); ?></title>
+    <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
+        <link rel="icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon">
+        <link rel="shortcut icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon"> 
+        <?php endif; ?>
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css"> 
 </head>
 <body>
@@ -178,7 +183,7 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
-                // 路由逻辑
+                // 路由逻辑 (所有角色的路由都应在此处完整列出)
                 if (user_has_role('admin')) {
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
@@ -197,7 +202,7 @@ $current_user_id = get_current_user_id();
                         case 'admin_update_department_action': admin_update_department($pdo); break;
                         case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
-                        case 'admin_update_system_settings_action': admin_update_system_settings_action($pdo); break; // 修正路由
+                        case 'admin_update_system_settings_action': admin_update_system_settings_action($pdo); break; 
                         case 'admin_items_dashboard': admin_items_dashboard($pdo); break; 
                         case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
                         case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
