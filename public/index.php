@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本32 - 添加管理员修改自身密码路由)
+// 描述: 应用程序主入口文件 (版本33 - 修正系统设置更新动作的路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -188,10 +188,8 @@ $current_user_id = get_current_user_id();
                         case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_user_action': admin_update_user($pdo); break;
                         case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 新增管理员修改自身密码的路由
                         case 'admin_change_admin_password': admin_change_admin_password_form($pdo); break;
                         case 'admin_update_admin_password_action': admin_update_admin_password_action($pdo); break;
-                        
                         case 'admin_departments': admin_departments_list($pdo); break;
                         case 'admin_add_department': admin_add_department_form($pdo); break;
                         case 'admin_create_department_action': admin_create_department($pdo); break;
@@ -199,7 +197,7 @@ $current_user_id = get_current_user_id();
                         case 'admin_update_department_action': admin_update_department($pdo); break;
                         case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_system_settings': admin_system_settings_form($pdo); break;
-                        case 'admin_update_system_settings_action': admin_update_system_settings($pdo); break;
+                        case 'admin_update_system_settings_action': admin_update_system_settings_action($pdo); break; // 修正路由
                         case 'admin_items_dashboard': admin_items_dashboard($pdo); break; 
                         case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
                         case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
@@ -243,7 +241,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    // 挂号收费员路由 (完整)
                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -278,7 +275,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
-                    // 医生路由 (完整)
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -328,7 +324,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('lab_technician')) { 
-                    // 检验技师路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'lab_technician_dashboard':
@@ -348,7 +343,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('radiology_technician')) { 
-                    // 影像技师路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'imaging_technician_dashboard':
@@ -368,7 +362,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('pharmacist')) { 
-                    // 药房路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'pharmacist_dashboard':
@@ -385,7 +378,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('nurse')) { 
-                    // 护士站路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'nurse_dashboard':

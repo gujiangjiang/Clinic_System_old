@@ -153,14 +153,39 @@ footer {
 .btn { display: inline-block; padding: 0.375rem 0.75rem; font-size: 1rem; font-weight: 400; line-height: 1.5; text-align: center; text-decoration: none; white-space: nowrap; vertical-align: middle; cursor: pointer; user-select: none; border: 1px solid transparent; border-radius: 0.25rem; transition: color .15s ease-in-out,background-color .15s ease-in-out,border-color .15s ease-in-out,box-shadow .15s ease-in-out; }
 .btn-primary { color: var(--text-color-button-primary); background-color: var(--bg-color-button-primary); border-color: var(--bg-color-button-primary); }
 .btn-primary:hover { background-color: var(--bg-color-button-primary-hover); border-color: var(--bg-color-button-primary-hover); }
+.btn-info { color: #fff; background-color: #17a2b8; border-color: #17a2b8; }
+.btn-info:hover {
+    background-color: #138496;
+    border-color: #117a8b;
+    color: #fff; /* <--- 添加此行以确保悬停时文本为白色 */
+}
 .btn-success { color: #fff; background-color: #28a745; border-color: #28a745; }
-.btn-success:hover { background-color: #218838; border-color: #1e7e34; }
+.btn-success:hover { 
+    background-color: #218838; 
+    border-color: #1e7e34; 
+    color: #fff; /* 确保悬停时文本为白色 */
+}
+
 .btn-warning { color: #212529; background-color: #ffc107; border-color: #ffc107; }
-.btn-warning:hover { background-color: #e0a800; border-color: #d39e00; }
+.btn-warning:hover { 
+    background-color: #e0a800; 
+    border-color: #d39e00; 
+    color: #212529; /* 确保悬停时文本为深色，以匹配按钮初始状态 */
+}
+
 .btn-danger { color: #fff; background-color: #dc3545; border-color: #dc3545; }
-.btn-danger:hover { background-color: #c82333; border-color: #bd2130; }
+.btn-danger:hover { 
+    background-color: #c82333; 
+    border-color: #bd2130; 
+    color: #fff; /* 确保悬停时文本为白色 */
+}
+
 .btn-cancel, .btn-secondary { color: #fff; background-color: #6c757d; border-color: #6c757d; }
-.btn-cancel:hover, .btn-secondary:hover { background-color: #5a6268; border-color: #545b62; }
+.btn-cancel:hover, .btn-secondary:hover { 
+    background-color: #5a6268; 
+    border-color: #545b62; 
+    color: #fff; /* 确保悬停时文本为白色 */
+}
 .btn-sm { padding: 0.25rem 0.5rem; font-size: .875rem; border-radius: 0.2rem; }
 
 .table-styled { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.9em; background-color: var(--bg-color-content); box-shadow: 0 1px 3px var(--shadow-color-light); }
