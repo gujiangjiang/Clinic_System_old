@@ -83,7 +83,7 @@ $current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
                             <td><?php echo htmlspecialchars($order['patient_age']); ?></td>
                             <td><?php echo htmlspecialchars($order['item_name']); ?></td>
                             <td><?php echo htmlspecialchars($order['ordered_by_doctor_name']); ?></td>
-                            <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($order['order_time']))); ?></td>
+                            <td><?php echo htmlspecialchars(format_datetime_for_display($order['order_time'])); ?></td>
                             <td>
                                 <span class="status-<?php echo htmlspecialchars($order['status']); ?>">
                                     <?php echo htmlspecialchars($status_map_display[$order['status']] ?? $order['status']); ?>

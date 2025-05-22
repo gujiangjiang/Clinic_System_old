@@ -1,10 +1,13 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本30 - 添加护士站路由和导航)
+// 描述: 应用程序主入口文件 (版本31 - 集成新的日期时间辅助函数)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
+require_once __DIR__ . '/../app/helpers/datetime_helper.php'; // 新增：引入日期时间辅助函数
+
+// 引入所有模块的控制器文件
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
@@ -14,7 +17,7 @@ require_once __DIR__ . '/../app/controllers/DrugController.php';
 require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; 
 require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; 
 require_once __DIR__ . '/../app/controllers/PharmacistController.php'; 
-require_once __DIR__ . '/../app/controllers/NurseController.php'; // 新增护士控制器
+require_once __DIR__ . '/../app/controllers/NurseController.php'; 
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -28,7 +31,16 @@ try {
 
     if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
 
-    if (!empty($site_settings['timezone'])) { date_default_timezone_set($site_settings['timezone']); }
+    // 关键：设置PHP的默认时区为系统配置中用户选择的时区。
+    // 这将作为 format_datetime_for_display 函数的默认目标显示时区。
+    if (!empty($site_settings['timezone'])) { 
+        date_default_timezone_set($site_settings['timezone']); 
+    } else {
+        // 如果数据库中没有设置时区，则设置一个默认的，例如UTC或Asia/Shanghai
+        // 这很重要，以避免PHP依赖服务器的默认时区导致不可预期的行为
+        date_default_timezone_set('Asia/Shanghai'); // 或者 'UTC'
+        error_log("警告：系统设置中未配置时区，已默认使用 Asia/Shanghai。请管理员在系统设置中配置。");
+    }
     
     $hospital_name_const = $site_settings['hospital_name'] ?? APP_NAME;
     define('HOSPITAL_NAME', $hospital_name_const);
@@ -138,11 +150,12 @@ $current_user_id = get_current_user_id();
                                class="<?php echo (strpos($page, 'imaging_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">影像工作台</a></li>
                     <?php endif; ?>
                     
-                    <?php if (user_has_role('pharmacist')): // 新增药房导航 ?>
+                    <?php if (user_has_role('pharmacist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" 
                                class="<?php echo (strpos($page, 'pharmacist_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">药房工作台</a></li>
                     <?php endif; ?>
-                    <?php if (user_has_role('nurse')): // 新增护士站导航 ?>
+
+                    <?php if (user_has_role('nurse')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" 
                                class="<?php echo (strpos($page, 'nurse_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">护士工作站</a></li>
                     <?php endif; ?>
@@ -170,8 +183,8 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
+                // 路由逻辑 (所有角色的路由都应在此处完整列出)
                 if (user_has_role('admin')) {
-                    // 管理员路由 (完整)
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
                         case 'admin_users': admin_users_list($pdo); break;
@@ -231,7 +244,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    // 挂号收费员路由 (完整)
                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -266,7 +278,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
-                    // 医生路由 (完整)
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -316,7 +327,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('lab_technician')) { 
-                    // 检验技师路由
                     switch ($page) {
                         case 'dashboard':
                         case 'lab_technician_dashboard':
@@ -336,7 +346,6 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('radiology_technician')) { 
-                    // 影像技师路由
                     switch ($page) {
                         case 'dashboard':
                         case 'imaging_technician_dashboard':
@@ -355,7 +364,7 @@ $current_user_id = get_current_user_id();
                             imaging_technician_dashboard($pdo); 
                             break;
                     }
-                } elseif (user_has_role('pharmacist')) { // 新增药房路由
+                } elseif (user_has_role('pharmacist')) { 
                     switch ($page) {
                         case 'dashboard':
                         case 'pharmacist_dashboard':
@@ -368,10 +377,10 @@ $current_user_id = get_current_user_id();
                             pharmacist_confirm_dispense_action($pdo);
                             break;
                         default:
-                            pharmacist_dashboard($pdo); // 默认到药房工作台
+                            pharmacist_dashboard($pdo); 
                             break;
                     }
-                } elseif (user_has_role('nurse')) { // 新增护士站路由
+                } elseif (user_has_role('nurse')) { 
                     switch ($page) {
                         case 'dashboard':
                         case 'nurse_dashboard':
@@ -383,9 +392,8 @@ $current_user_id = get_current_user_id();
                         case 'nurse_save_vital_signs_action':
                             nurse_save_vital_signs_action($pdo);
                             break;
-                        // 后续添加其他护士操作路由
                         default:
-                            nurse_dashboard($pdo); // 默认到护士工作台
+                            nurse_dashboard($pdo); 
                             break;
                     }
                 }

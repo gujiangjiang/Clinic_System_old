@@ -11,7 +11,7 @@ $patient_name = htmlspecialchars($prescription_details_full['patient_name'] ?? '
 $prescription_id = htmlspecialchars($prescription_details_full['id'] ?? '');
 $outpatient_id = htmlspecialchars($prescription_details_full['full_outpatient_id'] ?? 'N/A');
 $doctor_name = htmlspecialchars($prescription_details_full['doctor_name'] ?? '未知医生');
-$prescription_date = htmlspecialchars(date('Y-m-d H:i', strtotime($prescription_details_full['created_at'] ?? 'now')));
+$prescription_date = htmlspecialchars(format_datetime_for_display($prescription_details_full['created_at'] ?? 'now'));
 $total_price = number_format((float)($prescription_details_full['total_price'] ?? 0), 2);
 
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
@@ -98,7 +98,7 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
                 </div>
             </form>
         <?php elseif ($prescription_details_full['status'] === 'dispensed'): ?>
-            <div class="message info-message">此처方已于 <?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($prescription_details_full['dispensed_at'] ?? ''))); ?> 由药剂师 <?php echo htmlspecialchars($prescription_details_full['dispensed_by_pharmacist_name'] ?? '未知'); ?> 发放。</div>
+            <div class="message info-message">此처方已于 <?php echo htmlspecialchars(format_datetime_for_display($prescription_details_full['dispensed_at'] ?? '')); ?> 由药剂师 <?php echo htmlspecialchars($prescription_details_full['dispensed_by_pharmacist_name'] ?? '未知'); ?> 发放。</div>
         <?php endif; ?>
 
     <?php else: ?>

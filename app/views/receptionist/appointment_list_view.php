@@ -79,7 +79,7 @@ $payment_status_map = [
                             <td><?php echo htmlspecialchars($appt['patient_gender'] === 'male' ? '男' : ($appt['patient_gender'] === 'female' ? '女' : '其他')); ?></td>
                             <td><?php echo htmlspecialchars($appt['patient_age']); ?></td>
                             <td><?php echo htmlspecialchars($appt['department_name']); ?></td>
-                            <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($appt['created_at']))); ?></td>
+                            <td><?php echo htmlspecialchars(format_datetime_for_display($appt['created_at'])); ?></td>
                             <td><span class="status-<?php echo htmlspecialchars($appt['status']); ?>"><?php echo htmlspecialchars($status_map[$appt['status']] ?? $appt['status']); ?></span></td>
                             <td><span class="payment-status-<?php echo htmlspecialchars($appt['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$appt['payment_status']] ?? $appt['payment_status']); ?></span></td>
                             <td>

@@ -87,7 +87,7 @@ $current_filter = $current_status_filter ?? 'pending_dispense'; // 默认筛选
                             <td><?php echo htmlspecialchars($gender_map_display[$prescription['patient_gender']] ?? ($prescription['patient_gender'] ?? 'N/A')); ?></td>
                             <td><?php echo htmlspecialchars($prescription['patient_age'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($prescription['doctor_name'] ?? 'N/A'); ?></td>
-                            <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($prescription['created_at']))); ?></td>
+                            <td><?php echo htmlspecialchars(format_datetime_for_display($prescription['created_at'])); ?></td>
                             <td style="text-align: right;"><?php echo number_format((float)($prescription['total_price'] ?? 0), 2); ?></td>
                             <td>
                                 <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>">

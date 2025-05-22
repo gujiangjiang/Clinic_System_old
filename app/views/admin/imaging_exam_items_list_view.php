@@ -39,7 +39,7 @@
                         <td><?php echo nl2br(htmlspecialchars($item['description'] ?? '')); ?></td>
                         <td><?php echo number_format($item['price'] ?? 0, 2); ?></td> 
                         <td><?php echo (int)$item['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
-                        <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($item['created_at']))); ?></td>
+                        <td><?php echo htmlspecialchars(format_datetime_for_display($item['created_at'])); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_imaging_exam_item&id=<?php echo $item['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_imaging_exam_item_action&id=<?php echo $item['id']; ?>"

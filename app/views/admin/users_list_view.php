@@ -48,7 +48,7 @@ $loggedInUserRole = get_current_user_role();
                         <td><?php echo htmlspecialchars($user['department_name'] ?? 'N/A'); ?></td>
                         <td><?php echo htmlspecialchars($user['title'] ?? 'N/A'); ?></td>
                         <td><?php echo (int)$user['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
-                        <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($user['created_at']))); ?></td>
+                        <td><?php echo htmlspecialchars(format_datetime_for_display($user['created_at'])); ?></td>
                         <td>
                             <?php 
                             // 检查是否是特殊的 'admin' 用户 (通常 username 为 'admin' 且 role 为 'admin')

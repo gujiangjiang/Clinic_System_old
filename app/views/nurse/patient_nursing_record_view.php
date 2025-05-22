@@ -124,7 +124,7 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
                     <tbody>
                         <?php foreach($vital_signs_history as $vs): ?>
                             <tr>
-                                <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($vs['recorded_at']))); ?></td>
+                                <td><?php echo htmlspecialchars(format_datetime_for_display($vs['recorded_at'])); ?></td>
                                 <?php if (!$appointment_id_for_vitals): ?><td><?php echo htmlspecialchars($vs['full_outpatient_id'] ?? 'N/A'); ?></td><?php endif; ?>
                                 <td><?php echo htmlspecialchars($vs['temperature'] ?? '-'); ?> °C</td>
                                 <td><?php echo htmlspecialchars($vs['bp_systolic'] ?? '-'); ?>/<?php echo htmlspecialchars($vs['bp_diastolic'] ?? '-'); ?> mmHg</td>

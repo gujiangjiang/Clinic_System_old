@@ -75,7 +75,7 @@ $status_filters = [
                             <td><?php echo htmlspecialchars($patient_appt['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map[$patient_appt['patient_gender']] ?? $patient_appt['patient_gender']); ?></td>
                             <td><?php echo htmlspecialchars($patient_appt['patient_age']); ?></td>
-                            <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($patient_appt['registration_time']))); ?></td>
+                            <td><?php echo htmlspecialchars(format_datetime_for_display($patient_appt['registration_time'])); ?></td>
                             <td>
                                 <span class="status-<?php echo htmlspecialchars($patient_appt['appointment_status']); ?>">
                                     <?php 

@@ -37,7 +37,7 @@
                         <td><?php echo htmlspecialchars($category['name']); ?></td>
                         <td><?php echo nl2br(htmlspecialchars($category['description'] ?? '')); ?></td>
                         <td><?php echo (int)$category['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
-                        <td><?php echo htmlspecialchars(date('Y-m-d H:i', strtotime($category['created_at']))); ?></td>
+                        <td><?php echo htmlspecialchars(format_datetime_for_display($category['created_at'])); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_drug_category&id=<?php echo $category['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_drug_category_action&id=<?php echo $category['id']; ?>"
