@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本13 - 添加民族和职业下拉选择)
+// 描述: 挂号收费主界面 (版本14 - 添加民族、职业、费用类别下拉选择)
 
 // 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
@@ -17,11 +17,12 @@ $id_card_val = '';
 $name_val = '';
 $age_val = '';
 $gender_val = '';
-$ethnicity_val = ''; // 新增：民族
+$ethnicity_val = ''; 
+$fee_category_val = ''; // 新增：费用类别
 $address_val = '';
 $marital_status_val = '';
 $phone_number_val = '';
-$occupation_val = ''; // 职业
+$occupation_val = ''; 
 $work_unit_val = '';
 $id_card_search_val = ''; 
 $selected_department_id = null;
@@ -33,11 +34,12 @@ if ($patient_data_from_search) {
     $name_val = $patient_data_from_search['name'] ?? '';
     $age_val = $patient_data_from_search['age'] ?? '';
     $gender_val = $patient_data_from_search['gender'] ?? '';
-    $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; // 获取民族
+    $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; 
+    $fee_category_val = $patient_data_from_search['fee_category'] ?? ''; // 获取费用类别
     $address_val = $patient_data_from_search['address'] ?? '';
     $marital_status_val = $patient_data_from_search['marital_status'] ?? '';
     $phone_number_val = $patient_data_from_search['phone_number'] ?? '';
-    $occupation_val = $patient_data_from_search['occupation'] ?? ''; // 获取职业
+    $occupation_val = $patient_data_from_search['occupation'] ?? ''; 
     $work_unit_val = $patient_data_from_search['work_unit'] ?? '';
     $id_card_search_val = $patient_data_from_search['id_card_number'] ?? ''; 
     $selected_department_id = null; 
@@ -47,11 +49,12 @@ if ($patient_data_from_search) {
     $name_val = $form_input_from_session['name'] ?? '';
     $age_val = $form_input_from_session['age'] ?? '';
     $gender_val = $form_input_from_session['gender'] ?? '';
-    $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; // 回填民族
+    $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; 
+    $fee_category_val = $form_input_from_session['fee_category'] ?? ''; // 回填费用类别
     $address_val = $form_input_from_session['address'] ?? '';
     $marital_status_val = $form_input_from_session['marital_status'] ?? '';
     $phone_number_val = $form_input_from_session['phone_number'] ?? '';
-    $occupation_val = $form_input_from_session['occupation'] ?? ''; // 回填职业
+    $occupation_val = $form_input_from_session['occupation'] ?? ''; 
     $work_unit_val = $form_input_from_session['work_unit'] ?? '';
     $id_card_search_val = $form_input_from_session['id_card_number_search'] ?? $id_card_val; 
     $selected_department_id = $form_input_from_session['department_id_to_register'] ?? null;
@@ -65,12 +68,13 @@ if ($patient_data_from_search) {
 // 在所有变量都已从会话中读取并赋值后，再清除一次性的会话数据
 unset($_SESSION['form_input_data'], $_SESSION['searched_patient_data'], $_SESSION['id_card_to_autofill_on_new']);
 
-// $departments, $ethnicities, $occupations, $marital_statuses, $genders 变量由控制器通过 extract($page_data_for_view) 传递
+// $departments, $ethnicities, $occupations, $marital_statuses_options, $gender_options, $fee_categories 由控制器传递
 $departments = $departments ?? []; 
 $ethnicities = $ethnicities ?? [];
 $occupations = $occupations ?? [];
-$marital_statuses_options = $marital_statuses ?? []; // 重命名以避免与 $marital_status_val 冲突
-$gender_options = $genders ?? []; // 重命名以避免与 $gender_val 冲突
+$marital_statuses_options = $marital_statuses_options ?? [];
+$gender_options = $gender_options ?? [];
+$fee_categories = $fee_categories ?? []; // 接收费用类别列表
 
 $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 $page_title = $page_title ?? '患者挂号登记'; 
@@ -140,6 +144,18 @@ $page_title = $page_title ?? '患者挂号登记';
                             <?php foreach ($ethnicities as $ethnicity_item): ?>
                                 <option value="<?php echo htmlspecialchars($ethnicity_item); ?>" <?php echo ($ethnicity_val === $ethnicity_item) ? 'selected' : ''; ?>>
                                     <?php echo htmlspecialchars($ethnicity_item); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label for="fee_category">费用类别 <span class="required">*</span></label> <select id="fee_category" name="fee_category" class="form-control" required>
+                        <option value="">--请选择费用类别--</option>
+                        <?php if (!empty($fee_categories)): ?>
+                            <?php foreach ($fee_categories as $category_item): ?>
+                                <option value="<?php echo htmlspecialchars($category_item); ?>" <?php echo ($fee_category_val === $category_item) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($category_item); ?>
                                 </option>
                             <?php endforeach; ?>
                         <?php endif; ?>

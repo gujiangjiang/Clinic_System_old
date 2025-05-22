@@ -1,22 +1,19 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本17 - 更新 options_data.php 的加载路径)
+// 描述: 挂号收费模块的控制器 (版本18 - 添加费用类别处理逻辑)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php'; 
 
-// 修改 options_data.php 的加载路径
-// 原路径: __DIR__ . '/../config/options_data.php'
-// 新路径: __DIR__ . '/../../config/options_data.php' (假设 ReceptionController.php 在 app/controllers/ 目录下)
-$options_data_file = __DIR__ . '/../../config/options_data.php'; // 指向项目根目录下的 config 文件夹
+// 加载选项数据
+$options_data_file = __DIR__ . '/../../config/options_data.php'; 
 if (file_exists($options_data_file)) {
     $all_options = require $options_data_file;
 } else {
-    // 如果文件不存在，提供一个空的回退，并记录错误
-    error_log("CRITICAL: Options data file not found at " . $options_data_file . ". Please ensure it's in the project's root config/ directory.");
-    $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => []];
+    error_log("CRITICAL: Options data file not found at " . $options_data_file);
+    $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => [], 'fee_categories' => []]; // 添加 fee_categories 回退
 }
 
 
@@ -25,7 +22,7 @@ if (file_exists($options_data_file)) {
  * @param PDO $pdo
  */
 function reception_register_form(PDO $pdo): void {
-    global $all_options; // 使用全局加载的选项数据
+    global $all_options; 
 
     $page_title = "患者挂号登记";
     
@@ -42,14 +39,16 @@ function reception_register_form(PDO $pdo): void {
     $occupations = $all_options['occupations'] ?? [];
     $marital_statuses = $all_options['marital_statuses'] ?? [];
     $genders = $all_options['genders'] ?? [];
-    
+    $fee_categories = $all_options['fee_categories'] ?? []; // 获取费用类别
+
     $page_data_for_view = [
         'departments' => $departments, 
         'page_title' => $page_title,
         'ethnicities' => $ethnicities, 
         'occupations' => $occupations, 
-        'marital_statuses_options' => $marital_statuses, // 确保视图中使用此变量名
-        'gender_options' => $genders         // 确保视图中使用此变量名
+        'marital_statuses_options' => $marital_statuses, 
+        'gender_options' => $genders,
+        'fee_categories' => $fee_categories // 传递费用类别列表给视图
     ];
 
     extract($page_data_for_view); 
@@ -111,6 +110,7 @@ function reception_process_registration(PDO $pdo): void {
     $department_id_to_register = !empty($_POST['department_id_to_register']) ? (int)$_POST['department_id_to_register'] : null;
     $ethnicity = trim($_POST['ethnicity'] ?? '') ?: null; 
     $occupation = trim($_POST['occupation'] ?? '') ?: null; 
+    $fee_category = trim($_POST['fee_category'] ?? '') ?: null; // 获取费用类别
 
     $_SESSION['form_input_data'] = $_POST; 
 
@@ -124,6 +124,13 @@ function reception_process_registration(PDO $pdo): void {
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
+    // 费用类别也可以设为必填项，如果业务需要
+    // if (empty($fee_category)) {
+    //     $_SESSION['appointment_error_message'] = "费用类别为必填项。";
+    //     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+    //     exit;
+    // }
+
 
     $patientData = [
         'id_card_number' => $id_card_number ?: null, 
@@ -131,6 +138,7 @@ function reception_process_registration(PDO $pdo): void {
         'age' => $age, 
         'gender' => $gender,
         'ethnicity' => $ethnicity, 
+        'fee_category' => $fee_category, // 添加费用类别到患者数据
         'address' => trim($_POST['address'] ?? '') ?: null, 
         'marital_status' => !empty(trim($_POST['marital_status'] ?? '')) ? trim($_POST['marital_status']) : null, 
         'phone_number' => trim($_POST['phone_number'] ?? '') ?: null, 
