@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本19 - 允许修改已完成的影像报告)
+// 描述: 挂号/就诊记录模型 (版本20 - 添加检查当日同科室是否已挂号的函数)
 
 /**
  * 生成新的门诊号。
@@ -23,6 +23,48 @@ function generateNewOutpatientId(PDO $pdo): string {
 }
 
 /**
+ * 检查指定患者（通过身份证号）在指定日期是否已在指定科室挂号。
+ * 只检查状态不是 'cancelled' 或 'refunded' 的有效预约。
+ * @param PDO $pdo
+ * @param string $idCardNumber 患者身份证号
+ * @param int $departmentId 科室ID
+ * @param string $date 日期，格式 'Y-m-d'
+ * @return bool 如果已存在返回true，否则返回false。
+ */
+function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $departmentId, string $date): bool {
+    try {
+        // 首先通过身份证号找到患者ID
+        $stmt_patient = $pdo->prepare("SELECT id FROM patients WHERE id_card_number = ? LIMIT 1");
+        $stmt_patient->execute([$idCardNumber]);
+        $patient = $stmt_patient->fetch(PDO::FETCH_ASSOC);
+
+        if (!$patient) {
+            return false; // 患者不存在，自然没有挂号记录
+        }
+        $patient_id = $patient['id'];
+
+        // 然后检查该患者在指定日期和科室是否有有效的挂号记录
+        $sql = "SELECT COUNT(*) 
+                FROM appointments 
+                WHERE patient_id = :patient_id 
+                  AND department_id = :department_id 
+                  AND appointment_date = :appointment_date
+                  AND status NOT IN ('cancelled', 'refunded')"; // 只考虑未取消或未退费的挂号
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':patient_id' => $patient_id,
+            ':department_id' => $departmentId,
+            ':appointment_date' => $date
+        ]);
+        return $stmt->fetchColumn() > 0;
+    } catch (PDOException $e) {
+        error_log("检查已存在挂号记录失败: " . $e->getMessage());
+        return false; // 发生错误时，保守起见可以返回false，或者抛出异常让上层处理
+    }
+}
+
+
+/**
  * 创建新的挂号记录。
  * @param PDO $pdo
  * @param array $appointmentData (patient_id, department_id, registered_by_user_id)
@@ -37,7 +79,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $full_outpatient_id = generateNewOutpatientId($pdo);
         $outpatient_id_prefix = substr($full_outpatient_id, 0, 6);
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
-        $appointment_date = date('Y-m-d');
+        $appointment_date = date('Y-m-d'); // 挂号日期默认为当天
 
         $sql = "INSERT INTO appointments 
                     (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status)

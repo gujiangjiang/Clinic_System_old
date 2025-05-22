@@ -1,19 +1,19 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本18 - 添加费用类别处理逻辑)
+// 描述: 挂号收费模块的控制器 (版本19 - 实现同身份证同科室同日限挂一次号逻辑)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php'; 
 
-// 加载选项数据
+// 加载选项数据 (确保路径正确，指向项目根目录下的 config 文件夹)
 $options_data_file = __DIR__ . '/../../config/options_data.php'; 
 if (file_exists($options_data_file)) {
     $all_options = require $options_data_file;
 } else {
     error_log("CRITICAL: Options data file not found at " . $options_data_file);
-    $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => [], 'fee_categories' => []]; // 添加 fee_categories 回退
+    $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => [], 'fee_categories' => []];
 }
 
 
@@ -37,10 +37,10 @@ function reception_register_form(PDO $pdo): void {
     
     $ethnicities = $all_options['ethnicities'] ?? [];
     $occupations = $all_options['occupations'] ?? [];
-    $marital_statuses = $all_options['marital_statuses'] ?? [];
-    $genders = $all_options['genders'] ?? [];
-    $fee_categories = $all_options['fee_categories'] ?? []; // 获取费用类别
-
+    $marital_statuses = $all_options['marital_statuses'] ?? []; // 在视图中应使用 $marital_statuses_options
+    $genders = $all_options['genders'] ?? [];                 // 在视图中应使用 $gender_options
+    $fee_categories = $all_options['fee_categories'] ?? [];
+    
     $page_data_for_view = [
         'departments' => $departments, 
         'page_title' => $page_title,
@@ -48,7 +48,7 @@ function reception_register_form(PDO $pdo): void {
         'occupations' => $occupations, 
         'marital_statuses_options' => $marital_statuses, 
         'gender_options' => $genders,
-        'fee_categories' => $fee_categories // 传递费用类别列表给视图
+        'fee_categories' => $fee_categories 
     ];
 
     extract($page_data_for_view); 
@@ -110,7 +110,7 @@ function reception_process_registration(PDO $pdo): void {
     $department_id_to_register = !empty($_POST['department_id_to_register']) ? (int)$_POST['department_id_to_register'] : null;
     $ethnicity = trim($_POST['ethnicity'] ?? '') ?: null; 
     $occupation = trim($_POST['occupation'] ?? '') ?: null; 
-    $fee_category = trim($_POST['fee_category'] ?? '') ?: null; // 获取费用类别
+    $fee_category = trim($_POST['fee_category'] ?? '') ?: null; 
 
     $_SESSION['form_input_data'] = $_POST; 
 
@@ -125,11 +125,26 @@ function reception_process_registration(PDO $pdo): void {
         exit;
     }
     // 费用类别也可以设为必填项，如果业务需要
-    // if (empty($fee_category)) {
-    //     $_SESSION['appointment_error_message'] = "费用类别为必填项。";
-    //     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
-    //     exit;
-    // }
+    if (empty($fee_category)) { // 假设费用类别是必填
+        $_SESSION['appointment_error_message'] = "费用类别为必填项。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+        exit;
+    }
+
+    // 新增：检查同一身份证号、同一科室、当日是否已挂号
+    if (!empty($id_card_number) && $department_id_to_register !== null) {
+        if (function_exists('checkExistingAppointmentToday')) {
+            $today_date = date('Y-m-d');
+            if (checkExistingAppointmentToday($pdo, $id_card_number, $department_id_to_register, $today_date)) {
+                $_SESSION['appointment_error_message'] = "该患者今日已在此科室挂号，请勿重复挂号。如需挂其他科室，请选择不同科室。";
+                header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+                exit;
+            }
+        } else {
+            error_log("ReceptionController: CRITICAL - checkExistingAppointmentToday 函数未找到。无法执行重复挂号检查。");
+            // 根据业务决定是否继续，或提示系统错误
+        }
+    }
 
 
     $patientData = [
@@ -138,7 +153,7 @@ function reception_process_registration(PDO $pdo): void {
         'age' => $age, 
         'gender' => $gender,
         'ethnicity' => $ethnicity, 
-        'fee_category' => $fee_category, // 添加费用类别到患者数据
+        'fee_category' => $fee_category, 
         'address' => trim($_POST['address'] ?? '') ?: null, 
         'marital_status' => !empty(trim($_POST['marital_status'] ?? '')) ? trim($_POST['marital_status']) : null, 
         'phone_number' => trim($_POST['phone_number'] ?? '') ?: null, 
