@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本11 - 添加处方明细表 prescription_details)
+// 描述: 数据库连接和初始化辅助函数 (版本12 - 添加 vital_signs 表)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -25,7 +25,7 @@ function get_pdo_connection() {
                 // 简化迁移：如果核心表存在，尝试添加新列/表
                 $pdo_instance->beginTransaction();
                 try {
-                    // 检查并添加 settings 表的列
+                    // 检查 settings 表的列
                     $columns_settings = $pdo_instance->query("PRAGMA table_info(settings)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('updated_at', $columns_settings)) $pdo_instance->exec("ALTER TABLE settings ADD COLUMN updated_at TEXT DEFAULT CURRENT_TIMESTAMP");
                     if (!in_array('copyright_text', $columns_settings)) {
@@ -35,29 +35,32 @@ function get_pdo_connection() {
                         $pdo_instance->exec("ALTER TABLE settings ADD COLUMN copyright_text TEXT NULLABLE DEFAULT '" . $default_copyright . "'");
                     }
 
-                    // 检查并创建 doctor_departments 表
+                    // 检查 doctor_departments 表
                     $stmt_doc_dept_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='doctor_departments'");
                     if ($stmt_doc_dept_check->fetch() === false) {
                         $pdo_instance->exec(" CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
                     }
                     
-                    // 检查并添加 appointments 表的列
+                    // 检查 appointments 表的退费相关字段
                     $columns_appt = $pdo_instance->query("PRAGMA table_info(appointments)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('payment_status', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN payment_status TEXT DEFAULT 'pending'");
                     if (!in_array('refunded_at', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN refunded_at TEXT NULLABLE");
                     if (!in_array('refunded_by_user_id', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN refunded_by_user_id INTEGER NULLABLE REFERENCES users(id) ON DELETE SET NULL");
 
-                    // 检查并为检查检验项目添加价格字段
+                    // 为检查检验项目添加价格字段 (如果不存在)
                     $columns_lab_items = $pdo_instance->query("PRAGMA table_info(lab_test_items)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('price', $columns_lab_items)) $pdo_instance->exec("ALTER TABLE lab_test_items ADD COLUMN price REAL DEFAULT 0.00");
+                    
                     $columns_img_items = $pdo_instance->query("PRAGMA table_info(imaging_exam_items)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('price', $columns_img_items)) $pdo_instance->exec("ALTER TABLE imaging_exam_items ADD COLUMN price REAL DEFAULT 0.00");
+                    
                     $cols_ordered_lab = $pdo_instance->query("PRAGMA table_info(ordered_lab_tests)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('price_at_order', $cols_ordered_lab)) $pdo_instance->exec("ALTER TABLE ordered_lab_tests ADD COLUMN price_at_order REAL DEFAULT 0.00");
+                    
                     $cols_ordered_img = $pdo_instance->query("PRAGMA table_info(ordered_imaging_exams)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('price_at_order', $cols_ordered_img)) $pdo_instance->exec("ALTER TABLE ordered_imaging_exams ADD COLUMN price_at_order REAL DEFAULT 0.00");
 
-                    // 检查并创建药品相关表
+                    // 检查药品相关表是否存在，不存在则创建
                     $stmt_drug_cat_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='drug_categories'");
                     if ($stmt_drug_cat_check->fetch() === false) {
                          $pdo_instance->exec("CREATE TABLE drug_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, description TEXT NULLABLE, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
@@ -70,25 +73,36 @@ function get_pdo_connection() {
                     // 检查并创建 prescription_details 表
                     $stmt_presc_details_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='prescription_details'");
                     if ($stmt_presc_details_check->fetch() === false) {
+                        $pdo_instance->exec("CREATE TABLE prescription_details (id INTEGER PRIMARY KEY AUTOINCREMENT, prescription_id INTEGER NOT NULL, drug_id INTEGER NOT NULL, drug_name_at_order TEXT NOT NULL, strength_at_order TEXT NULLABLE, quantity INTEGER NOT NULL, unit_at_order TEXT NULLABLE, price_at_order REAL NOT NULL, dosage TEXT NULLABLE, frequency TEXT NULLABLE, route TEXT NULLABLE, notes TEXT NULLABLE, FOREIGN KEY (prescription_id) REFERENCES prescriptions(id) ON DELETE CASCADE, FOREIGN KEY (drug_id) REFERENCES drugs(id) ON DELETE RESTRICT )");
+                    }
+
+                    // 检查并创建 vital_signs 表
+                    $stmt_vitals_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='vital_signs'");
+                    if ($stmt_vitals_check->fetch() === false) {
                         $pdo_instance->exec("
-                            CREATE TABLE prescription_details (
+                            CREATE TABLE vital_signs (
                                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                prescription_id INTEGER NOT NULL, -- 外键关联到 prescriptions 表
-                                drug_id INTEGER NOT NULL,         -- 外键关联到 drugs 表
-                                drug_name TEXT NOT NULL,          -- 开具时的药品名 (冗余，但方便显示)
-                                strength TEXT NULLABLE,           -- 开具时的规格 (冗余)
-                                quantity INTEGER NOT NULL,        -- 数量
-                                unit TEXT NULLABLE,               -- 单位 (如 盒、瓶、片)
-                                price_at_order REAL NOT NULL,     -- 开具时的单价
-                                dosage TEXT NULLABLE,             -- 用法：单次剂量 (如 1片, 10mg)
-                                frequency TEXT NULLABLE,          -- 频次 (如 Tid, Bid)
-                                route TEXT NULLABLE,              -- 给药途径 (如 口服)
-                                notes TEXT NULLABLE,              -- 医嘱备注
-                                FOREIGN KEY (prescription_id) REFERENCES prescriptions(id) ON DELETE CASCADE,
-                                FOREIGN KEY (drug_id) REFERENCES drugs(id) ON DELETE RESTRICT 
+                                appointment_id INTEGER NOT NULL,
+                                patient_id INTEGER NOT NULL,
+                                recorded_by_nurse_id INTEGER NOT NULL,
+                                recorded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                                temperature REAL NULLABLE,      -- 体温 (摄氏度)
+                                bp_systolic INTEGER NULLABLE,   -- 收缩压 (mmHg)
+                                bp_diastolic INTEGER NULLABLE,  -- 舒张压 (mmHg)
+                                heart_rate INTEGER NULLABLE,    -- 心率 (次/分钟)
+                                respiratory_rate INTEGER NULLABLE, -- 呼吸频率 (次/分钟)
+                                height REAL NULLABLE,           -- 身高 (cm)
+                                weight REAL NULLABLE,           -- 体重 (kg)
+                                oxygen_saturation REAL NULLABLE, -- 血氧饱和度 (%)
+                                notes TEXT NULLABLE,            -- 备注
+                                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                                updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                                FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE,
+                                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,
+                                FOREIGN KEY (recorded_by_nurse_id) REFERENCES users(id) ON DELETE RESTRICT
                             )
                         ");
-                        error_log("数据库迁移：已创建 prescription_details 表。");
+                        error_log("数据库迁移：已创建 vital_signs 表。");
                     }
                     
                     $pdo_instance->commit();
@@ -112,7 +126,7 @@ function initialize_database_schema(PDO $pdo) {
         $tables_to_drop = ['notifications', 'prescription_details', 'prescriptions', 'ordered_imaging_exams', 'ordered_lab_tests', 
                            'imaging_exam_items', 'imaging_exam_categories', 'lab_test_items', 'lab_test_categories',
                            'medical_records', 'appointments', 'patients', 'doctor_departments', 'users', 
-                           'departments', 'settings', 'drugs', 'drug_categories'];
+                           'departments', 'settings', 'drugs', 'drug_categories', 'vital_signs' /* 新增 */];
         foreach($tables_to_drop as $table){
             $pdo->exec("DROP TABLE IF EXISTS {$table}");
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at");
@@ -182,12 +196,37 @@ function initialize_database_schema(PDO $pdo) {
         // Notifications
         $pdo->exec("CREATE TABLE notifications ( id INTEGER PRIMARY KEY AUTOINCREMENT, user_id_receiver INTEGER NOT NULL, message TEXT NOT NULL, related_entity_type TEXT NULLABLE, related_entity_id INTEGER NULLABLE, is_read INTEGER DEFAULT 0, created_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (user_id_receiver) REFERENCES users(id) ON DELETE CASCADE ) ");
 
+        // 新增：生命体征表 (vital_signs)
+        $pdo->exec("
+            CREATE TABLE vital_signs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                appointment_id INTEGER NOT NULL,      -- 关联到某次就诊
+                patient_id INTEGER NOT NULL,          -- 关联到患者
+                recorded_by_nurse_id INTEGER NOT NULL, -- 记录的护士ID
+                recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, -- 记录时间
+                temperature REAL NULLABLE,            -- 体温 (摄氏度)
+                bp_systolic INTEGER NULLABLE,         -- 收缩压 (mmHg)
+                bp_diastolic INTEGER NULLABLE,        -- 舒张压 (mmHg)
+                heart_rate INTEGER NULLABLE,          -- 心率 (次/分钟)
+                respiratory_rate INTEGER NULLABLE,    -- 呼吸频率 (次/分钟)
+                height REAL NULLABLE,                 -- 身高 (cm)
+                weight REAL NULLABLE,                 -- 体重 (kg)
+                oxygen_saturation REAL NULLABLE,      -- 血氧饱和度 (%)
+                notes TEXT NULLABLE,                  -- 备注
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, -- 记录创建时间 (与recorded_at可能相同或略有差异)
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP, -- 记录更新时间 (如果允许修改)
+                FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE,
+                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE,
+                FOREIGN KEY (recorded_by_nurse_id) REFERENCES users(id) ON DELETE RESTRICT
+            )
+        ");
+
         $tables_with_updated_at = [
             'users', 'departments', 'patients', 'appointments',
             'medical_records', 'lab_test_items', 'imaging_exam_items',
             'ordered_lab_tests', 'ordered_imaging_exams', 'prescriptions', 'prescription_details',
             'lab_test_categories', 'imaging_exam_categories', 'settings',
-            'drug_categories', 'drugs'
+            'drug_categories', 'drugs', 'vital_signs' // 新增表也加入触发器
         ];
         foreach ($tables_with_updated_at as $table) {
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at");

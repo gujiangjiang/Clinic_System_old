@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本29 - 添加药房路由和导航)
+// 描述: 应用程序主入口文件 (版本30 - 添加护士站路由和导航)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -13,7 +13,8 @@ require_once __DIR__ . '/../app/controllers/DoctorController.php';
 require_once __DIR__ . '/../app/controllers/DrugController.php';
 require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; 
 require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; 
-require_once __DIR__ . '/../app/controllers/PharmacistController.php'; // 新增药房控制器
+require_once __DIR__ . '/../app/controllers/PharmacistController.php'; 
+require_once __DIR__ . '/../app/controllers/NurseController.php'; // 新增护士控制器
 
 $pdo = get_pdo_connection();
 if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
@@ -140,6 +141,10 @@ $current_user_id = get_current_user_id();
                     <?php if (user_has_role('pharmacist')): // 新增药房导航 ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" 
                                class="<?php echo (strpos($page, 'pharmacist_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">药房工作台</a></li>
+                    <?php endif; ?>
+                    <?php if (user_has_role('nurse')): // 新增护士站导航 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" 
+                               class="<?php echo (strpos($page, 'nurse_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">护士工作站</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
@@ -364,6 +369,23 @@ $current_user_id = get_current_user_id();
                             break;
                         default:
                             pharmacist_dashboard($pdo); // 默认到药房工作台
+                            break;
+                    }
+                } elseif (user_has_role('nurse')) { // 新增护士站路由
+                    switch ($page) {
+                        case 'dashboard':
+                        case 'nurse_dashboard':
+                            nurse_dashboard($pdo);
+                            break;
+                        case 'nurse_patient_record':
+                            nurse_patient_record_page($pdo);
+                            break;
+                        case 'nurse_save_vital_signs_action':
+                            nurse_save_vital_signs_action($pdo);
+                            break;
+                        // 后续添加其他护士操作路由
+                        default:
+                            nurse_dashboard($pdo); // 默认到护士工作台
                             break;
                     }
                 }
