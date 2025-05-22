@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Setting.php
-// 描述: 系统设置相关的数据库操作 (版本2 - 添加 getAdminLoginSettings)
+// 描述: 系统设置相关的数据库操作 (版本3 - 确保更新 hospital_logo_path)
 
 /**
  * 获取系统设置。
@@ -33,7 +33,7 @@ function updateSystemSettings(PDO $pdo, array $data): bool {
         $fields[] = 'hospital_name = :hospital_name';
         $params[':hospital_name'] = trim($data['hospital_name']);
     }
-    if (array_key_exists('hospital_secondary_name', $data)) { // 允许设置为空
+    if (array_key_exists('hospital_secondary_name', $data)) { 
         $fields[] = 'hospital_secondary_name = :hospital_secondary_name';
         $params[':hospital_secondary_name'] = trim($data['hospital_secondary_name']);
     }
@@ -41,22 +41,35 @@ function updateSystemSettings(PDO $pdo, array $data): bool {
         $fields[] = 'timezone = :timezone';
         $params[':timezone'] = $data['timezone'];
     }
-    if (array_key_exists('copyright_text', $data)) { // 允许设置为空
+    if (array_key_exists('copyright_text', $data)) { 
         $fields[] = 'copyright_text = :copyright_text';
         $params[':copyright_text'] = trim($data['copyright_text']);
     }
-    // hospital_logo_path 通常通过单独的文件上传逻辑处理，这里不直接更新路径字符串
-    // initial_setup_complete 通常在 setup_admin.php 中处理
+    // 新增：处理 hospital_logo_path
+    if (array_key_exists('hospital_logo_path', $data)) {
+        $fields[] = 'hospital_logo_path = :hospital_logo_path';
+        // $data['hospital_logo_path'] 可以是文件名，也可以是 null (当移除LOGO时)
+        $params[':hospital_logo_path'] = $data['hospital_logo_path']; 
+    }
+    
+    // initial_setup_complete 通常在 setup_admin.php 中处理，这里不应被用户修改
+    // admin_username 和 admin_password_hash 通过专门的密码修改流程处理
 
     if (empty($fields)) {
-        return true; // 没有要更新的字段
+        // 没有有效的字段需要更新，但如果只是上传或移除了LOGO，而其他文本字段未变，
+        // 且 hospital_logo_path 已被正确加入 $fields，则不应返回true。
+        // 只有当 $settingsDataToUpdate 传递给此函数时，它至少应包含一个要更新的字段。
+        // 如果 $fields 为空，意味着传递的 $data 中没有可识别的要更新的键。
+        error_log("updateSystemSettings: 没有有效的字段需要更新。传入数据: " . print_r($data, true));
+        return false; // 或者根据业务逻辑，如果允许只更新LOGO而不修改其他文本，则此检查可能需要调整
     }
 
-    // 总是更新 updated_at (如果使用数据库触发器，则不需要这行)
-    // 如果不使用触发器，则需要在此处添加 'updated_at = CURRENT_TIMESTAMP' 或PHP生成的UTC时间
-    // $fields[] = 'updated_at = CURRENT_TIMESTAMP'; // 或者使用 get_utc_now_string()
+    // updated_at 由数据库触发器自动更新 (如果已配置)
+    // 如果没有触发器，则应在此处添加:
+    // $fields[] = 'updated_at = :updated_at';
+    // $params[':updated_at'] = get_utc_now_string(); // 假设有 get_utc_now_string() 辅助函数
 
-    $sql = "UPDATE settings SET " . implode(', ', $fields) . " WHERE id = 1"; // 假设设置总是在 id=1
+    $sql = "UPDATE settings SET " . implode(', ', $fields) . " WHERE id = 1"; 
     
     try {
         $stmt = $pdo->prepare($sql);
@@ -69,17 +82,13 @@ function updateSystemSettings(PDO $pdo, array $data): bool {
 
 /**
  * 获取管理员登录设置 (用户名和密码哈希)。
- * 这是专门为管理员密码修改功能添加的。
  * @param PDO $pdo PDO数据库连接对象。
  * @return array|false 返回包含 admin_username 和 admin_password_hash 的数组，或失败时返回false。
  */
 function getAdminLoginSettings(PDO $pdo) {
     try {
-        // 假设 settings 表中 admin_username 是固定的 'admin'，或者可以从配置中读取
-        // 这里我们直接查询 admin_username 和 admin_password_hash
-        $stmt = $pdo->prepare("SELECT admin_username, admin_password_hash FROM settings WHERE admin_username = :admin_username LIMIT 1");
-        // 使用常量 SUPER_ADMIN_USERNAME (应在 config/app.php 定义)
         $admin_username_const = defined('SUPER_ADMIN_USERNAME') ? SUPER_ADMIN_USERNAME : 'admin';
+        $stmt = $pdo->prepare("SELECT admin_username, admin_password_hash FROM settings WHERE admin_username = :admin_username LIMIT 1");
         $stmt->execute([':admin_username' => $admin_username_const]);
         $settings = $stmt->fetch(PDO::FETCH_ASSOC);
         return $settings === false ? false : $settings;
@@ -91,7 +100,6 @@ function getAdminLoginSettings(PDO $pdo) {
 
 /**
  * 更新管理员在 settings 表中的密码哈希。
- * 这个函数在 setup_admin.php 和管理员修改自身密码时都会用到。
  * @param PDO $pdo
  * @param string $adminUsername
  * @param string $newPasswordHash

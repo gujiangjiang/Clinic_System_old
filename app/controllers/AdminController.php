@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/AdminController.php
-// 描述: 管理员模块的控制器 (版本8 - 包含所有管理员功能，包括系统设置)
+// 描述: 管理员模块的控制器 (版本15 - 清理系统设置中LOGO处理的调试日志)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Department.php';
@@ -12,7 +12,7 @@ require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/DrugCategory.php';
 require_once __DIR__ . '/../models/Drug.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
-require_once __DIR__ . '/../helpers/database_helper.php'; // 可能不需要，但以防万一
+require_once __DIR__ . '/../helpers/database_helper.php'; 
 
 /**
  * 显示管理员仪表盘。
@@ -55,7 +55,7 @@ function admin_add_user_form(PDO $pdo): void {
     if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
     $page_title = "添加新用户";
     $departments = [];
-    if (function_exists('getAllDepartments')) {
+    if(function_exists('getAllDepartments')){
         $departments = getAllDepartments($pdo, true); 
     }
     $roles = defined('USER_ROLES') ? USER_ROLES : []; 
@@ -355,7 +355,7 @@ function admin_system_settings_form(PDO $pdo): void {
     }
     $page_title = "系统设置";
     $settings = null;
-    if (function_exists('getSystemSettings')) { // 来自 Setting.php
+    if (function_exists('getSystemSettings')) { 
         $settings = getSystemSettings($pdo);
     } else {
         $_SESSION['error_message'] = "无法加载系统设置，模型函数缺失。";
@@ -374,7 +374,7 @@ function admin_system_settings_form(PDO $pdo): void {
         }
     }
     $timezones = DateTimeZone::listIdentifiers(DateTimeZone::ALL);
-    require_once __DIR__ . '/../views/admin/system_settings_view.php'; // 使用正确的视图文件名
+    require_once __DIR__ . '/../views/admin/system_settings_view.php'; 
 }
 
 /**
@@ -388,72 +388,109 @@ function admin_update_system_settings_action(PDO $pdo): void {
         exit;
     }
 
-    $settingsData = [
+    $settingsDataToUpdate = [ 
         'hospital_name' => trim($_POST['hospital_name'] ?? ''),
         'hospital_secondary_name' => trim($_POST['hospital_secondary_name'] ?? ''),
         'timezone' => $_POST['timezone'] ?? 'Asia/Shanghai',
         'copyright_text' => trim($_POST['copyright_text'] ?? ''),
     ];
 
-    $upload_dir = __DIR__ . '/../../public/storage/uploads/logos/';
-    if (!is_dir($upload_dir)) {
-        if(!mkdir($upload_dir, 0755, true)){
-            $_SESSION['error_message'] = "创建LOGO上传目录失败，请检查权限。路径：" . $upload_dir;
+    $upload_dir = defined('LOGO_UPLOAD_DIR') ? LOGO_UPLOAD_DIR : realpath(__DIR__ . '/../../public/storage/uploads/logos/');
+    if (!$upload_dir || !is_dir($upload_dir)) { // 确保目录存在且可读
+        if(!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)){ // 尝试创建，如果失败则报错
+            $_SESSION['error_message'] = "LOGO上传目录配置错误或无法创建：" . htmlspecialchars($upload_dir ?? '路径未定义');
+            error_log("AdminController: LOGO upload directory is invalid or not creatable: " . ($upload_dir ?? 'NOT SET'));
             header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
             exit;
         }
     }
-    $current_logo_path = $_POST['current_logo_path'] ?? null; 
+    $upload_dir = rtrim($upload_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR; // 规范化路径
 
+    $current_logo_filename_from_form = $_POST['current_logo_path'] ?? null; 
+    $logo_path_to_save_in_db = $current_logo_filename_from_form; 
+    $logo_file_action_occurred = false; 
+    $new_logo_uploaded_successfully = false;
+
+    // 1. 处理新LOGO上传
     if (isset($_FILES['hospital_logo']) && $_FILES['hospital_logo']['error'] === UPLOAD_ERR_OK) {
+        $logo_file_action_occurred = true; 
         $file_tmp_path = $_FILES['hospital_logo']['tmp_name'];
-        $file_name = basename($_FILES['hospital_logo']['name']);
-        $file_ext_parts = explode('.', $file_name);
-        $file_ext = strtolower(end($file_ext_parts));
+        $file_name_original = basename($_FILES['hospital_logo']['name']);
+        $file_ext = strtolower(pathinfo($file_name_original, PATHINFO_EXTENSION));
         $allowed_extensions = ['jpg', 'jpeg', 'png', 'gif', 'svg'];
         $max_file_size = 2 * 1024 * 1024; 
 
         if (!in_array($file_ext, $allowed_extensions)) {
-            $_SESSION['error_message'] = "LOGO上传失败：只允许 JPG, JPEG, PNG, GIF, SVG 文件类型。";
+            $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " LOGO上传失败：只允许 JPG, JPEG, PNG, GIF, SVG 文件类型。";
         } elseif ($_FILES['hospital_logo']['size'] > $max_file_size) {
-            $_SESSION['error_message'] = "LOGO上传失败：文件大小不能超过 2MB。";
+            $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " LOGO上传失败：文件大小不能超过 2MB。";
         } else {
-            $new_file_name = uniqid('logo_', true) . '.' . $file_ext;
-            $destination_path = $upload_dir . $new_file_name;
+            $new_logo_filename = uniqid('logo_', true) . '.' . $file_ext;
+            $destination_path = $upload_dir . $new_logo_filename;
 
             if (move_uploaded_file($file_tmp_path, $destination_path)) {
-                if ($current_logo_path && file_exists($upload_dir . $current_logo_path) && $current_logo_path !== $new_file_name) {
-                    @unlink($upload_dir . $current_logo_path); 
+                $new_logo_uploaded_successfully = true;
+                if ($current_logo_filename_from_form && $current_logo_filename_from_form !== $new_logo_filename) {
+                    $old_logo_full_path = $upload_dir . $current_logo_filename_from_form;
+                    if (file_exists($old_logo_full_path)) {
+                        if (!unlink($old_logo_full_path)) {
+                            error_log("AdminController: 未能删除旧LOGO文件: " . $old_logo_full_path);
+                        }
+                    }
                 }
-                $settingsData['hospital_logo_path'] = $new_file_name; 
+                $logo_path_to_save_in_db = $new_logo_filename; 
             } else {
-                $_SESSION['error_message'] = "LOGO上传失败：移动文件时发生错误。请检查目录权限。";
+                $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " LOGO上传失败：移动文件时发生错误。";
             }
         }
-    } elseif (isset($_POST['remove_logo']) && $_POST['remove_logo'] == '1') {
-        if ($current_logo_path && file_exists($upload_dir . $current_logo_path)) {
-            @unlink($upload_dir . $current_logo_path);
+    } 
+    
+    // 2. 处理移除LOGO的请求 (只有在没有新LOGO成功上传时才执行此特定逻辑)
+    if (isset($_POST['remove_logo']) && $_POST['remove_logo'] == '1' && !$new_logo_uploaded_successfully) { 
+        $logo_file_action_occurred = true; 
+        if ($current_logo_filename_from_form) { 
+            $logo_to_delete_path = $upload_dir . $current_logo_filename_from_form;
+            if (file_exists($logo_to_delete_path)) {
+                if (!unlink($logo_to_delete_path)) {
+                     error_log("AdminController: 未能删除LOGO文件 (用户勾选移除): " . $logo_to_delete_path);
+                     $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " 无法删除旧的LOGO文件。";
+                }
+            }
+            $logo_path_to_save_in_db = null; // 无论物理删除是否成功，都将数据库路径设为null
+        } else { 
+             $logo_path_to_save_in_db = null; 
         }
-        $settingsData['hospital_logo_path'] = null; 
     }
 
-    if (empty($settingsData['hospital_name'])) {
-        $_SESSION['error_message'] = "医院名称不能为空。";
-    } else {
-        if (function_exists('updateSystemSettings')) { // 来自 Setting.php
-            if (updateSystemSettings($pdo, $settingsData)) {
-                $_SESSION['success_message'] = "系统设置更新成功！";
-                if (isset($settingsData['timezone'])) {
-                    $_SESSION['system_timezone'] = $settingsData['timezone']; 
+    if ($logo_file_action_occurred) {
+        $settingsDataToUpdate['hospital_logo_path'] = $logo_path_to_save_in_db;
+    }
+
+    if (empty($settingsDataToUpdate['hospital_name'])) {
+        $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " 医院名称不能为空。";
+    } 
+    
+    $db_update_success = false;
+    if (function_exists('updateSystemSettings')) { 
+        if (!empty($settingsDataToUpdate)) { 
+            if (updateSystemSettings($pdo, $settingsDataToUpdate)) {
+                $db_update_success = true;
+                if (empty($_SESSION['error_message'])) { 
+                     $_SESSION['success_message'] = "系统设置更新成功！";
+                } else { 
+                    $_SESSION['success_message'] = ($_SESSION['success_message'] ?? '') . " 部分文本设置可能已更新。";
                 }
             } else {
-                $_SESSION['error_message'] = "更新系统设置失败。";
+                $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " 更新系统设置数据库记录失败。";
             }
-        } else {
-             $_SESSION['error_message'] = "系统错误：无法更新设置，模型函数缺失。";
-             error_log("AdminController: updateSystemSettings function not found in Setting.php");
+        } elseif (empty($_SESSION['error_message'])) { 
+            $_SESSION['info_message'] = "没有需要更新的设置。";
         }
+    } else {
+         $_SESSION['error_message'] = ($_SESSION['error_message'] ?? '') . " 系统错误：无法更新设置，模型函数缺失。";
+         error_log("AdminController: updateSystemSettings function not found in Setting.php");
     }
+
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
     exit;
 }
