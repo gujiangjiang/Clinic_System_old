@@ -1,9 +1,8 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本12 - 修正会话变量unset时机以确保查询后正确自动填充)
+// 描述: 挂号收费主界面 (版本13 - 添加民族和职业下拉选择)
 
 // 从会话中获取可能由控制器设置的数据
-// 这些是一次性数据，在视图中使用后应被清除
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
 $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
 $id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null;
@@ -18,10 +17,11 @@ $id_card_val = '';
 $name_val = '';
 $age_val = '';
 $gender_val = '';
+$ethnicity_val = ''; // 新增：民族
 $address_val = '';
 $marital_status_val = '';
 $phone_number_val = '';
-$occupation_val = '';
+$occupation_val = ''; // 职业
 $work_unit_val = '';
 $id_card_search_val = ''; 
 $selected_department_id = null;
@@ -33,10 +33,11 @@ if ($patient_data_from_search) {
     $name_val = $patient_data_from_search['name'] ?? '';
     $age_val = $patient_data_from_search['age'] ?? '';
     $gender_val = $patient_data_from_search['gender'] ?? '';
+    $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; // 获取民族
     $address_val = $patient_data_from_search['address'] ?? '';
     $marital_status_val = $patient_data_from_search['marital_status'] ?? '';
     $phone_number_val = $patient_data_from_search['phone_number'] ?? '';
-    $occupation_val = $patient_data_from_search['occupation'] ?? '';
+    $occupation_val = $patient_data_from_search['occupation'] ?? ''; // 获取职业
     $work_unit_val = $patient_data_from_search['work_unit'] ?? '';
     $id_card_search_val = $patient_data_from_search['id_card_number'] ?? ''; 
     $selected_department_id = null; 
@@ -46,10 +47,11 @@ if ($patient_data_from_search) {
     $name_val = $form_input_from_session['name'] ?? '';
     $age_val = $form_input_from_session['age'] ?? '';
     $gender_val = $form_input_from_session['gender'] ?? '';
+    $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; // 回填民族
     $address_val = $form_input_from_session['address'] ?? '';
     $marital_status_val = $form_input_from_session['marital_status'] ?? '';
     $phone_number_val = $form_input_from_session['phone_number'] ?? '';
-    $occupation_val = $form_input_from_session['occupation'] ?? '';
+    $occupation_val = $form_input_from_session['occupation'] ?? ''; // 回填职业
     $work_unit_val = $form_input_from_session['work_unit'] ?? '';
     $id_card_search_val = $form_input_from_session['id_card_number_search'] ?? $id_card_val; 
     $selected_department_id = $form_input_from_session['department_id_to_register'] ?? null;
@@ -62,16 +64,15 @@ if ($patient_data_from_search) {
 
 // 在所有变量都已从会话中读取并赋值后，再清除一次性的会话数据
 unset($_SESSION['form_input_data'], $_SESSION['searched_patient_data'], $_SESSION['id_card_to_autofill_on_new']);
-// 消息也应该在使用后清除，这里先读取到局部变量，然后在HTML中显示后，控制器重定向时会话消息会被新的消息覆盖或自然消失
-// 或者在HTML显示后用JS清除，但更推荐在控制器动作完成后，如果不需要保留给下一次请求，就unset
 
-$gender_options = ['male' => '男', 'female' => '女', 'other' => '其他'];
-$marital_status_options = ['single' => '未婚', 'married' => '已婚', 'divorced' => '离异', 'widowed' => '丧偶', 'unknown' => '未知'];
-$is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
-
-// $departments 变量由控制器通过 extract($page_data_for_view) 传递
+// $departments, $ethnicities, $occupations, $marital_statuses, $genders 变量由控制器通过 extract($page_data_for_view) 传递
 $departments = $departments ?? []; 
-// $page_title 变量由控制器通过 extract($page_data_for_view) 传递
+$ethnicities = $ethnicities ?? [];
+$occupations = $occupations ?? [];
+$marital_statuses_options = $marital_statuses ?? []; // 重命名以避免与 $marital_status_val 冲突
+$gender_options = $genders ?? []; // 重命名以避免与 $gender_val 冲突
+
+$is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 $page_title = $page_title ?? '患者挂号登记'; 
 
 ?>
@@ -87,21 +88,21 @@ $page_title = $page_title ?? '患者挂号登记';
             </div>
             <button type="submit" class="btn btn-info btn-sm">查询患者</button>
         </form>
-        <?php if (isset($search_message_from_session)): // 使用从会话读取的变量 ?>
+        <?php if (isset($search_message_from_session)): ?>
             <div class="message <?php echo $search_message_from_session['type'] === 'error' ? 'error-message' : ($search_message_from_session['type'] === 'success' ? 'success-message' : 'info-message'); ?>" style="margin-top:10px;">
                 <?php echo htmlspecialchars($search_message_from_session['text']); ?>
             </div>
-            <?php unset($_SESSION['patient_search_message']); // 显示后立即清除 ?>
+            <?php unset($_SESSION['patient_search_message']); ?>
         <?php endif; ?>
     </fieldset>
 
     <?php if (isset($appointment_success_message_from_session)): ?>
         <div class="message success-message"><?php echo htmlspecialchars($appointment_success_message_from_session); ?></div>
-        <?php unset($_SESSION['appointment_success_message']); // 显示后立即清除 ?>
+        <?php unset($_SESSION['appointment_success_message']); ?>
     <?php endif; ?>
     <?php if (isset($appointment_error_message_from_session)): ?>
         <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); ?></div>
-        <?php unset($_SESSION['appointment_error_message']); // 显示后立即清除 ?>
+        <?php unset($_SESSION['appointment_error_message']); ?>
     <?php endif; ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form">
@@ -132,6 +133,19 @@ $page_title = $page_title ?? '患者挂号登记';
                     </select>
                 </div>
                 <div class="form-group">
+                    <label for="ethnicity">民族</label>
+                    <select id="ethnicity" name="ethnicity" class="form-control">
+                        <option value="">--请选择民族--</option>
+                        <?php if (!empty($ethnicities)): ?>
+                            <?php foreach ($ethnicities as $ethnicity_item): ?>
+                                <option value="<?php echo htmlspecialchars($ethnicity_item); ?>" <?php echo ($ethnicity_val === $ethnicity_item) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($ethnicity_item); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label for="phone_number">手机号码</label>
                     <input type="tel" id="phone_number" name="phone_number" value="<?php echo htmlspecialchars($phone_number_val); ?>" placeholder="输入手机号码">
                 </div>
@@ -139,22 +153,31 @@ $page_title = $page_title ?? '患者挂号登记';
                     <label for="marital_status">婚姻状况</label>
                     <select id="marital_status" name="marital_status">
                         <option value="">--选择--</option>
-                         <?php foreach($marital_status_options as $key => $value): ?>
+                         <?php foreach($marital_statuses_options as $key => $value): ?>
                             <option value="<?php echo $key; ?>" <?php echo ($marital_status_val === $key) ? 'selected' : ''; ?>><?php echo $value; ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="form-group form-group-full-width-reception">
-                    <label for="address">联系地址</label>
-                    <input type="text" id="address" name="address" value="<?php echo htmlspecialchars($address_val); ?>">
-                </div>
                 <div class="form-group">
                     <label for="occupation">职业</label>
-                    <input type="text" id="occupation" name="occupation" value="<?php echo htmlspecialchars($occupation_val); ?>">
+                    <select id="occupation" name="occupation" class="form-control">
+                        <option value="">--请选择职业 (可选)--</option>
+                         <?php if (!empty($occupations)): ?>
+                            <?php foreach ($occupations as $occupation_item): ?>
+                                <option value="<?php echo htmlspecialchars($occupation_item); ?>" <?php echo ($occupation_val === $occupation_item) ? 'selected' : ''; ?>>
+                                    <?php echo htmlspecialchars($occupation_item); ?>
+                                </option>
+                            <?php endforeach; ?>
+                        <?php endif; ?>
+                    </select>
                 </div>
                 <div class="form-group">
                     <label for="work_unit">工作单位</label>
                     <input type="text" id="work_unit" name="work_unit" value="<?php echo htmlspecialchars($work_unit_val); ?>">
+                </div>
+                <div class="form-group form-group-full-width-reception">
+                    <label for="address">联系地址</label>
+                    <input type="text" id="address" name="address" value="<?php echo htmlspecialchars($address_val); ?>">
                 </div>
             </div>
         </fieldset>
@@ -193,7 +216,7 @@ $page_title = $page_title ?? '患者挂号登记';
             <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认挂号费已缴</button>
         </form>
-        <?php unset($_SESSION['appointment_for_payment_confirmation']); // 确认缴费按钮显示后，可以清除这个会话变量 ?>
+        <?php unset($_SESSION['appointment_for_payment_confirmation']); ?>
     </fieldset>
     <?php endif; ?>
 
@@ -281,8 +304,6 @@ document.addEventListener('DOMContentLoaded', function() {
             calculateAgeAndSetGender(idCardInput.value);
         }
     }
-    
-    // 移除之前“查询框变化时自动同步到登记框”的逻辑，PHP现在负责预填充
     
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {

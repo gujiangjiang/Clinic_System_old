@@ -1,17 +1,32 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本15 - 修正 register_form 中会话变量处理，确保提示和按钮正确显示)
+// 描述: 挂号收费模块的控制器 (版本17 - 更新 options_data.php 的加载路径)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php'; 
 
+// 修改 options_data.php 的加载路径
+// 原路径: __DIR__ . '/../config/options_data.php'
+// 新路径: __DIR__ . '/../../config/options_data.php' (假设 ReceptionController.php 在 app/controllers/ 目录下)
+$options_data_file = __DIR__ . '/../../config/options_data.php'; // 指向项目根目录下的 config 文件夹
+if (file_exists($options_data_file)) {
+    $all_options = require $options_data_file;
+} else {
+    // 如果文件不存在，提供一个空的回退，并记录错误
+    error_log("CRITICAL: Options data file not found at " . $options_data_file . ". Please ensure it's in the project's root config/ directory.");
+    $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => []];
+}
+
+
 /**
  * 显示挂号收费主页面。
  * @param PDO $pdo
  */
 function reception_register_form(PDO $pdo): void {
+    global $all_options; // 使用全局加载的选项数据
+
     $page_title = "患者挂号登记";
     
     $departments = [];
@@ -19,27 +34,25 @@ function reception_register_form(PDO $pdo): void {
         $departments = getAllDepartments($pdo, true);
     } else {
         $departments = []; 
-        $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。"; // 这个错误消息会在视图中显示
+        $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。";
         error_log("ReceptionController: getAllDepartments 函数未找到。");
     }
     
-    // 以下这些会话变量由其他动作函数设置，并在 register_view.php 中读取和清除。
-    // 控制器本身不应在这里 unset 它们，否则视图将无法获取。
-    // $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
-    // $search_message = $_SESSION['patient_search_message'] ?? null;
-    // $id_card_to_autofill = $_SESSION['id_card_to_autofill_on_new'] ?? null;
-    // $appointment_success_message = $_SESSION['appointment_success_message'] ?? null;
-    // $appointment_error_message = $_SESSION['appointment_error_message'] ?? null;
-    // $appointment_for_payment_confirmation = $_SESSION['appointment_for_payment_confirmation'] ?? null;
-
-    // 将需要在视图中明确使用的、非一次性会话的变量传递过去
+    $ethnicities = $all_options['ethnicities'] ?? [];
+    $occupations = $all_options['occupations'] ?? [];
+    $marital_statuses = $all_options['marital_statuses'] ?? [];
+    $genders = $all_options['genders'] ?? [];
+    
     $page_data_for_view = [
-        'departments' => $departments, // 科室列表总是需要
-        'page_title' => $page_title
-        // 视图将直接从 $_SESSION 读取一次性消息和数据
+        'departments' => $departments, 
+        'page_title' => $page_title,
+        'ethnicities' => $ethnicities, 
+        'occupations' => $occupations, 
+        'marital_statuses_options' => $marital_statuses, // 确保视图中使用此变量名
+        'gender_options' => $genders         // 确保视图中使用此变量名
     ];
 
-    extract($page_data_for_view); // 使 $departments 和 $page_title 在视图中可用
+    extract($page_data_for_view); 
 
     require_once __DIR__ . '/../views/receptionist/register_view.php';
 }
@@ -52,12 +65,10 @@ function reception_search_patient(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id_card_number_search'])) {
         $id_card_number = trim($_POST['id_card_number_search']);
         
-        // 在进行新的查询前，清除上一次查询可能留下的特定会话数据
         unset($_SESSION['searched_patient_data']);
         unset($_SESSION['id_card_to_autofill_on_new']);
         unset($_SESSION['patient_search_message']);
-        // 保留 $_SESSION['form_input_data'] 如果用户可能在查询前填写了部分登记表单
-        // 但通常查询是独立操作，可以考虑也清除它，或让登记表单提交时才清除
+        unset($_SESSION['form_input_data']); 
 
         if (empty($id_card_number)) {
             $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '请输入身份证号码进行查询。'];
@@ -98,8 +109,9 @@ function reception_process_registration(PDO $pdo): void {
     $age = !empty($_POST['age']) ? (int)$_POST['age'] : null;
     $gender = $_POST['gender'] ?? '';
     $department_id_to_register = !empty($_POST['department_id_to_register']) ? (int)$_POST['department_id_to_register'] : null;
-    
-    // 将当前提交的表单数据存入会话，以便在验证失败时回填
+    $ethnicity = trim($_POST['ethnicity'] ?? '') ?: null; 
+    $occupation = trim($_POST['occupation'] ?? '') ?: null; 
+
     $_SESSION['form_input_data'] = $_POST; 
 
     if (empty($name) || $age === null || empty($gender) || $department_id_to_register === null) {
@@ -118,10 +130,11 @@ function reception_process_registration(PDO $pdo): void {
         'name' => $name, 
         'age' => $age, 
         'gender' => $gender,
+        'ethnicity' => $ethnicity, 
         'address' => trim($_POST['address'] ?? '') ?: null, 
         'marital_status' => !empty(trim($_POST['marital_status'] ?? '')) ? trim($_POST['marital_status']) : null, 
         'phone_number' => trim($_POST['phone_number'] ?? '') ?: null, 
-        'occupation' => trim($_POST['occupation'] ?? '') ?: null, 
+        'occupation' => $occupation, 
         'work_unit' => trim($_POST['work_unit'] ?? '') ?: null,
     ];
 
@@ -162,16 +175,13 @@ function reception_process_registration(PDO $pdo): void {
 
         if ($new_appointment_details && isset($new_appointment_details['id']) && isset($new_appointment_details['full_outpatient_id'])) {
             $pdo->commit();
-            // 设置成功消息和用于显示“确认缴费”按钮的数据到会话
             $_SESSION['appointment_success_message'] = "患者 " . htmlspecialchars($name) . " 挂号成功！门诊号: " . htmlspecialchars($new_appointment_details['full_outpatient_id']) . "。请提示患者等待缴费。";
             $_SESSION['appointment_for_payment_confirmation'] = [
                 'appointment_id' => $new_appointment_details['id'],
                 'patient_name' => $name,
                 'outpatient_id' => $new_appointment_details['full_outpatient_id']
             ];
-            unset($_SESSION['form_input_data']); // 成功后清除用于回填的表单数据
-            // 不清除 $_SESSION['searched_patient_data'] 或 $_SESSION['id_card_to_autofill_on_new']
-            // 因为用户可能想继续为同一个人操作或查看信息
+            unset($_SESSION['form_input_data']); 
         } else {
             throw new Exception("创建挂号记录失败或未能返回必要的挂号信息。");
         }
@@ -179,7 +189,6 @@ function reception_process_registration(PDO $pdo): void {
         $pdo->rollBack();
         error_log("挂号处理失败: " . $e->getMessage());
         $_SESSION['appointment_error_message'] = "挂号处理失败：" . $e->getMessage();
-        // 此处保留 $_SESSION['form_input_data'] 以便视图回填
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
