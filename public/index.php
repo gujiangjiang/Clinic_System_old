@@ -1,13 +1,12 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本31 - 集成新的日期时间辅助函数)
+// 描述: 应用程序主入口文件 (版本32 - 添加管理员修改自身密码路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-require_once __DIR__ . '/../app/helpers/datetime_helper.php'; // 新增：引入日期时间辅助函数
+require_once __DIR__ . '/../app/helpers/datetime_helper.php'; 
 
-// 引入所有模块的控制器文件
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
@@ -31,14 +30,10 @@ try {
 
     if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
 
-    // 关键：设置PHP的默认时区为系统配置中用户选择的时区。
-    // 这将作为 format_datetime_for_display 函数的默认目标显示时区。
     if (!empty($site_settings['timezone'])) { 
         date_default_timezone_set($site_settings['timezone']); 
     } else {
-        // 如果数据库中没有设置时区，则设置一个默认的，例如UTC或Asia/Shanghai
-        // 这很重要，以避免PHP依赖服务器的默认时区导致不可预期的行为
-        date_default_timezone_set('Asia/Shanghai'); // 或者 'UTC'
+        date_default_timezone_set('Asia/Shanghai'); 
         error_log("警告：系统设置中未配置时区，已默认使用 Asia/Shanghai。请管理员在系统设置中配置。");
     }
     
@@ -115,7 +110,7 @@ $current_user_id = get_current_user_id();
                     <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
                     
                     <?php if (user_has_role('admin')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users') ? 'active' : ''; ?>">用户管理</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users' || $page === 'admin_change_admin_password') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" 
                                class="<?php echo (strpos($page, 'admin_item') !== false || 
@@ -183,7 +178,7 @@ $current_user_id = get_current_user_id();
             <main class="content-area"> 
                 <div class="content-container">
                 <?php
-                // 路由逻辑 (所有角色的路由都应在此处完整列出)
+                // 路由逻辑
                 if (user_has_role('admin')) {
                     switch ($page) {
                         case 'dashboard': admin_dashboard($pdo); break;
@@ -193,6 +188,10 @@ $current_user_id = get_current_user_id();
                         case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
                         case 'admin_update_user_action': admin_update_user($pdo); break;
                         case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break;
+                        // 新增管理员修改自身密码的路由
+                        case 'admin_change_admin_password': admin_change_admin_password_form($pdo); break;
+                        case 'admin_update_admin_password_action': admin_update_admin_password_action($pdo); break;
+                        
                         case 'admin_departments': admin_departments_list($pdo); break;
                         case 'admin_add_department': admin_add_department_form($pdo); break;
                         case 'admin_create_department_action': admin_create_department($pdo); break;
@@ -244,6 +243,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
+                    // 挂号收费员路由 (完整)
                     switch ($page) {
                         case 'dashboard': 
                         case 'reception_register':
@@ -278,6 +278,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('doctor')) {
+                    // 医生路由 (完整)
                      switch ($page) {
                         case 'dashboard': 
                         case 'doctor_dashboard':
@@ -327,6 +328,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('lab_technician')) { 
+                    // 检验技师路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'lab_technician_dashboard':
@@ -346,6 +348,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('radiology_technician')) { 
+                    // 影像技师路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'imaging_technician_dashboard':
@@ -365,6 +368,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('pharmacist')) { 
+                    // 药房路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'pharmacist_dashboard':
@@ -381,6 +385,7 @@ $current_user_id = get_current_user_id();
                             break;
                     }
                 } elseif (user_has_role('nurse')) { 
+                    // 护士站路由 (完整)
                     switch ($page) {
                         case 'dashboard':
                         case 'nurse_dashboard':

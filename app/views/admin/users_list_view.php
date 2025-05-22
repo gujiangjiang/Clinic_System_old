@@ -1,12 +1,8 @@
 <?php
 // 文件路径: app/views/admin/users_list_view.php
-// 描述: 显示用户列表的视图 (版本3 - 对admin账户隐藏操作按钮)
+// 描述: 显示用户列表的视图 (版本4 - 为admin账户添加修改密码按钮)
 
-// 此视图应该在控制器函数中被包含
-// 控制器会准备好 $page_title 和 $users (包含用户列表的数组)
-
-// 获取当前登录用户的ID和角色，用于判断是否是admin自己，或者是否是特殊的admin账户
-$loggedInUserId = get_current_user_id(); // 假设 auth_helper.php 已被包含
+$loggedInUserId = get_current_user_id(); 
 $loggedInUserRole = get_current_user_role();
 
 ?>
@@ -15,10 +11,10 @@ $loggedInUserRole = get_current_user_role();
     <h2><?php echo htmlspecialchars($page_title ?? '用户管理'); ?></h2>
 
     <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?></div>
+        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
     <?php endif; ?>
     <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
+        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
     <?php endif; ?>
 
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_user" class="btn btn-primary">添加新用户</a></p>
@@ -51,21 +47,20 @@ $loggedInUserRole = get_current_user_role();
                         <td><?php echo htmlspecialchars(format_datetime_for_display($user['created_at'])); ?></td>
                         <td>
                             <?php 
-                            // 检查是否是特殊的 'admin' 用户 (通常 username 为 'admin' 且 role 为 'admin')
-                            // 并且确保当前登录的管理员不是在试图操作自己（虽然删除自己的逻辑在控制器里）
                             $is_super_admin_account = ($user['username'] === 'admin' && $user['role'] === 'admin');
                             ?>
-                            <?php if (!$is_super_admin_account): // 如果不是超级管理员账户，则显示编辑和删除按钮 ?>
+                            <?php if ($is_super_admin_account): // 如果是超级管理员账户 ?>
+                                <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_change_admin_password" class="btn btn-sm btn-info">修改密码</a>
+                                <span class="text-muted btn-sm" title="系统管理员账户不可在此编辑或删除其他信息"> (受保护)</span>
+                            <?php else: // 其他用户 ?>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_user&id=<?php echo $user['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                                <?php if ($user['id'] != $loggedInUserId): // 防止显示删除自己的按钮 (虽然控制器也会阻止) ?>
+                                <?php if ($user['id'] != $loggedInUserId): // 防止显示删除自己的按钮 ?>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_user_action&id=<?php echo $user['id']; ?>"
                                    class="btn btn-sm btn-danger"
                                    onclick="return confirm('您确定要删除用户 \'<?php echo htmlspecialchars(addslashes($user['username'])); ?>\' 吗？此操作不可恢复。');">删除</a>
                                 <?php else: ?>
                                     <span class="text-muted btn-sm" title="不能删除当前登录的账户">--</span>
                                 <?php endif; ?>
-                            <?php else: // 如果是超级管理员账户，则不显示按钮或显示提示 ?>
-                                <span class="text-muted btn-sm" title="系统管理员账户不可在此编辑或删除">系统保护</span>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -78,7 +73,6 @@ $loggedInUserRole = get_current_user_role();
 </div>
 
 <style>
-    /* 样式已移至全局 style.css */
     .text-muted {
         color: var(--text-color-secondary);
     }
