@@ -1,18 +1,19 @@
 <?php
 // 文件路径: app/views/nurse/patient_nursing_record_view.php
-// 描述: 患者护理记录页面 (版本2 - 显示所有医嘱信息)
+// 描述: 患者护理记录页面 (版本4 - 显示患者唯一ID)
 
 // 由 NurseController 中的 nurse_patient_record_page 函数加载
 // 控制器应传递:
 // $page_title
-// $patient (当前患者信息数组)
-// $current_appointment_details (当前就诊的预约信息，可选)
-// $vital_signs_history (生命体征历史记录数组)
+// $patient (当前患者信息数组, 应包含 patient_uid)
+// $current_appointment_details (当前就诊的预约信息，可选, 应包含 patient_uid)
+// $vital_signs_history 
 // $ordered_lab_tests, $ordered_imaging_exams, $ordered_prescriptions, $ordered_disposal_items_for_view
 // $medical_record_for_display
 
 $patient_name = htmlspecialchars($patient['name'] ?? '未知患者');
 $patient_id_val = htmlspecialchars($patient['id'] ?? '');
+$patient_uid_display = htmlspecialchars($patient['patient_uid'] ?? 'N/A'); // 获取患者UID
 $appointment_id_for_vitals = htmlspecialchars($current_appointment_details['appointment_id'] ?? ($current_appointment_details['id'] ?? null)); 
 
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
@@ -53,6 +54,7 @@ $payment_status_map_nurse = [
 
 
     <div class="patient-info-bar-nurse">
+        <div class="info-item"><strong>患者ID:</strong> <?php echo $patient_uid_display; ?></div>
         <div class="info-item"><strong>姓名:</strong> <?php echo $patient_name; ?></div>
         <div class="info-item"><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
         <div class="info-item"><strong>年龄:</strong> <?php echo htmlspecialchars($patient['age'] ?? ''); ?> 岁</div>

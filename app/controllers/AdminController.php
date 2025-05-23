@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/AdminController.php
-// 描述: 管理员模块的控制器 (版本13 - 添加处置项目管理功能)
+// 描述: 管理员模块的控制器 (版本18 - 确保用户列表获取科室名称)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Department.php';
@@ -34,19 +34,26 @@ function admin_dashboard(PDO $pdo): void {
  * @param PDO $pdo PDO数据库连接对象
  */
 function admin_users_list(PDO $pdo): void {
-    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    if (!is_admin()) { 
+        $_SESSION['error_message'] = "您没有权限访问此页面。"; 
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); 
+        exit; 
+    }
     $page_title = "用户管理";
     $users = [];
-    if(function_exists('getAllUsersWithDetails')){
-        $users = getAllUsersWithDetails($pdo); 
-    } else if (function_exists('getAllUsers')) {
-        $users = getAllUsers($pdo);
+    if (function_exists('getAllUsersWithDetails')) {
+        $users = getAllUsersWithDetails($pdo); // 明确调用此函数
     } else {
-        $_SESSION['error_message'] = "无法加载用户列表，用户模型函数缺失。";
-        error_log("AdminController: getAllUsersWithDetails or getAllUsers function not found in User.php");
+        $_SESSION['error_message'] = "无法加载用户列表，用户模型函数 'getAllUsersWithDetails' 缺失。";
+        error_log("AdminController: CRITICAL - getAllUsersWithDetails function not found in User.php.");
+        // 作为回退，可以尝试调用 getAllUsers(true) 但理想情况是 getAllUsersWithDetails 存在
+        if (function_exists('getAllUsers')) {
+            $users = getAllUsers($pdo, true); // 确保获取科室名称
+        }
     }
     require_once __DIR__ . '/../views/admin/users_list_view.php';
 }
+
 
 /**
  * 显示添加新用户的表单页面。
@@ -146,56 +153,106 @@ function admin_edit_user_form(PDO $pdo, ?int $userId): void {
  * @param PDO $pdo PDO数据库连接对象
  */
 function admin_update_user(PDO $pdo): void {
-    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users'); exit; }
-    if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['user_id'])) { 
+    if (!is_admin()) { 
+        $_SESSION['error_message'] = "您没有权限执行此操作。"; 
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users'); 
+        exit; 
+    }
+
+    // 用户ID应该从GET参数获取，因为表单的action URL是这样构造的
+    // 例如: index.php?page=admin_update_user_action&id=XYZ
+    $userId = null;
+    if (isset($_GET['id']) && ctype_digit((string)$_GET['id'])) {
+        $userId = (int)$_GET['id'];
+    }
+    
+    // 同时检查POST中是否有user_id（以防万一，但GET优先）
+    if ($userId === null && isset($_POST['user_id']) && ctype_digit((string)$_POST['user_id'])) {
         $userId = (int)$_POST['user_id'];
+    }
+
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $userId !== null && $userId > 0) {
+        error_log("AdminController: admin_update_user - Attempting to update user ID: {$userId}");
+        error_log("AdminController: admin_update_user - POST data: " . print_r($_POST, true));
+
+        $editingUser = null;
+        if (function_exists('getUserById')) {
+            $editingUser = getUserById($pdo, $userId);
+        }
         
-        $editingUser = getUserById($pdo, $userId);
         if(!$editingUser){
-            $_SESSION['error_message'] = "尝试更新的用户不存在。";
+            $_SESSION['error_message'] = "尝试更新的用户不存在 (ID: {$userId})。";
+            error_log("AdminController: admin_update_user - User with ID {$userId} not found.");
             header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
             exit;
         }
         $is_editing_super_admin = (defined('SUPER_ADMIN_USERNAME') && $editingUser['username'] === SUPER_ADMIN_USERNAME && defined('ROLE_ADMIN') && $editingUser['role'] === ROLE_ADMIN);
 
         $userData = [
-            'full_name' => trim($_POST['full_name'] ?? ''),
-            'department_id' => !empty($_POST['department_id']) ? (int)$_POST['department_id'] : null,
-            'title' => trim($_POST['title'] ?? ''),
-            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
+            'full_name' => trim($_POST['full_name'] ?? $editingUser['full_name']),
+            'department_id' => isset($_POST['department_id']) ? (!empty($_POST['department_id']) ? (int)$_POST['department_id'] : null) : $editingUser['department_id'],
+            'title' => trim($_POST['title'] ?? $editingUser['title']),
+            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : $editingUser['is_active'],
         ];
+
         if (!$is_editing_super_admin && isset($_POST['role'])) {
             $userData['role'] = $_POST['role'];
+        } else if ($is_editing_super_admin && isset($_POST['role']) && $_POST['role'] !== ROLE_ADMIN) {
+            $_SESSION['error_message'] = "不能修改超级管理员的角色。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
+            exit;
         }
+
         if (!empty($_POST['password'])) {
             if (strlen($_POST['password']) < 6) {
                 $_SESSION['error_message'] = "密码长度至少为6位。";
                 header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
                 exit;
             }
-            $userData['password'] = $_POST['password'];
+            $userData['password'] = $_POST['password']; 
         }
-        if ($userData['is_active'] === null) unset($userData['is_active']);
         
         $assigned_department_ids = isset($_POST['departments']) && is_array($_POST['departments']) ? array_map('intval', $_POST['departments']) : [];
+        $current_role_for_dept_logic = $userData['role'] ?? $editingUser['role'];
+        if ($current_role_for_dept_logic !== ROLE_DOCTOR) {
+             $assigned_department_ids = [];
+        }
 
         $_SESSION['form_input_data'] = $_POST; 
+        error_log("AdminController: admin_update_user - Data prepared for model: " . print_r($userData, true));
+        error_log("AdminController: admin_update_user - Assigned department IDs for model: " . print_r($assigned_department_ids, true));
 
         if (empty($userData['full_name']) || (isset($userData['role']) && empty($userData['role'])) ) {
             $_SESSION['error_message'] = "全名和角色为必填项。";
         } else {
-            if (function_exists('updateUser') && updateUser($pdo, $userId, $userData, $assigned_department_ids)) { 
-                $_SESSION['success_message'] = "用户信息更新成功！";
-                unset($_SESSION['form_input_data']);
-                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
-                exit;
-            } else {
-                $_SESSION['error_message'] = "更新用户信息失败。可能是数据库错误或模型函数缺失。";
+            if (function_exists('updateUser')) {
+                $update_result = updateUser($pdo, $userId, $userData, $assigned_department_ids);
+                if ($update_result) { 
+                    $_SESSION['success_message'] = "用户信息更新成功！";
+                    unset($_SESSION['form_input_data']);
+                    error_log("AdminController: admin_update_user - User ID {$userId} updated successfully.");
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
+                    exit;
+                } else {
+                    // updateUser 模型现在应该在没有实际更改时返回false，或者在发生错误时返回false
+                    // 可以考虑检查 $pdo->errorInfo() 如果 updateUser 返回 false 但没有设置会话错误
+                    if (!isset($_SESSION['error_message'])) {
+                        $_SESSION['error_message'] = "更新用户信息失败。可能是数据未更改或数据库内部错误。";
+                    }
+                    error_log("AdminController: admin_update_user - updateUser model function returned false for user ID {$userId}.");
+                }
+            }  else {
+                 $_SESSION['error_message'] = "系统错误：用户更新功能不可用。";
+                 error_log("AdminController: updateUser function not found in User.php");
             }
         }
         header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
         exit;
     }
+    
+    // 如果不是POST请求或缺少user_id，则重定向
+    error_log("AdminController: admin_update_user - Invalid request method or User ID not determined. UserID from GET: " . ($_GET['id'] ?? 'null') . ", UserID from POST: " . ($_POST['user_id'] ?? 'null'));
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
     exit;
 }

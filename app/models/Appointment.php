@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本24 - 为待缴费项目添加开单医生信息)
+// 描述: 挂号/就诊记录模型 (版本25 - 确保在相关查询中获取 patient_uid)
 
 /**
  * 生成新的门诊号。
@@ -1015,31 +1015,21 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
 }
 
 /**
- * 根据预约ID获取预约详细信息，并包含患者信息。
+ * 获取指定预约ID的详细信息，并关联患者和科室信息。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array|false
  */
 function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
-        $sql = "SELECT 
-                    a.id as appointment_id, 
-                    a.full_outpatient_id,
-                    a.status as appointment_status,
-                    a.payment_status,
-                    a.appointment_date,
-                    a.department_id,
-                    a.patient_id,
-                    p.name as patient_name, 
-                    p.age as patient_age, 
-                    p.gender as patient_gender,
-                    p.id_card_number,
-                    p.phone_number,
-                    p.address,
-                    d.name as department_name
-                FROM appointments a
-                JOIN patients p ON a.patient_id = p.id
-                JOIN departments d ON a.department_id = d.id
+        $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
+                       a.payment_status, a.appointment_date, a.department_id, a.patient_id, 
+                       p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
+                       p.id_card_number, p.phone_number, p.address, p.patient_uid, /* 添加 patient_uid */
+                       d.name as department_name 
+                FROM appointments a 
+                JOIN patients p ON a.patient_id = p.id 
+                JOIN departments d ON a.department_id = d.id 
                 WHERE a.id = ?";
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$appointmentId]);
@@ -1139,26 +1129,29 @@ function transferAppointmentDepartment(PDO $pdo, int $appointmentId, int $newDep
 }
 
 
-// ... (searchAppointments, cancelAppointment, processRefundForAppointment 函数保持不变) ...
+/**
+ * 搜索挂号记录。
+ * @param PDO $pdo
+ * @param string $date
+ * @param string $query
+ * @return array
+ */
 function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
     try {
-        $sql = "SELECT 
-                    a.id, a.full_outpatient_id, a.status, a.payment_status, a.created_at,
-                    p.name as patient_name, p.gender as patient_gender, p.age as patient_age,
-                    d.name as department_name
-                FROM appointments a
-                JOIN patients p ON a.patient_id = p.id
-                JOIN departments d ON a.department_id = d.id
+        $sql = "SELECT a.id, a.full_outpatient_id, a.status, a.payment_status, a.created_at, 
+                       p.id as patient_id, p.patient_uid, p.name as patient_name, p.gender as patient_gender, p.age as patient_age, 
+                       d.name as department_name 
+                FROM appointments a 
+                JOIN patients p ON a.patient_id = p.id 
+                JOIN departments d ON a.department_id = d.id 
                 WHERE a.appointment_date = :app_date";
-        
         $params = [':app_date' => $date];
-
         if (!empty($query)) {
-            $sql .= " AND (p.name LIKE :query OR a.full_outpatient_id LIKE :query OR p.id_card_number LIKE :query)";
+            // 允许通过患者姓名、门诊号、身份证号或患者UID进行搜索
+            $sql .= " AND (p.name LIKE :query OR a.full_outpatient_id LIKE :query OR p.id_card_number LIKE :query OR p.patient_uid LIKE :query)";
             $params[':query'] = '%' . $query . '%';
         }
-        $sql .= " ORDER BY a.created_at DESC"; 
-
+        $sql .= " ORDER BY a.created_at DESC";
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
@@ -1167,6 +1160,7 @@ function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
         return [];
     }
 }
+
 function cancelAppointment(PDO $pdo, int $appointmentId): bool {
     try {
         $stmt_check = $pdo->prepare("SELECT status, payment_status FROM appointments WHERE id = ?");

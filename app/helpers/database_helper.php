@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本16 - 添加 ordered_disposal_items 表)
+// 描述: 数据库连接和初始化辅助函数 (版本18 - 向settings表添加last_patient_uid_sequence字段)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -33,7 +33,17 @@ function get_pdo_connection() {
                         $default_copyright = ($current_hospital_name_row && !empty($current_hospital_name_row['hospital_name'])) ? SQLite3::escapeString($current_hospital_name_row['hospital_name'] . ' 版权所有') : '版权所有，翻版必究。';
                         $pdo_instance->exec("ALTER TABLE settings ADD COLUMN copyright_text TEXT NULLABLE DEFAULT '" . $default_copyright . "'");
                     }
-
+                    if (!in_array('last_no_id_patient_date', $columns_settings)) {
+                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_no_id_patient_date TEXT NULLABLE");
+                    }
+                    if (!in_array('last_no_id_patient_sequence', $columns_settings)) {
+                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_no_id_patient_sequence INTEGER DEFAULT 0");
+                    }
+                    // 新增：为 settings 表添加有身份证患者全局ID序列字段
+                    if (!in_array('last_patient_uid_sequence', $columns_settings)) {
+                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_patient_uid_sequence INTEGER DEFAULT 0");
+                        error_log("数据库迁移：已向 settings 表添加 last_patient_uid_sequence 字段。");
+                    }
                     // 检查 doctor_departments 表
                     $stmt_doc_dept_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='doctor_departments'");
                     if ($stmt_doc_dept_check->fetch() === false) {
@@ -78,10 +88,13 @@ function get_pdo_connection() {
                         $pdo_instance->exec("CREATE TABLE vital_signs (id INTEGER PRIMARY KEY AUTOINCREMENT, appointment_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, recorded_by_nurse_id INTEGER NOT NULL, recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, temperature REAL NULLABLE, bp_systolic INTEGER NULLABLE, bp_diastolic INTEGER NULLABLE, heart_rate INTEGER NULLABLE, respiratory_rate INTEGER NULLABLE, height REAL NULLABLE, weight REAL NULLABLE, oxygen_saturation REAL NULLABLE, notes TEXT NULLABLE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (recorded_by_nurse_id) REFERENCES users(id) ON DELETE RESTRICT)");
                     }
 
-                    // 检查 patients 表是否包含 ethnicity 和 fee_category 字段
+                    // 检查 patients 表是否包含 ethnicity, fee_category, patient_uid 字段
                     $columns_patients = $pdo_instance->query("PRAGMA table_info(patients)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('ethnicity', $columns_patients)) $pdo_instance->exec("ALTER TABLE patients ADD COLUMN ethnicity TEXT NULLABLE");
                     if (!in_array('fee_category', $columns_patients)) $pdo_instance->exec("ALTER TABLE patients ADD COLUMN fee_category TEXT NULLABLE");
+                    if (!in_array('patient_uid', $columns_patients)) {
+                        $pdo_instance->exec("ALTER TABLE patients ADD COLUMN patient_uid TEXT NULLABLE UNIQUE");
+                    }
                     
                     // 检查并创建 disposal_items 表
                     $stmt_disposal_items_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='disposal_items'");
@@ -139,37 +152,57 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->beginTransaction();
         $tables_to_drop = ['notifications', 'prescription_details', 'prescriptions', 
                            'ordered_imaging_exams', 'ordered_lab_tests', 
+                           'ordered_disposal_items', // 新增
                            'imaging_exam_items', 'imaging_exam_categories', 
                            'lab_test_items', 'lab_test_categories',
+                           'disposal_items', // 新增
                            'vital_signs', 'medical_records', 'appointments', 
                            'patients', 'doctor_departments', 'users', 
-                           'departments', 'settings', 'drugs', 'drug_categories', 
-                           'disposal_items', 'ordered_disposal_items' /* 新增 */];
+                           'departments', 'settings', 'drugs', 'drug_categories'];
         foreach($tables_to_drop as $table){
             $pdo->exec("DROP TABLE IF EXISTS {$table}");
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at");
         }
 
-        // Settings, Departments, Users, Doctor_Departments
+        // Settings (添加 last_no_id_patient_date, last_no_id_patient_sequence, last_patient_uid_sequence)
         $default_hospital_name_for_init = '中心医院';
         $default_copyright_for_init = $default_hospital_name_for_init . ' 版权所有';
-        $pdo->exec("CREATE TABLE settings (id INTEGER PRIMARY KEY AUTOINCREMENT, hospital_name TEXT NOT NULL DEFAULT '" . SQLite3::escapeString($default_hospital_name_for_init) . "', hospital_secondary_name TEXT NULLABLE, hospital_logo_path TEXT NULLABLE, timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai', admin_username TEXT NOT NULL DEFAULT 'admin', admin_password_hash TEXT NULLABLE, initial_setup_complete INTEGER DEFAULT 0, copyright_text TEXT NULLABLE DEFAULT '" . SQLite3::escapeString($default_copyright_for_init) . "', created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP )");
+        $pdo->exec("
+            CREATE TABLE settings (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                hospital_name TEXT NOT NULL DEFAULT '" . SQLite3::escapeString($default_hospital_name_for_init) . "', 
+                hospital_secondary_name TEXT NULLABLE, 
+                hospital_logo_path TEXT NULLABLE, 
+                timezone TEXT NOT NULL DEFAULT 'Asia/Shanghai', 
+                admin_username TEXT NOT NULL DEFAULT 'admin', 
+                admin_password_hash TEXT NULLABLE, 
+                initial_setup_complete INTEGER DEFAULT 0, 
+                copyright_text TEXT NULLABLE DEFAULT '" . SQLite3::escapeString($default_copyright_for_init) . "',
+                last_no_id_patient_date TEXT NULLABLE,      
+                last_no_id_patient_sequence INTEGER DEFAULT 0, 
+                last_patient_uid_sequence INTEGER DEFAULT 0, -- 新增：有身份证患者全局序列
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP 
+            )
+        ");
         $insert_stmt = $pdo->prepare("INSERT INTO settings (admin_username, initial_setup_complete) VALUES (?, ?)");
         $insert_stmt->execute(['admin', 0]);
+
         $pdo->exec("CREATE TABLE departments ( id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, description TEXT NULLABLE, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP ) ");
         $pdo->exec("CREATE TABLE users ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist')), department_id INTEGER NULLABLE, title TEXT NULLABLE, is_active INTEGER DEFAULT 1, theme_preference TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto')), created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL ) ");
         $pdo->exec("CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
         
-        // Patients (添加 ethnicity 和 fee_category 字段)
+        // Patients (添加 patient_uid 字段)
         $pdo->exec("
             CREATE TABLE patients ( 
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                patient_uid TEXT NULLABLE UNIQUE, 
                 id_card_number TEXT NULLABLE UNIQUE, 
                 name TEXT NOT NULL, 
                 age INTEGER NOT NULL, 
                 gender TEXT NOT NULL CHECK(gender IN ('male', 'female', 'other')), 
                 ethnicity TEXT NULLABLE, 
-                fee_category TEXT NULLABLE, -- 新增费用类别字段
+                fee_category TEXT NULLABLE, 
                 address TEXT NULLABLE, 
                 marital_status TEXT NULLABLE CHECK(marital_status IN ('single', 'married', 'divorced', 'widowed', 'unknown')), 
                 phone_number TEXT NULLABLE, 
@@ -181,6 +214,7 @@ function initialize_database_schema(PDO $pdo) {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP 
             ) 
         ");
+
         // 5. appointments
         $pdo->exec("
             CREATE TABLE appointments (
@@ -266,12 +300,13 @@ function initialize_database_schema(PDO $pdo) {
             )
         ");
 
+        // 重新添加 updated_at 触发器
         $tables_with_updated_at = [
             'settings', 'departments', 'users', 'patients', 'appointments', 'medical_records', 
             'lab_test_categories', 'lab_test_items', 'imaging_exam_categories', 'imaging_exam_items',
             'drug_categories', 'drugs', 'ordered_lab_tests', 'ordered_imaging_exams', 
             'prescriptions', 
-            'vital_signs', 'disposal_items', 'ordered_disposal_items' // 新增表也加入触发器
+            'vital_signs', 'disposal_items', 'ordered_disposal_items'
         ];
         foreach ($tables_with_updated_at as $table) {
             $pdo->exec("DROP TRIGGER IF EXISTS trigger_update_{$table}_updated_at"); 

@@ -1,14 +1,14 @@
 <?php
 // 文件路径: app/views/nurse/dashboard_view.php
-// 描述: 护士工作台 - 患者查询及待执行处置列表 (版本2)
+// 描述: 护士工作台 - 患者查询及待执行处置列表 (版本4 - 添加按患者ID搜索选项)
 
 // 由 NurseController 中的 nurse_dashboard 函数加载
 // 控制器应传递:
 // $page_title
-// $search_term (当前的搜索词)
-// $search_type (当前的搜索类型)
-// $patients_found (查询到的患者列表)
-// $awaiting_execution_disposals (待执行的处置项目列表)
+// $search_term 
+// $search_type 
+// $patients_found (查询到的患者列表，每个元素应包含 patient_uid)
+// $awaiting_execution_disposals (待执行的处置项目列表，每个元素应包含 patient_uid)
 
 $current_search_term = $search_term ?? '';
 $current_search_type = $search_type ?? 'outpatient_id';
@@ -17,7 +17,7 @@ $status_map_display_nurse = [
     'awaiting_execution' => '等待执行',
     'completed' => '已完成',
     'cancelled' => '已取消',
-    'pending' => '待收费' // 护士站通常不直接处理此状态的处置
+    'pending' => '待收费' 
 ];
 $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其他'];
 
@@ -43,7 +43,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                 <label for="search_type_nurse">查询类型:</label>
                 <select name="search_type" id="search_type_nurse" class="form-control-sm">
                     <option value="outpatient_id" <?php echo ($current_search_type === 'outpatient_id') ? 'selected' : ''; ?>>门诊号</option>
-                    <option value="id_card" <?php echo ($current_search_type === 'id_card') ? 'selected' : ''; ?>>身份证号</option>
+                    <option value="patient_uid" <?php echo ($current_search_type === 'patient_uid') ? 'selected' : ''; ?>>患者ID</option> <option value="id_card" <?php echo ($current_search_type === 'id_card') ? 'selected' : ''; ?>>身份证号</option>
                     <option value="name" <?php echo ($current_search_type === 'name') ? 'selected' : ''; ?>>患者姓名</option>
                 </select>
             </div>
@@ -69,22 +69,22 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                         <th>性别</th>
                         <th>年龄</th>
                         <th>身份证号</th>
-                        <th>门诊号 (本次就诊)</th>
+                        <th>门诊号 (最近就诊)</th>
                         <th>操作</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php foreach ($patients_found as $patient): ?>
                         <tr>
-                            <td><?php echo htmlspecialchars($patient['id']); ?></td>
+                            <td><?php echo htmlspecialchars($patient['patient_uid'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($patient['name']); ?></td>
-                            <td><?php echo htmlspecialchars(($patient['gender'] === 'male' ? '男' : ($patient['gender'] === 'female' ? '女' : '其他'))); ?></td>
+                            <td><?php echo htmlspecialchars($gender_map_display_nurse[$patient['gender']] ?? $patient['gender']); ?></td>
                             <td><?php echo htmlspecialchars($patient['age']); ?></td>
                             <td><?php echo htmlspecialchars($patient['id_card_number'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($patient['full_outpatient_id'] ?? 'N/A'); ?></td>
                             <td>
                                 <?php 
-                                $record_page_url = APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . $patient['id'];
+                                $record_page_url = APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . ($patient['id'] ?? $patient['patient_id']); // 确保使用正确的患者表主键ID
                                 if (isset($patient['appointment_id'])) {
                                     $record_page_url .= '&appointment_id=' . $patient['appointment_id'];
                                 }
@@ -100,7 +100,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
         <div class="message info-message" style="margin-top: 20px;">未找到符合条件的患者。</div>
     <?php endif; ?>
 
-    <?php if (empty($search_term)): // 只有在没有执行搜索时才显示待执行处置列表 ?>
+    <?php if (empty($search_term)): ?>
         <div class="pending-disposals-section" style="margin-top: 30px;">
             <h4>待执行处置项目</h4>
             <?php if (!empty($awaiting_execution_disposals)): ?>
@@ -109,6 +109,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                         <thead>
                             <tr>
                                 <th>处置单ID</th>
+                                <th>患者唯一ID</th>
                                 <th>患者姓名</th>
                                 <th>门诊号</th>
                                 <th>处置项目</th>
@@ -123,6 +124,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                             <?php foreach($awaiting_execution_disposals as $item): ?>
                                 <tr>
                                     <td>#<?php echo htmlspecialchars($item['ordered_disposal_item_id']); ?></td>
+                                    <td><?php echo htmlspecialchars($item['patient_uid'] ?? 'N/A'); ?></td>
                                     <td>
                                         <a href="<?php echo APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . htmlspecialchars($item['patient_id']) . '&appointment_id=' . htmlspecialchars($item['appointment_id']); ?>">
                                             <?php echo htmlspecialchars($item['patient_name']); ?>

@@ -1,6 +1,10 @@
 <?php
 // 文件路径: app/models/Patient.php
-// 描述: 患者模型 (版本6 - 添加费用类别字段处理)
+// 描述: 患者模型 (版本10 - 添加通过Patient UID获取患者信息函数)
+
+// 确保在调用此模型函数前，patient_id_helper.php 已被正确引入
+// 通常在控制器或主 index.php 中引入
+require_once __DIR__ . '/../helpers/patient_id_helper.php';
 
 /**
  * 根据身份证号码查询患者信息。
@@ -10,8 +14,7 @@
  */
 function getPatientByIdCard(PDO $pdo, string $idCardNumber) {
     try {
-        // 确保查询所有需要的字段，包括新的 ethnicity 和 fee_category
-        $stmt = $pdo->prepare("SELECT id, id_card_number, name, age, gender, ethnicity, fee_category, address, marital_status, phone_number, occupation, work_unit, first_visit_date, last_visit_date, created_at, updated_at FROM patients WHERE id_card_number = ?");
+        $stmt = $pdo->prepare("SELECT id, patient_uid, id_card_number, name, age, gender, ethnicity, fee_category, address, marital_status, phone_number, occupation, work_unit, first_visit_date, last_visit_date, created_at, updated_at FROM patients WHERE id_card_number = ?");
         $stmt->execute([$idCardNumber]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         return $result === false ? false : $result;
@@ -29,8 +32,7 @@ function getPatientByIdCard(PDO $pdo, string $idCardNumber) {
  */
 function getPatientById(PDO $pdo, int $patientId) {
     try {
-        // 确保查询所有需要的字段，包括新的 ethnicity 和 fee_category
-        $stmt = $pdo->prepare("SELECT id, id_card_number, name, age, gender, ethnicity, fee_category, address, marital_status, phone_number, occupation, work_unit, first_visit_date, last_visit_date, created_at, updated_at FROM patients WHERE id = ?");
+        $stmt = $pdo->prepare("SELECT id, patient_uid, id_card_number, name, age, gender, ethnicity, fee_category, address, marital_status, phone_number, occupation, work_unit, first_visit_date, last_visit_date, created_at, updated_at FROM patients WHERE id = ?");
         $stmt->execute([$patientId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         return $result === false ? false : $result;
@@ -41,14 +43,32 @@ function getPatientById(PDO $pdo, int $patientId) {
 }
 
 /**
+ * 根据患者唯一ID (patient_uid) 获取患者信息。
+ * @param PDO $pdo
+ * @param string $patientUid
+ * @return array|false
+ */
+function getPatientByPatientUid(PDO $pdo, string $patientUid) {
+    try {
+        $stmt = $pdo->prepare("SELECT id, patient_uid, id_card_number, name, age, gender, ethnicity, fee_category, address, marital_status, phone_number, occupation, work_unit, first_visit_date, last_visit_date, created_at, updated_at FROM patients WHERE patient_uid = ?");
+        $stmt->execute([$patientUid]);
+        $result = $stmt->fetch(PDO::FETCH_ASSOC);
+        return $result === false ? false : $result;
+    } catch (PDOException $e) {
+        error_log("根据Patient UID获取患者失败 (UID: {$patientUid}): " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
  * 创建新患者记录。
  * @param PDO $pdo
- * @param array $patientData 包含患者数据的数组，现在应包含 ethnicity 和 fee_category
+ * @param array $patientData 包含患者数据的数组
  * @return string|false Inserted patient ID (string) or false on failure.
  */
 function createPatient(PDO $pdo, array $patientData) {
-    if (empty($patientData['name']) || !isset($patientData['age']) || empty($patientData['gender'])) {
-        error_log("createPatient: 失败 - 缺少必填字段 (姓名、年龄或性别)。传入数据: " . print_r($patientData, true));
+    if (empty($patientData['name']) || !isset($patientData['age']) || empty($patientData['gender']) || empty($patientData['fee_category'])) {
+        error_log("createPatient: 失败 - 缺少必填字段 (姓名、年龄、性别或费用类别)。传入数据: " . print_r($patientData, true));
         return false;
     }
     
@@ -59,26 +79,51 @@ function createPatient(PDO $pdo, array $patientData) {
     $occupation_to_insert = !empty(trim($patientData['occupation'] ?? '')) ? trim($patientData['occupation']) : null;
     $work_unit_to_insert = !empty(trim($patientData['work_unit'] ?? '')) ? trim($patientData['work_unit']) : null;
     $ethnicity_to_insert = !empty(trim($patientData['ethnicity'] ?? '')) ? trim($patientData['ethnicity']) : null;
-    $fee_category_to_insert = !empty(trim($patientData['fee_category'] ?? '')) ? trim($patientData['fee_category']) : null; // 新增费用类别
+    $fee_category_to_insert = trim($patientData['fee_category']);
+
+    // 生成 patient_uid
+    $patient_uid = null;
+    if ($id_card_to_insert) {
+        if (function_exists('generateOrGetPatientUidByIdCard')) {
+            $patient_uid = generateOrGetPatientUidByIdCard($pdo, $id_card_to_insert);
+        } else {
+            error_log("createPatient: generateOrGetPatientUidByIdCard 函数未找到。");
+            return false; // 或者抛出异常
+        }
+    } else {
+        if (function_exists('generatePatientUidForNoIdCard')) {
+            $patient_uid = generatePatientUidForNoIdCard($pdo);
+        } else {
+            error_log("createPatient: generatePatientUidForNoIdCard 函数未找到。");
+            return false; // 或者抛出异常
+        }
+    }
+
+    if ($patient_uid === null) {
+        error_log("createPatient: 未能成功生成 patient_uid。");
+        return false; // 未能生成UID，则创建失败
+    }
+
 
     $sql = "INSERT INTO patients (
-                id_card_number, name, age, gender, ethnicity, fee_category,
+                patient_uid, id_card_number, name, age, gender, ethnicity, fee_category,
                 address, marital_status, phone_number, occupation, work_unit, 
                 first_visit_date, last_visit_date, created_at, updated_at
             ) VALUES (
-                :id_card_number, :name, :age, :gender, :ethnicity, :fee_category,
+                :patient_uid, :id_card_number, :name, :age, :gender, :ethnicity, :fee_category,
                 :address, :marital_status, :phone_number, :occupation, :work_unit, 
                 CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
             )";
     try {
         $stmt = $pdo->prepare($sql);
         $params_to_execute = [
+            ':patient_uid' => $patient_uid, // 保存生成的 patient_uid
             ':id_card_number' => $id_card_to_insert,
             ':name' => trim($patientData['name']),
             ':age' => (int)$patientData['age'],
             ':gender' => $patientData['gender'],
             ':ethnicity' => $ethnicity_to_insert,
-            ':fee_category' => $fee_category_to_insert, // 绑定费用类别
+            ':fee_category' => $fee_category_to_insert,
             ':address' => $address_to_insert,
             ':marital_status' => $marital_status_to_insert,
             ':phone_number' => $phone_number_to_insert,
@@ -120,16 +165,22 @@ function createPatient(PDO $pdo, array $patientData) {
  * 更新现有患者信息。
  * @param PDO $pdo
  * @param int $patientId
- * @param array $patientData 包含患者数据的数组，现在应包含 ethnicity 和 fee_category
+ * @param array $patientData 包含患者数据的数组
  * @return bool
  */
 function updatePatient(PDO $pdo, int $patientId, array $patientData): bool {
     $fields = [];
     $params = [':id' => $patientId];
 
+    // patient_uid 通常在创建后不应更改，除非有特殊业务需求
+    // 如果允许通过身份证号更新时重新检查或生成 patient_uid，则需要更复杂的逻辑
+    // 此处假设 patient_uid 在创建后固定
+
     if (array_key_exists('id_card_number', $patientData)) { 
         $fields[] = 'id_card_number = :id_card_number';
         $params[':id_card_number'] = !empty(trim($patientData['id_card_number'])) ? trim($patientData['id_card_number']) : null;
+        // 如果身份证号被修改，理论上 patient_uid 也应该重新评估或生成，这会使逻辑复杂化
+        // 当前简化：不通过 updatePatient 修改 patient_uid
     }
     if (isset($patientData['name']) && trim($patientData['name']) !== '') {
         $fields[] = 'name = :name';
@@ -147,7 +198,7 @@ function updatePatient(PDO $pdo, int $patientId, array $patientData): bool {
         $fields[] = 'ethnicity = :ethnicity';
         $params[':ethnicity'] = !empty(trim($patientData['ethnicity'])) ? trim($patientData['ethnicity']) : null;
     }
-    if (array_key_exists('fee_category', $patientData)) { // 新增费用类别处理
+    if (array_key_exists('fee_category', $patientData)) { 
         $fields[] = 'fee_category = :fee_category';
         $params[':fee_category'] = !empty(trim($patientData['fee_category'])) ? trim($patientData['fee_category']) : null;
     }
@@ -204,8 +255,7 @@ function updatePatient(PDO $pdo, int $patientId, array $patientData): bool {
  */
 function searchPatientsByName(PDO $pdo, string $nameQuery): array {
     try {
-        // 确保查询所有需要的字段，包括新的 ethnicity 和 fee_category
-        $sql = "SELECT id, id_card_number, name, age, gender, ethnicity, fee_category, phone_number 
+        $sql = "SELECT id, patient_uid, id_card_number, name, age, gender, ethnicity, fee_category, phone_number 
                 FROM patients 
                 WHERE name LIKE ? 
                 ORDER BY name ASC 

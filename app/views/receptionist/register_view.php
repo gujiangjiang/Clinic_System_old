@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本14 - 添加民族、职业、费用类别下拉选择)
+// 描述: 挂号收费主界面 (版本15 - 挂号成功提示中显示Patient UID)
 
 // 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
@@ -18,7 +18,7 @@ $name_val = '';
 $age_val = '';
 $gender_val = '';
 $ethnicity_val = ''; 
-$fee_category_val = ''; // 新增：费用类别
+$fee_category_val = ''; 
 $address_val = '';
 $marital_status_val = '';
 $phone_number_val = '';
@@ -35,7 +35,7 @@ if ($patient_data_from_search) {
     $age_val = $patient_data_from_search['age'] ?? '';
     $gender_val = $patient_data_from_search['gender'] ?? '';
     $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; 
-    $fee_category_val = $patient_data_from_search['fee_category'] ?? ''; // 获取费用类别
+    $fee_category_val = $patient_data_from_search['fee_category'] ?? ''; 
     $address_val = $patient_data_from_search['address'] ?? '';
     $marital_status_val = $patient_data_from_search['marital_status'] ?? '';
     $phone_number_val = $patient_data_from_search['phone_number'] ?? '';
@@ -50,7 +50,7 @@ if ($patient_data_from_search) {
     $age_val = $form_input_from_session['age'] ?? '';
     $gender_val = $form_input_from_session['gender'] ?? '';
     $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; 
-    $fee_category_val = $form_input_from_session['fee_category'] ?? ''; // 回填费用类别
+    $fee_category_val = $form_input_from_session['fee_category'] ?? ''; 
     $address_val = $form_input_from_session['address'] ?? '';
     $marital_status_val = $form_input_from_session['marital_status'] ?? '';
     $phone_number_val = $form_input_from_session['phone_number'] ?? '';
@@ -65,16 +65,14 @@ if ($patient_data_from_search) {
     $id_card_search_val = $_GET['id_card_number_search'] ?? '';
 }
 
-// 在所有变量都已从会话中读取并赋值后，再清除一次性的会话数据
 unset($_SESSION['form_input_data'], $_SESSION['searched_patient_data'], $_SESSION['id_card_to_autofill_on_new']);
 
-// $departments, $ethnicities, $occupations, $marital_statuses_options, $gender_options, $fee_categories 由控制器传递
 $departments = $departments ?? []; 
 $ethnicities = $ethnicities ?? [];
 $occupations = $occupations ?? [];
 $marital_statuses_options = $marital_statuses_options ?? [];
 $gender_options = $gender_options ?? [];
-$fee_categories = $fee_categories ?? []; // 接收费用类别列表
+$fee_categories = $fee_categories ?? []; 
 
 $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 $page_title = $page_title ?? '患者挂号登记'; 
@@ -101,7 +99,7 @@ $page_title = $page_title ?? '患者挂号登记';
     </fieldset>
 
     <?php if (isset($appointment_success_message_from_session)): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($appointment_success_message_from_session); ?></div>
+        <div class="message success-message"><?php echo $appointment_success_message_from_session; // 控制器已包含 patient_uid ?></div>
         <?php unset($_SESSION['appointment_success_message']); ?>
     <?php endif; ?>
     <?php if (isset($appointment_error_message_from_session)): ?>
@@ -150,7 +148,8 @@ $page_title = $page_title ?? '患者挂号登记';
                     </select>
                 </div>
                 <div class="form-group">
-                    <label for="fee_category">费用类别 <span class="required">*</span></label> <select id="fee_category" name="fee_category" class="form-control" required>
+                    <label for="fee_category">费用类别 <span class="required">*</span></label> 
+                    <select id="fee_category" name="fee_category" class="form-control" required>
                         <option value="">--请选择费用类别--</option>
                         <?php if (!empty($fee_categories)): ?>
                             <?php foreach ($fee_categories as $category_item): ?>
@@ -226,8 +225,12 @@ $page_title = $page_title ?? '患者挂号登记';
     <fieldset class="form-fieldset payment-confirmation-section">
         <legend>挂号费缴费确认</legend>
         <p>患者 <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['patient_name']); ?></strong> 
+           <?php if (!empty($appointment_for_payment_confirmation_from_session['patient_uid'])): ?>
+               (患者ID: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['patient_uid']); ?></strong>)
+           <?php endif; ?>
            (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['outpatient_id']); ?></strong>) 
-           已提交挂号，状态：等待缴费。</p>
+           已提交挂号，状态：等待缴费。
+        </p>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" class="form-inline">
             <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认挂号费已缴</button>

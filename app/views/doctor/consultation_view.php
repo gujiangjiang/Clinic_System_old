@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/doctor/consultation_view.php
-// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本28 - 优化ICD弹窗宽度和聚焦显示逻辑)
+// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本29 - 显示患者唯一ID)
 
 // 由 DoctorController 中的 doctor_consultation_page 函数加载
 // 控制器应传递:
@@ -12,6 +12,7 @@
 // $icd_codes_for_view (新增，包含ICD编码和名称的关联数组)
 
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
+$patient_uid_display = htmlspecialchars($appointment_details['patient_uid'] ?? 'N/A'); // 获取患者UID
 $patient_age = htmlspecialchars($appointment_details['patient_age'] ?? '未知');
 $patient_gender_from_db = $appointment_details['patient_gender'] ?? '未知';
 $outpatient_id = htmlspecialchars($appointment_details['full_outpatient_id'] ?? '未知');
@@ -81,6 +82,7 @@ $js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_vi
     <?php if ($is_record_finalized): ?> <div class="message info-message">注意：本份病历已最终确定，当前为只读模式。开具新项目可能受限。</div> <?php endif; ?>
 
     <div class="patient-info-bar">
+        <div class="info-item"><strong>患者ID:</strong> <?php echo $patient_uid_display; ?></div> 
         <div class="info-item"><strong>门诊号:</strong> <?php echo $outpatient_id; ?></div>
         <div class="info-item"><strong>姓名:</strong> <?php echo $patient_name; ?></div>
         <div class="info-item"><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
