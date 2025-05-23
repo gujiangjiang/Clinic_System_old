@@ -1,12 +1,9 @@
 <?php
 // 文件路径: app/views/admin/users_list_view.php
-// 描述: 显示用户列表的视图 (版本5 - 统一管理员修改密码按钮样式)
+// 描述: 显示用户列表的视图 (版本6 - 改进科室显示逻辑，特别是针对医生)
 
 $loggedInUserId = get_current_user_id(); 
 $loggedInUserRole = get_current_user_role();
-// 假设在 config/app.php 或类似地方定义了常量
-// define('SUPER_ADMIN_USERNAME', 'admin');
-// define('ROLE_ADMIN', 'admin');
 
 ?>
 
@@ -43,21 +40,40 @@ $loggedInUserRole = get_current_user_role();
                         <td><?php echo htmlspecialchars($user['id']); ?></td>
                         <td><?php echo htmlspecialchars($user['username']); ?></td>
                         <td><?php echo htmlspecialchars($user['full_name']); ?></td>
-                        <td><?php echo htmlspecialchars(USER_ROLES[$user['role']] ?? $user['role']); // 使用常量数组显示角色中文名 ?></td>
-                        <td><?php echo htmlspecialchars($user['department_name'] ?? 'N/A'); ?></td>
+                        <td><?php echo htmlspecialchars( (defined('USER_ROLES') ? USER_ROLES[$user['role']] : $user['role']) ?? $user['role']); ?></td>
+                        <td>
+                            <?php 
+                            $department_display = '';
+                            if (defined('ROLE_DOCTOR') && $user['role'] === ROLE_DOCTOR) {
+                                if (!empty($user['department_name'])) { // 优先显示主科室
+                                    $department_display = htmlspecialchars($user['department_name']);
+                                } elseif (!empty($user['assigned_departments'])) {
+                                    $assigned_dept_names = [];
+                                    foreach ($user['assigned_departments'] as $dept) {
+                                        $assigned_dept_names[] = htmlspecialchars($dept['department_name']);
+                                    }
+                                    $department_display = implode(', ', $assigned_dept_names);
+                                    if (count($assigned_dept_names) > 1) {
+                                        // $department_display .= ' (多科室)'; // 可选标记
+                                    }
+                                }
+                            } else {
+                                $department_display = htmlspecialchars($user['department_name'] ?? '');
+                            }
+                            echo $department_display ?: '<span class="text-muted">N/A</span>';
+                            ?>
+                        </td>
                         <td><?php echo htmlspecialchars($user['title'] ?? 'N/A'); ?></td>
                         <td><?php echo (int)$user['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
                         <td><?php echo htmlspecialchars(format_datetime_for_display($user['created_at'])); ?></td>
                         <td>
                             <?php 
-                            // 假设 SUPER_ADMIN_USERNAME 和 ROLE_ADMIN 已在 config/app.php 定义
                             $is_super_admin_account = (defined('SUPER_ADMIN_USERNAME') && $user['username'] === SUPER_ADMIN_USERNAME && defined('ROLE_ADMIN') && $user['role'] === ROLE_ADMIN);
                             ?>
-                            <?php if ($is_super_admin_account): // 如果是超级管理员账户 ?>
+                            <?php if ($is_super_admin_account): ?>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_change_admin_password"
                                    class="btn btn-sm btn-info"
                                    title="核心账户 - 系统管理员账户不可在此编辑或删除其他信息">修改密码</a>
-                                <?php // (核心账户) 文字及其原提示已合并到按钮的 title 属性中 ?>
                             <?php else: ?>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_user&id=<?php echo $user['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
                                 <?php if ($user['id'] != $loggedInUserId): ?>
@@ -82,8 +98,4 @@ $loggedInUserRole = get_current_user_role();
     .text-muted {
         color: var(--text-color-secondary);
     }
-    /* 确保 btn-info 样式在全局 style.css 中已定义，例如：
-    .btn-info { color: #fff; background-color: #17a2b8; border-color: #17a2b8; }
-    .btn-info:hover { background-color: #138496; border-color: #117a8b; }
-    */
 </style>
