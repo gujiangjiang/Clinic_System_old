@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本35 - 添加处置项目管理路由)
+// 描述: 应用程序主入口文件 (版本36 - 添加开具处置项目及删除路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -331,6 +331,14 @@ $current_user_id = get_current_user_id();
                             break;
                         case 'doctor_delete_prescription_action':
                             doctor_delete_prescription_action($pdo);
+                            break;
+                        // 新增：医生开具处置项目的动作路由
+                        case 'doctor_order_disposal_item_action':
+                            doctor_order_disposal_item_action($pdo);
+                            break;
+                        // 新增：医生删除已开具处置项目的动作路由 (如果需要)
+                        case 'doctor_delete_ordered_disposal_action':
+                             doctor_delete_ordered_disposal_action($pdo); // 假设控制器中有此函数
                             break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 

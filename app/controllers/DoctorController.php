@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本15 - 添加打印病历页面逻辑，完整代码)
+// 描述: 医生工作站模块的控制器 (版本18 - 添加删除已开具处置项目动作)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
@@ -10,7 +10,8 @@ require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Drug.php'; 
 require_once __DIR__ . '/../models/Prescription.php'; 
-require_once __DIR__ . '/../models/Setting.php'; // 需要获取医院信息
+require_once __DIR__ . '/../models/Setting.php'; 
+require_once __DIR__ . '/../models/DisposalItem.php'; // 新增：引入处置项目模型
 require_once __DIR__ . '/../helpers/auth_helper.php';
 
 /**
@@ -217,10 +218,12 @@ function doctor_consultation_page(PDO $pdo): void {
     $lab_test_items_options = function_exists('getAllLabTestItems') ? getAllLabTestItems($pdo, true) : [];
     $imaging_exam_items_options = function_exists('getAllImagingExamItems') ? getAllImagingExamItems($pdo, true) : [];
     $drug_options = function_exists('getAllDrugs') ? getAllDrugs($pdo, true) : [];
+    $disposal_items_options = function_exists('getAllDisposalItems') ? getAllDisposalItems($pdo, true) : []; // 新增：获取处置项目
 
     $ordered_lab_tests = function_exists('getOrderedLabTestsForAppointment') ? getOrderedLabTestsForAppointment($pdo, $appointment_id) : [];
     $ordered_imaging_exams = function_exists('getOrderedImagingExamsForAppointment') ? getOrderedImagingExamsForAppointment($pdo, $appointment_id) : [];
     $ordered_prescriptions = function_exists('getPrescriptionsForAppointment') ? getPrescriptionsForAppointment($pdo, $appointment_id) : [];
+    $ordered_disposal_items = function_exists('getOrderedDisposalItemsForAppointment') ? getOrderedDisposalItemsForAppointment($pdo, $appointment_id) : []; // 新增：获取已开处置
 
     $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
     $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), $allowed_transfer_statuses);
@@ -767,4 +770,150 @@ function doctor_print_medical_record_page(PDO $pdo): void {
     // 加载专用的打印视图文件
     require_once __DIR__ . '/../views/doctor/print_medical_record_view.php';
 }
+
+/**
+ * 处理开具处置项目的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function doctor_order_disposal_item_action(PDO $pdo): void {
+    $doctor_id = get_current_user_id();
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
+        exit;
+    }
+
+    $appointment_id = $_POST['appointment_id_for_order'] ?? null;
+    $patient_id = $_POST['patient_id_for_order'] ?? null;
+    $medical_record_id = $_POST['medical_record_id_for_order'] ?? null;
+    // 假设前端提交的是一个包含 disposal_item_id, quantity, notes 的数组
+    // 例如 $_POST['disposal_orders'] = [ 0 => ['item_id'=>1, 'quantity'=>1, 'notes'=>'...'], 1 => [...] ]
+    $disposal_orders_data = $_POST['disposal_orders'] ?? []; 
+
+    if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
+        $_SESSION['error_message'] = "无效的预约信息，无法开具处置项目。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
+        exit;
+    }
+    $appointment_id_for_redirect = (int)$appointment_id; 
+
+    if (empty($patient_id) || !ctype_digit((string)$patient_id) || 
+        empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || 
+        empty($disposal_orders_data) || !is_array($disposal_orders_data)) {
+        $_SESSION['error_message'] = "开具处置项目失败：缺少必要信息或未选择项目。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
+        exit;
+    }
+    $patient_id = (int)$patient_id;
+    $medical_record_id = (int)$medical_record_id;
+
+    $success_count = 0;
+    $error_count = 0;
+    $error_messages = [];
+
+    if (!function_exists('getDisposalItemById') || !function_exists('createOrderedDisposalItem')) {
+        $_SESSION['error_message'] = "系统错误：处置项目功能组件缺失。";
+        error_log("DoctorController: getDisposalItemById or createOrderedDisposalItem function not found.");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
+        exit;
+    }
+
+    foreach ($disposal_orders_data as $order_data) {
+        $item_id = $order_data['item_id'] ?? null;
+        $quantity = $order_data['quantity'] ?? 1; // 默认为1
+        $notes = trim($order_data['notes'] ?? '');
+
+        if (empty($item_id) || !ctype_digit((string)$item_id) || !ctype_digit((string)$quantity) || (int)$quantity <= 0) {
+            $error_count++;
+            $error_messages[] = "项目ID无效或数量不正确。";
+            continue;
+        }
+        $item_id = (int)$item_id;
+        $quantity = (int)$quantity;
+
+        $disposal_item_details = getDisposalItemById($pdo, $item_id);
+        if (!$disposal_item_details || !isset($disposal_item_details['price'])) {
+            error_log("开具处置项目错误：无法获取项目ID {$item_id} 的价格信息。");
+            $error_count++;
+            $error_messages[] = "无法获取处置项目 " . htmlspecialchars($item_id) . " 的详情。";
+            continue;
+        }
+
+        $data_to_create = [
+            'medical_record_id' => $medical_record_id,
+            'appointment_id' => $appointment_id_for_redirect,
+            'patient_id' => $patient_id,
+            'disposal_item_id' => $item_id,
+            'price_at_order' => (float)$disposal_item_details['price'],
+            'quantity' => $quantity,
+            'notes' => $notes,
+            'ordered_by_doctor_id' => $doctor_id,
+        ];
+
+        if (createOrderedDisposalItem($pdo, $data_to_create)) {
+            $success_count++;
+        } else {
+            $error_count++;
+            $error_messages[] = "开具处置项目 '" . htmlspecialchars($disposal_item_details['name']) . "' 失败。";
+            error_log("开具处置项目ID {$item_id} 失败 (Appt ID: {$appointment_id_for_redirect})。模型返回false。");
+        }
+    }
+
+    if ($success_count > 0) {
+        $_SESSION['success_message'] = "成功开具 " . $success_count . " 项处置。";
+    }
+    if ($error_count > 0) {
+        $existing_error = $_SESSION['error_message'] ?? '';
+        $_SESSION['error_message'] = trim($existing_error . " 有 " . $error_count . " 项处置开具失败：" . implode(" ", $error_messages));
+    }
+
+    header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
+    exit;
+}
+/**
+ * 处理删除医生开具的待收费处置项目的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function doctor_delete_ordered_disposal_action(PDO $pdo): void {
+    $doctor_id = get_current_user_id();
+    // 从 GET 获取 appointment_id 用于重定向，因为删除通常是通过链接或GET参数触发ID，但实际删除通过POST保护
+    $appointment_id_redirect = $_GET['appointment_id'] ?? null; 
+
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
+        $_SESSION['error_message'] = "非法操作或权限不足。";
+        // 如果 appointment_id_redirect 有效，尝试重定向回就诊页，否则到医生仪表盘
+        $fallback_redirect = $appointment_id_redirect && ctype_digit((string)$appointment_id_redirect) ? 
+                             'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect : 
+                             'index.php?page=doctor_dashboard';
+        header('Location: ' . APP_BASE_URL . $fallback_redirect);
+        exit;
+    }
+    
+    $ordered_disposal_item_id = $_POST['ordered_item_id'] ?? null; // 确保与表单中的 name 一致
+
+    if (empty($ordered_disposal_item_id) || !ctype_digit((string)$ordered_disposal_item_id)) {
+        $_SESSION['error_message'] = "无效的处置项目ID。";
+    } else {
+        if (function_exists('deletePendingOrderedDisposalItem')) { // 此函数在 Appointment.php 中
+            if (deletePendingOrderedDisposalItem($pdo, (int)$ordered_disposal_item_id)) {
+                $_SESSION['success_message'] = "待收费处置项目 (ID: " . htmlspecialchars($ordered_disposal_item_id) . ") 已成功删除。";
+            } else {
+                $_SESSION['error_message'] = "删除待收费处置项目 (ID: " . htmlspecialchars($ordered_disposal_item_id) . ") 失败。可能已被支付、不存在或数据库错误。";
+            }
+        } else {
+            $_SESSION['error_message'] = "系统错误：删除处置项目功能不可用。";
+            error_log("DoctorController: deletePendingOrderedDisposalItem function not found in Appointment.php model.");
+        }
+    }
+
+    // 重定向回就诊页面
+    if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect);
+    } else {
+        // 如果由于某种原因无法获取到 appointment_id_redirect，则回退到患者列表或仪表盘
+        error_log("DoctorController: Missing appointment_id for redirect after deleting disposal item.");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
+    }
+    exit;
+}
+
 ?>

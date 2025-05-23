@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本20 - 添加检查当日同科室是否已挂号的函数)
+// 描述: 挂号/就诊记录模型 (版本21 - 添加已开具处置项目相关函数)
 
 /**
  * 生成新的门诊号。
@@ -24,7 +24,6 @@ function generateNewOutpatientId(PDO $pdo): string {
 
 /**
  * 检查指定患者（通过身份证号）在指定日期是否已在指定科室挂号。
- * 只检查状态不是 'cancelled' 或 'refunded' 的有效预约。
  * @param PDO $pdo
  * @param string $idCardNumber 患者身份证号
  * @param int $departmentId 科室ID
@@ -33,23 +32,21 @@ function generateNewOutpatientId(PDO $pdo): string {
  */
 function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $departmentId, string $date): bool {
     try {
-        // 首先通过身份证号找到患者ID
         $stmt_patient = $pdo->prepare("SELECT id FROM patients WHERE id_card_number = ? LIMIT 1");
         $stmt_patient->execute([$idCardNumber]);
         $patient = $stmt_patient->fetch(PDO::FETCH_ASSOC);
 
         if (!$patient) {
-            return false; // 患者不存在，自然没有挂号记录
+            return false; 
         }
         $patient_id = $patient['id'];
 
-        // 然后检查该患者在指定日期和科室是否有有效的挂号记录
         $sql = "SELECT COUNT(*) 
                 FROM appointments 
                 WHERE patient_id = :patient_id 
                   AND department_id = :department_id 
                   AND appointment_date = :appointment_date
-                  AND status NOT IN ('cancelled', 'refunded')"; // 只考虑未取消或未退费的挂号
+                  AND status NOT IN ('cancelled', 'refunded')"; 
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':patient_id' => $patient_id,
@@ -59,7 +56,7 @@ function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $depa
         return $stmt->fetchColumn() > 0;
     } catch (PDOException $e) {
         error_log("检查已存在挂号记录失败: " . $e->getMessage());
-        return false; // 发生错误时，保守起见可以返回false，或者抛出异常让上层处理
+        return false; 
     }
 }
 
@@ -79,7 +76,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $full_outpatient_id = generateNewOutpatientId($pdo);
         $outpatient_id_prefix = substr($full_outpatient_id, 0, 6);
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
-        $appointment_date = date('Y-m-d'); // 挂号日期默认为当天
+        $appointment_date = date('Y-m-d'); 
 
         $sql = "INSERT INTO appointments 
                     (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status)
@@ -213,6 +210,26 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'status' => $prescItem['payment_status'] 
         ];
     }
+
+    // 新增：获取待支付的处置项目
+    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status, di.name 
+                    FROM ordered_disposal_items odi
+                    JOIN disposal_items di ON odi.disposal_item_id = di.id
+                    WHERE odi.appointment_id = ? AND odi.status = 'pending'";
+    $disposalStmt = $pdo->prepare($disposalSql);
+    $disposalStmt->execute([$appointmentId]);
+    while ($dispItem = $disposalStmt->fetch(PDO::FETCH_ASSOC)) {
+        $billableItems[] = [
+            'item_type' => 'disposal', 
+            'item_name' => htmlspecialchars($dispItem['name']),
+            'quantity' => (int)$dispItem['quantity'], 
+            'price' => (float)$dispItem['price_at_order'],
+            'item_ordered_id' => $dispItem['id'], 
+            'item_table_pk_name' => 'id',
+            'status' => $dispItem['status']
+        ];
+    }
+
     return $billableItems;
 }
 
@@ -267,6 +284,9 @@ function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppoin
                 } else {
                     throw new Exception("系统配置错误，无法更新处方支付状态。");
                 }
+            } elseif ($item_type === 'disposal') { // 新增：处理处置项目支付
+                $stmt = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'awaiting_execution' WHERE id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id]);
             }
         }
         $pdo->commit();
@@ -349,6 +369,46 @@ function createOrderedImagingExam(PDO $pdo, array $data) {
 }
 
 /**
+ * 创建一个新的已开具处置项目记录。
+ * @param PDO $pdo
+ * @param array $data 包含处置项目数据的数组
+ * @return string|false 新创建记录的ID，或失败时返回false
+ */
+function createOrderedDisposalItem(PDO $pdo, array $data): ?string {
+    if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
+        empty($data['disposal_item_id']) || !isset($data['price_at_order']) || 
+        !isset($data['quantity']) || (int)$data['quantity'] <= 0 ||
+        !isset($data['ordered_by_doctor_id'])) {
+        error_log("创建已开具处置项目失败：缺少必要字段或数量无效。传入数据: " . print_r($data, true));
+        return false;
+    }
+    $sql = "INSERT INTO ordered_disposal_items 
+                (medical_record_id, appointment_id, patient_id, disposal_item_id, price_at_order, quantity, notes, ordered_by_doctor_id, status)
+            VALUES 
+                (:medical_record_id, :appointment_id, :patient_id, :disposal_item_id, :price_at_order, :quantity, :notes, :ordered_by_doctor_id, :status)";
+    try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([
+            ':medical_record_id' => (int)$data['medical_record_id'],
+            ':appointment_id' => (int)$data['appointment_id'],
+            ':patient_id' => (int)$data['patient_id'],
+            ':disposal_item_id' => (int)$data['disposal_item_id'],
+            ':price_at_order' => (float)$data['price_at_order'],
+            ':quantity' => (int)$data['quantity'],
+            ':notes' => isset($data['notes']) ? trim($data['notes']) : null,
+            ':ordered_by_doctor_id' => (int)$data['ordered_by_doctor_id'],
+            ':status' => 'pending' // 初始状态为待收费
+        ]);
+        $lastId = $pdo->lastInsertId();
+        return ($lastId && $lastId !== "0") ? (string)$lastId : false;
+    } catch (PDOException $e) {
+        error_log("创建已开具处置项目数据库操作失败 (Item ID: {$data['disposal_item_id']}): " . $e->getMessage());
+        return false;
+    }
+}
+
+
+/**
  * 获取指定预约ID下的所有已开具检验单。
  * @param PDO $pdo
  * @param int $appointmentId
@@ -394,6 +454,29 @@ function getOrderedImagingExamsForAppointment(PDO $pdo, int $appointmentId): arr
 }
 
 /**
+ * 获取指定预约ID下的所有已开具处置项目。
+ * @param PDO $pdo
+ * @param int $appointmentId
+ * @return array
+ */
+function getOrderedDisposalItemsForAppointment(PDO $pdo, int $appointmentId): array {
+    try {
+        $sql = "SELECT odi.*, di.name as item_name, di.description as item_description
+                FROM ordered_disposal_items odi
+                JOIN disposal_items di ON odi.disposal_item_id = di.id
+                WHERE odi.appointment_id = ?
+                ORDER BY odi.created_at DESC";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$appointmentId]);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("获取预约 {$appointmentId} 的已开具处置项目失败: " . $e->getMessage());
+        return [];
+    }
+}
+
+
+/**
  * 删除一个指定的已开具检验单 (如果状态允许)。
  * @param PDO $pdo
  * @param int $orderedLabTestId
@@ -423,6 +506,24 @@ function deletePendingOrderedImagingExam(PDO $pdo, int $orderedImagingExamId): b
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log("删除待收费检查单 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 删除一个指定的已开具处置项目 (如果状态允许)。
+ * @param PDO $pdo
+ * @param int $orderedDisposalItemId
+ * @return bool
+ */
+function deletePendingOrderedDisposalItem(PDO $pdo, int $orderedDisposalItemId): bool {
+    try {
+        // 只允许删除状态为 'pending' (待收费) 的处置项目
+        $stmt = $pdo->prepare("DELETE FROM ordered_disposal_items WHERE id = ? AND status = 'pending'");
+        $stmt->execute([$orderedDisposalItemId]);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("删除待收费处置项目 (ID: {$orderedDisposalItemId}) 失败: " . $e->getMessage());
         return false;
     }
 }
