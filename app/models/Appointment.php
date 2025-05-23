@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本23 - 修正处置项目查询和详情获取)
+// 描述: 挂号/就诊记录模型 (版本24 - 为待缴费项目添加开单医生信息)
 
 /**
  * 生成新的门诊号。
@@ -145,7 +145,10 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
-    $apptStmt = $pdo->prepare("SELECT payment_status, full_outpatient_id FROM appointments WHERE id = ?");
+    $apptStmt = $pdo->prepare("SELECT a.payment_status, a.full_outpatient_id, u.full_name as registered_by_name 
+                                FROM appointments a
+                                JOIN users u ON a.registered_by_user_id = u.id
+                                WHERE a.id = ?");
     $apptStmt->execute([$appointmentId]);
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -160,13 +163,15 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => DEFAULT_REGISTRATION_FEE,
             'item_ordered_id' => $appointmentId, 
             'item_table_pk_name' => 'id', 
-            'status' => 'pending_payment' 
+            'status' => 'pending_payment',
+            'ordered_by_doctor_name' => $appointment['registered_by_name'] // 挂号员视为“开单医生”
         ];
     }
 
-    $labSql = "SELECT olt.id, olt.price_at_order, olt.status, lti.name 
+    $labSql = "SELECT olt.id, olt.price_at_order, olt.status, lti.name, u.full_name as ordered_by_doctor_name
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
+               JOIN users u ON olt.ordered_by_doctor_id = u.id
                WHERE olt.appointment_id = ? AND olt.status = 'pending'";
     $labStmt = $pdo->prepare($labSql);
     $labStmt->execute([$appointmentId]);
@@ -175,13 +180,15 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'item_type' => 'lab_test', 'item_name' => htmlspecialchars($labItem['name']),
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
             'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
-            'status' => $labItem['status']
+            'status' => $labItem['status'],
+            'ordered_by_doctor_name' => $labItem['ordered_by_doctor_name']
         ];
     }
 
-    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status, iei.name 
+    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status, iei.name, u.full_name as ordered_by_doctor_name
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+               JOIN users u ON oie.ordered_by_doctor_id = u.id
                WHERE oie.appointment_id = ? AND oie.status = 'pending'";
     $imgStmt = $pdo->prepare($imgSql);
     $imgStmt->execute([$appointmentId]);
@@ -190,13 +197,15 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'item_type' => 'imaging_exam', 'item_name' => htmlspecialchars($imgItem['name']),
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
             'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
-            'status' => $imgItem['status']
+            'status' => $imgItem['status'],
+            'ordered_by_doctor_name' => $imgItem['ordered_by_doctor_name']
         ];
     }
 
-    $prescSql = "SELECT id, total_price, created_at, payment_status 
-                 FROM prescriptions 
-                 WHERE appointment_id = ? AND payment_status = 'pending'";
+    $prescSql = "SELECT pr.id, pr.total_price, pr.created_at, pr.payment_status, u.full_name as ordered_by_doctor_name
+                 FROM prescriptions pr
+                 JOIN users u ON pr.doctor_id = u.id
+                 WHERE pr.appointment_id = ? AND pr.payment_status = 'pending'";
     $prescStmt = $pdo->prepare($prescSql);
     $prescStmt->execute([$appointmentId]);
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -207,14 +216,15 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
             'item_table_pk_name' => 'id',
-            'status' => $prescItem['payment_status'] 
+            'status' => $prescItem['payment_status'],
+            'ordered_by_doctor_name' => $prescItem['ordered_by_doctor_name']
         ];
     }
 
-    // 新增：获取待支付的处置项目
-    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status, di.name 
+    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status, di.name, u.full_name as ordered_by_doctor_name
                     FROM ordered_disposal_items odi
                     JOIN disposal_items di ON odi.disposal_item_id = di.id
+                    JOIN users u ON odi.ordered_by_doctor_id = u.id
                     WHERE odi.appointment_id = ? AND odi.status = 'pending'";
     $disposalStmt = $pdo->prepare($disposalSql);
     $disposalStmt->execute([$appointmentId]);
@@ -226,7 +236,8 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$dispItem['price_at_order'],
             'item_ordered_id' => $dispItem['id'], 
             'item_table_pk_name' => 'id',
-            'status' => $dispItem['status']
+            'status' => $dispItem['status'],
+            'ordered_by_doctor_name' => $dispItem['ordered_by_doctor_name']
         ];
     }
 

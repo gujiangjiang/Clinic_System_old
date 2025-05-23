@@ -1,14 +1,12 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费界面视图 (版本6 - 调整表格列宽和身份证显示)
+// 描述: 患者收费界面视图 (版本7 - 显示开单医生并更新处置类型显示)
 
 $current_search_term = $search_term ?? '';
 $patient_name_display = htmlspecialchars($patient_info_for_billing['name'] ?? '未查询到患者');
-// 确保即使 id_card_number 为 null 或空字符串时，也正确显示 N/A
 $id_card_to_show = trim($patient_info_for_billing['id_card_number'] ?? '');
 $patient_id_card_display = !empty($id_card_to_show) ? htmlspecialchars($id_card_to_show) : 'N/A';
 $patient_outpatient_id_display = htmlspecialchars($patient_info_for_billing['full_outpatient_id'] ?? '');
-
 
 $initial_total_amount = 0;
 if (!empty($pending_items)) {
@@ -17,11 +15,13 @@ if (!empty($pending_items)) {
     }
 }
 
+// 类型映射，确保包含 'prescription' 和 'disposal' 的正确显示
 $type_map = [
     'registration' => '挂号费', 
     'lab_test' => '检验费', 
     'imaging_exam' => '检查费', 
     'prescription' => '药品费',
+    'disposal' => '处置费' // 更新处置类型显示
 ];
 ?>
 <div class="reception-content billing-container">
@@ -71,12 +71,13 @@ $type_map = [
                     <div class="table-responsive">
                         <table class="table-styled bill-items-table">
                             <colgroup>
-                                <col style="width: 5%;">  <col style="width: 40%;"> <col style="width: 15%;"> <col style="width: 10%;"> <col style="width: 15%;"> <col style="width: 15%;"> </colgroup>
+                                <col style="width: 5%;">  <col style="width: 30%;"> <col style="width: 10%;"> <col style="width: 15%;"> <col style="width: 8%;">  <col style="width: 12%;"> <col style="width: 20%;"> </colgroup>
                             <thead>
                                 <tr>
                                     <th><input type="checkbox" id="selectAllBillItems" title="全选/全不选" checked></th>
                                     <th>项目名称</th>
                                     <th>类型</th>
+                                    <th>开单医生</th>
                                     <th>数量</th>
                                     <th>单价 (元)</th>
                                     <th>小计 (元)</th>
@@ -98,7 +99,8 @@ $type_map = [
                                         <td>
                                             <?php echo htmlspecialchars($type_map[$item['item_type']] ?? $item['item_type']); ?>
                                         </td>
-                                        <td><?php echo (int)$item['quantity']; ?></td>
+                                        <td><?php echo htmlspecialchars($item['ordered_by_doctor_name'] ?? 'N/A'); ?></td>
+                                        <td style="text-align: center;"><?php echo (int)$item['quantity']; ?></td>
                                         <td style="text-align: right;"><?php echo number_format((float)$item['price'], 2); ?></td>
                                         <td style="text-align: right;" class="item-subtotal"><?php echo number_format((float)$item['price'] * (int)$item['quantity'], 2); ?></td>
                                     </tr>
@@ -106,7 +108,7 @@ $type_map = [
                             </tbody>
                             <tfoot>
                                 <tr>
-                                    <td colspan="5" style="text-align: right; font-weight: bold;">选中项目总计:</td>
+                                    <td colspan="6" style="text-align: right; font-weight: bold;">选中项目总计:</td>
                                     <td style="font-weight: bold; text-align: right;" id="selectedTotalAmount"><?php echo number_format($initial_total_amount, 2); ?> 元</td>
                                 </tr>
                             </tfoot>
@@ -131,14 +133,8 @@ $type_map = [
     .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
     .patient-summary-for-billing p { margin: 5px 0; font-size: 1em; }
     
-    .table-responsive {
-        width: 100%;
-        overflow-x: auto; 
-    }
-    .bill-items-table {
-        width: 100%; 
-        table-layout: fixed; 
-    }
+    .table-responsive { width: 100%; overflow-x: auto; }
+    .bill-items-table { width: 100%; table-layout: fixed; }
     .bill-items-table th, .bill-items-table td { 
         font-size: 0.95em; 
         padding: 8px 10px; 
@@ -146,12 +142,12 @@ $type_map = [
         word-break: break-word; 
     }
     .bill-items-table th:first-child, .bill-items-table td:first-child { text-align: center;} 
-    .bill-items-table td:nth-child(5), /* 单价 */
-    .bill-items-table td:nth-child(6), /* 小计 */
-    .bill-items-table tfoot td:last-child { /* 总计金额 */
+    .bill-items-table td:nth-child(5), /* 数量 */
+    .bill-items-table td:nth-child(6), /* 单价 */
+    .bill-items-table td:nth-child(7), /* 小计 */
+    .bill-items-table tfoot td:last-child { 
         text-align: right;
     }
-
     .bill-items-table tfoot td { background-color: var(--bg-color-table-header); }
     .form-actions { text-align: center; margin-top: 25px; }
 </style>
