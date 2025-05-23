@@ -1,5 +1,5 @@
 /* public/assets/css/style.css */
-/* 版本7 - 最终按钮颜色和文本对比度修正 */
+/* 版本9 - 修正下拉箭头仅应用于select元素并强化按钮对比度 */
 
 /* 1. 重置和基础设置 */
 body {
@@ -31,21 +31,18 @@ img { max-width: 100%; height: auto; display: block; }
     --bg-color-input-disabled: #e9ecef; 
     --bg-color-input-disabled-fieldset: #f9f9f9;
     
-    /* 主要按钮颜色 - 亮色模式 */
     --bg-color-button-primary: #007bff; 
     --text-color-button-primary: #ffffff; 
     --border-color-button-primary: #007bff;
     --bg-color-button-primary-hover: #0056b3; 
     --border-color-button-primary-hover: #0056b3;
 
-    /* 次要按钮颜色 - 亮色模式 */
     --bg-color-button-secondary: #6c757d; 
     --text-color-button-secondary: #ffffff; 
     --border-color-button-secondary: #6c757d;
     --bg-color-button-secondary-hover: #5a6268; 
     --border-color-button-secondary-hover: #545b62;
 
-    /* 其他按钮颜色 - 亮色模式 */
     --bg-color-button-info: #0dcaf0; 
     --text-color-button-info: #000000; 
     --border-color-button-info: #0dcaf0;
@@ -75,7 +72,6 @@ img { max-width: 100%; height: auto; display: block; }
     --border-color-button-light: #dee2e6; 
     --bg-color-button-light-hover: #e2e6ea;
     --border-color-button-light-hover: #dae0e5;
-
 
     --text-color-primary: #212529;
     --text-color-secondary: #6c757d;
@@ -124,21 +120,18 @@ html[data-theme='dark'] {
     --bg-color-input-disabled: #383838; 
     --bg-color-input-disabled-fieldset: #333;
     
-    /* 主要按钮颜色 - 深色模式 */
     --bg-color-button-primary: #0d6efd; 
     --text-color-button-primary: #ffffff !important; 
     --border-color-button-primary: #0d6efd;
     --bg-color-button-primary-hover: #0b5ed7; 
     --border-color-button-primary-hover: #0a58ca;
 
-    /* 次要按钮颜色 - 深色模式 */
     --bg-color-button-secondary: #5a6268; 
     --text-color-button-secondary: #ffffff !important; 
     --border-color-button-secondary: #5a6268;
     --bg-color-button-secondary-hover: #495057; 
     --border-color-button-secondary-hover: #495057;
 
-    /* 其他按钮颜色 - 深色模式 */
     --bg-color-button-info: #0dcaf0; 
     --text-color-button-info: #000000 !important; 
     --border-color-button-info: #0dcaf0;
@@ -168,7 +161,6 @@ html[data-theme='dark'] {
     --border-color-button-light: #495057;
     --bg-color-button-light-hover: #495057;
     --border-color-button-light-hover: #495057;
-
 
     --text-color-primary: #e9ecef;
     --text-color-secondary: #adb5bd;
@@ -246,96 +238,23 @@ footer { text-align: center; padding: 15px; background-color: var(--bg-color-con
     transition: color .15s ease-in-out,background-color .15s ease-in-out,border-color .15s ease-in-out,box-shadow .15s ease-in-out; 
 }
 
-.btn-primary { 
-    color: var(--text-color-button-primary) !important; 
-    background-color: var(--bg-color-button-primary); 
-    border-color: var(--border-color-button-primary); 
-}
-.btn-primary:hover, .btn-primary:focus, .btn-primary:active { 
-    color: var(--text-color-button-primary) !important; 
-    background-color: var(--bg-color-button-primary-hover); 
-    border-color: var(--border-color-button-primary-hover); 
-    text-decoration: none !important;
-}
-
-.btn-secondary, .btn-cancel { 
-    color: var(--text-color-button-secondary) !important; 
-    background-color: var(--bg-color-button-secondary); 
-    border-color: var(--border-color-button-secondary); 
-}
-.btn-secondary:hover, .btn-cancel:hover, 
-.btn-secondary:focus, .btn-cancel:focus,
-.btn-secondary:active, .btn-cancel:active { 
-    color: var(--text-color-button-secondary) !important; 
-    background-color: var(--bg-color-button-secondary-hover); 
-    border-color: var(--border-color-button-secondary-hover); 
-    text-decoration: none !important;
-}
-
-.btn-info { 
-    color: var(--text-color-button-info) !important; 
-    background-color: var(--bg-color-button-info); 
-    border-color: var(--border-color-button-info); 
-}
-.btn-info:hover, .btn-info:focus, .btn-info:active { 
-    color: var(--text-color-button-info) !important; 
-    background-color: var(--bg-color-button-info-hover); 
-    border-color: var(--border-color-button-info-hover); 
-    text-decoration: none !important;
-}
-
-.btn-success { 
-    color: var(--text-color-button-success) !important; 
-    background-color: var(--bg-color-button-success); 
-    border-color: var(--border-color-button-success); 
-}
-.btn-success:hover, .btn-success:focus, .btn-success:active { 
-    color: var(--text-color-button-success) !important; 
-    background-color: var(--bg-color-button-success-hover); 
-    border-color: var(--border-color-button-success-hover); 
-    text-decoration: none !important;
-}
-
-.btn-warning { 
-    color: var(--text-color-button-warning) !important; 
-    background-color: var(--bg-color-button-warning); 
-    border-color: var(--border-color-button-warning); 
-}
-.btn-warning:hover, .btn-warning:focus, .btn-warning:active { 
-    color: var(--text-color-button-warning) !important; 
-    background-color: var(--bg-color-button-warning-hover); 
-    border-color: var(--border-color-button-warning-hover); 
-    text-decoration: none !important;
-}
-
-.btn-danger { 
-    color: var(--text-color-button-danger) !important; 
-    background-color: var(--bg-color-button-danger); 
-    border-color: var(--border-color-button-danger); 
-}
-.btn-danger:hover, .btn-danger:focus, .btn-danger:active { 
-    color: var(--text-color-button-danger) !important; 
-    background-color: var(--bg-color-button-danger-hover); 
-    border-color: var(--border-color-button-danger-hover); 
-    text-decoration: none !important;
-}
-
-.btn-light { 
-    color: var(--text-color-button-light) !important; 
-    background-color: var(--bg-color-button-light); 
-    border-color: var(--border-color-button-light); 
-}
-.btn-light:hover, .btn-light:focus, .btn-light:active { 
-    color: var(--text-color-button-light) !important; 
-    background-color: var(--bg-color-button-light-hover); 
-    border-color: var(--border-color-button-light-hover); 
-    text-decoration: none !important;
-}
-
+.btn-primary { color: var(--text-color-button-primary) !important; background-color: var(--bg-color-button-primary); border-color: var(--border-color-button-primary); }
+.btn-primary:hover, .btn-primary:focus, .btn-primary:active { color: var(--text-color-button-primary) !important; background-color: var(--bg-color-button-primary-hover); border-color: var(--border-color-button-primary-hover); text-decoration: none !important;}
+.btn-secondary, .btn-cancel { color: var(--text-color-button-secondary) !important; background-color: var(--bg-color-button-secondary); border-color: var(--border-color-button-secondary); }
+.btn-secondary:hover, .btn-cancel:hover, .btn-secondary:focus, .btn-cancel:focus, .btn-secondary:active, .btn-cancel:active { color: var(--text-color-button-secondary) !important; background-color: var(--bg-color-button-secondary-hover); border-color: var(--border-color-button-secondary-hover); text-decoration: none !important;}
+.btn-info { color: var(--text-color-button-info) !important; background-color: var(--bg-color-button-info); border-color: var(--border-color-button-info); }
+.btn-info:hover, .btn-info:focus, .btn-info:active { color: var(--text-color-button-info) !important; background-color: var(--bg-color-button-info-hover); border-color: var(--border-color-button-info-hover); text-decoration: none !important;}
+.btn-success { color: var(--text-color-button-success) !important; background-color: var(--bg-color-button-success); border-color: var(--border-color-button-success); }
+.btn-success:hover, .btn-success:focus, .btn-success:active { color: var(--text-color-button-success) !important; background-color: var(--bg-color-button-success-hover); border-color: var(--border-color-button-success-hover); text-decoration: none !important;}
+.btn-warning { color: var(--text-color-button-warning) !important; background-color: var(--bg-color-button-warning); border-color: var(--border-color-button-warning); }
+.btn-warning:hover, .btn-warning:focus, .btn-warning:active { color: var(--text-color-button-warning) !important; background-color: var(--bg-color-button-warning-hover); border-color: var(--border-color-button-warning-hover); text-decoration: none !important;}
+.btn-danger { color: var(--text-color-button-danger) !important; background-color: var(--bg-color-button-danger); border-color: var(--border-color-button-danger); }
+.btn-danger:hover, .btn-danger:focus, .btn-danger:active { color: var(--text-color-button-danger) !important; background-color: var(--bg-color-button-danger-hover); border-color: var(--border-color-button-danger-hover); text-decoration: none !important;}
+.btn-light { color: var(--text-color-button-light) !important; background-color: var(--bg-color-button-light); border-color: var(--border-color-button-light); }
+.btn-light:hover, .btn-light:focus, .btn-light:active { color: var(--text-color-button-light) !important; background-color: var(--bg-color-button-light-hover); border-color: var(--border-color-button-light-hover); text-decoration: none !important;}
 
 .btn-sm { padding: 0.25rem 0.5rem; font-size: .875rem; border-radius: 0.2rem; }
 .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }
-
 
 .table-styled { width: 100%; border-collapse: collapse; margin-top: 20px; font-size: 0.9em; background-color: var(--bg-color-content); box-shadow: 0 1px 3px var(--shadow-color-light); }
 .table-styled th, .table-styled td { border: 1px solid var(--border-color-light); padding: 10px 12px; text-align: left; color: var(--text-color-primary); }
@@ -347,19 +266,59 @@ footer { text-align: center; padding: 15px; background-color: var(--bg-color-con
 
 .form-group { margin-bottom: 1.25rem; }
 .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--text-color-primary); }
+
+/* General styles for text inputs and textarea */
 .form-group input[type="text"],
 .form-group input[type="password"],
 .form-group input[type="email"],
 .form-group input[type="number"],
 .form-group input[type="tel"], 
 .form-group input[type="file"], 
-.form-group select,
 .form-group textarea {
     width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border-color-input);
     border-radius: 0.25rem; box-sizing: border-box; font-size: 0.95em;
     background-color: var(--bg-color-input); color: var(--text-color-primary);
     transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
+    background-image: none; /* Ensure no arrow for these inputs */
+    padding-right: 0.75rem; /* Default padding */
 }
+
+/* Specific styles for select elements */
+.form-group select {
+    width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border-color-input);
+    border-radius: 0.25rem; box-sizing: border-box; font-size: 0.95em;
+    background-color: var(--bg-color-input); color: var(--text-color-primary);
+    transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
+    -webkit-appearance: none; 
+    -moz-appearance: none;    
+    appearance: none;         
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right .75rem center;
+    background-size: 1em auto; 
+    padding-right: 2.5rem; 
+}
+/* Dark theme specific arrow for select */
+html[data-theme='dark'] .form-group select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
+}
+
+
+/* Consistent height for select elements */
+select.form-control {
+    line-height: 1.5; 
+    height: calc(1.5em + 1.25rem + 2px); /* (0.95em * 1.5) + (0.625rem * 2) + (1px * 2) */
+}
+select.form-control-sm {
+    height: calc(1.5em + 0.5rem + 2px); /* (0.875rem * 1.5) + (0.25rem * 2) + (1px * 2) */
+    padding-top: 0.25rem;
+    padding-bottom: 0.25rem;
+    font-size: .875rem;
+    padding-right: 2rem; 
+    background-size: 0.8em auto;
+}
+
+
 .form-group input:focus,
 .form-group select:focus,
 .form-group textarea:focus {
