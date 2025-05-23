@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/nurse/patient_nursing_record_view.php
-// 描述: 患者护理记录页面 (生命体征录入和历史)
+// 描述: 患者护理记录页面 (版本2 - 显示所有医嘱信息)
 
 // 由 NurseController 中的 nurse_patient_record_page 函数加载
 // 控制器应传递:
@@ -8,19 +8,38 @@
 // $patient (当前患者信息数组)
 // $current_appointment_details (当前就诊的预约信息，可选)
 // $vital_signs_history (生命体征历史记录数组)
+// $ordered_lab_tests, $ordered_imaging_exams, $ordered_prescriptions, $ordered_disposal_items_for_view
+// $medical_record_for_display
 
 $patient_name = htmlspecialchars($patient['name'] ?? '未知患者');
 $patient_id_val = htmlspecialchars($patient['id'] ?? '');
-// 如果有当前就诊上下文，则使用该appointment_id，否则可能需要选择或不关联特定appointment
 $appointment_id_for_vitals = htmlspecialchars($current_appointment_details['appointment_id'] ?? ($current_appointment_details['id'] ?? null)); 
 
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['gender'];
 
+// 确保 $status_map 在此视图中可用 (与医生端 consultation_view.php 一致)
+$status_map_nurse = [ 
+    'pending_payment' => '等待缴费', 'awaiting_consultation' => '等待就诊',
+    'in_consultation' => '就诊中', 'consultation_completed' => '就诊完毕',
+    'cancelled' => '已取消', 'refunded' => '已退费', 'pending' => '待处理/待收费', 
+    'awaiting_sample' => '待采样', 'sampled' => '已采样', 
+    'awaiting_exam' => '待检查', 
+    'awaiting_execution' => '待执行', 
+    'processing' => '处理中', 'completed' => '已完成',
+    'pending_pharmacy' => '待药房发药', 'dispensed' => '已发药',
+    'pending_nursing' => '待执行', 'administered' => '已执行'
+];
+$payment_status_map_nurse = [
+    'pending' => '待支付', 'paid' => '已支付',
+    'refund_requested' => '退费申请中', 'refunded' => '已退费',
+    'not_applicable' => '不适用'
+];
+
 ?>
 <div class="nurse-content patient-nursing-record-container">
     <h2><?php echo htmlspecialchars($page_title ?? '患者护理记录'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回患者查询</a></p>
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回患者查询/工作台</a></p>
 
     <?php if (isset($_SESSION['success_message'])): ?>
         <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
@@ -41,121 +60,115 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
         <?php if ($current_appointment_details): ?>
             <div class="info-item"><strong>当前门诊号:</strong> <?php echo htmlspecialchars($current_appointment_details['full_outpatient_id'] ?? 'N/A'); ?></div>
             <div class="info-item"><strong>当前就诊科室:</strong> <?php echo htmlspecialchars($current_appointment_details['department_name'] ?? 'N/A'); ?></div>
+            <div class="info-item"><strong>就诊日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($current_appointment_details['appointment_date'] ?? '', 'Y-m-d')); ?></div>
         <?php endif; ?>
     </div>
 
-    <?php if ($appointment_id_for_vitals): // 只有在有关联的预约时才显示生命体征录入表单 ?>
+    <?php if ($appointment_id_for_vitals): ?>
     <fieldset class="form-fieldset">
         <legend>记录新生命体征 (本次就诊: #<?php echo $appointment_id_for_vitals; ?>)</legend>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=nurse_save_vital_signs_action" method="POST" class="form-styled">
             <input type="hidden" name="patient_id" value="<?php echo $patient_id_val; ?>">
             <input type="hidden" name="appointment_id" value="<?php echo $appointment_id_for_vitals; ?>">
-            
             <div class="form-grid-col-3">
                 <div class="form-group">
                     <label for="recorded_at">记录时间:</label>
                     <input type="datetime-local" id="recorded_at" name="recorded_at" value="<?php echo date('Y-m-d\TH:i'); ?>" class="form-control">
                 </div>
-                <div class="form-group">
-                    <label for="temperature">体温 (°C):</label>
-                    <input type="number" step="0.1" id="temperature" name="temperature" class="form-control" placeholder="例如 36.5">
-                </div>
-                <div class="form-group">
-                    <label for="bp_systolic">血压-收缩压 (mmHg):</label>
-                    <input type="number" id="bp_systolic" name="bp_systolic" class="form-control" placeholder="例如 120">
-                </div>
-                <div class="form-group">
-                    <label for="bp_diastolic">血压-舒张压 (mmHg):</label>
-                    <input type="number" id="bp_diastolic" name="bp_diastolic" class="form-control" placeholder="例如 80">
-                </div>
-                <div class="form-group">
-                    <label for="heart_rate">心率 (次/分):</label>
-                    <input type="number" id="heart_rate" name="heart_rate" class="form-control" placeholder="例如 75">
-                </div>
-                <div class="form-group">
-                    <label for="respiratory_rate">呼吸频率 (次/分):</label>
-                    <input type="number" id="respiratory_rate" name="respiratory_rate" class="form-control" placeholder="例如 18">
-                </div>
-                 <div class="form-group">
-                    <label for="height">身高 (cm):</label>
-                    <input type="number" step="0.1" id="height" name="height" class="form-control" placeholder="例如 170.0">
-                </div>
-                <div class="form-group">
-                    <label for="weight">体重 (kg):</label>
-                    <input type="number" step="0.1" id="weight" name="weight" class="form-control" placeholder="例如 65.0">
-                </div>
-                <div class="form-group">
-                    <label for="oxygen_saturation">血氧饱和度 (%):</label>
-                    <input type="number" step="0.1" id="oxygen_saturation" name="oxygen_saturation" class="form-control" placeholder="例如 98.0">
-                </div>
+                <div class="form-group"> <label for="temperature">体温 (°C):</label> <input type="number" step="0.1" id="temperature" name="temperature" class="form-control" placeholder="例如 36.5"> </div>
+                <div class="form-group"> <label for="bp_systolic">血压-收缩压 (mmHg):</label> <input type="number" id="bp_systolic" name="bp_systolic" class="form-control" placeholder="例如 120"> </div>
+                <div class="form-group"> <label for="bp_diastolic">血压-舒张压 (mmHg):</label> <input type="number" id="bp_diastolic" name="bp_diastolic" class="form-control" placeholder="例如 80"> </div>
+                <div class="form-group"> <label for="heart_rate">心率 (次/分):</label> <input type="number" id="heart_rate" name="heart_rate" class="form-control" placeholder="例如 75"> </div>
+                <div class="form-group"> <label for="respiratory_rate">呼吸频率 (次/分):</label> <input type="number" id="respiratory_rate" name="respiratory_rate" class="form-control" placeholder="例如 18"> </div>
+                <div class="form-group"> <label for="height">身高 (cm):</label> <input type="number" step="0.1" id="height" name="height" class="form-control" placeholder="例如 170.0"> </div>
+                <div class="form-group"> <label for="weight">体重 (kg):</label> <input type="number" step="0.1" id="weight" name="weight" class="form-control" placeholder="例如 65.0"> </div>
+                <div class="form-group"> <label for="oxygen_saturation">血氧饱和度 (%):</label> <input type="number" step="0.1" id="oxygen_saturation" name="oxygen_saturation" class="form-control" placeholder="例如 98.0"> </div>
             </div>
-            <div class="form-group" style="grid-column: 1 / -1;"> <label for="notes_vitals">备注:</label>
+            <div class="form-group" style="grid-column: 1 / -1;">
+                <label for="notes_vitals">备注:</label>
                 <textarea id="notes_vitals" name="notes" rows="2" class="form-control"></textarea>
             </div>
-            <div class="form-actions">
-                <button type="submit" class="btn btn-primary">保存生命体征</button>
-            </div>
+            <div class="form-actions"> <button type="submit" class="btn btn-primary">保存生命体征</button> </div>
         </form>
     </fieldset>
     <?php else: ?>
-        <div class="message info-message">请先通过上方查询确定患者的当前有效就诊，或从医生处获取就诊号，才能为本次就诊记录生命体征。</div>
+        <div class="message info-message">请先通过上方查询或从医生处获取患者的当前有效就诊号，才能为本次就诊记录生命体征。</div>
     <?php endif; ?>
 
-
-    <div class="vital-signs-history" style="margin-top: 30px;">
+    <div class="vital-signs-history section-container" style="margin-top: 30px;">
         <h4>生命体征历史记录 <?php if ($appointment_id_for_vitals) echo "(本次就诊)"; else echo "(全部历史)"; ?></h4>
         <?php if (!empty($vital_signs_history)): ?>
             <div class="table-responsive">
                 <table class="table-styled">
-                    <thead>
-                        <tr>
-                            <th>记录时间</th>
-                            <?php if (!$appointment_id_for_vitals): ?><th>门诊号</th><?php endif; ?>
-                            <th>体温</th>
-                            <th>血压</th>
-                            <th>心率</th>
-                            <th>呼吸</th>
-                            <th>身高/体重</th>
-                            <th>血氧</th>
-                            <th>记录人</th>
-                            <th>备注</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        <?php foreach($vital_signs_history as $vs): ?>
-                            <tr>
-                                <td><?php echo htmlspecialchars(format_datetime_for_display($vs['recorded_at'])); ?></td>
-                                <?php if (!$appointment_id_for_vitals): ?><td><?php echo htmlspecialchars($vs['full_outpatient_id'] ?? 'N/A'); ?></td><?php endif; ?>
-                                <td><?php echo htmlspecialchars($vs['temperature'] ?? '-'); ?> °C</td>
-                                <td><?php echo htmlspecialchars($vs['bp_systolic'] ?? '-'); ?>/<?php echo htmlspecialchars($vs['bp_diastolic'] ?? '-'); ?> mmHg</td>
-                                <td><?php echo htmlspecialchars($vs['heart_rate'] ?? '-'); ?> 次/分</td>
-                                <td><?php echo htmlspecialchars($vs['respiratory_rate'] ?? '-'); ?> 次/分</td>
-                                <td><?php echo htmlspecialchars($vs['height'] ?? '-'); ?>cm / <?php echo htmlspecialchars($vs['weight'] ?? '-'); ?>kg</td>
-                                <td><?php echo htmlspecialchars($vs['oxygen_saturation'] ?? '-'); ?> %</td>
-                                <td><?php echo htmlspecialchars($vs['nurse_name'] ?? '未知'); ?></td>
-                                <td style="white-space: pre-wrap;"><?php echo nl2br(htmlspecialchars($vs['notes'] ?? '')); ?></td>
-                            </tr>
-                        <?php endforeach; ?>
-                    </tbody>
+                    <thead> <tr> <th>记录时间</th> <?php if (!$appointment_id_for_vitals): ?><th>门诊号</th><?php endif; ?> <th>体温</th> <th>血压</th> <th>心率</th> <th>呼吸</th> <th>身高/体重</th> <th>血氧</th> <th>记录人</th> <th>备注</th> </tr> </thead>
+                    <tbody> <?php foreach($vital_signs_history as $vs): ?> <tr> <td><?php echo htmlspecialchars(format_datetime_for_display($vs['recorded_at'])); ?></td> <?php if (!$appointment_id_for_vitals): ?><td><?php echo htmlspecialchars($vs['full_outpatient_id'] ?? 'N/A'); ?></td><?php endif; ?> <td><?php echo htmlspecialchars($vs['temperature'] ?? '-'); ?> °C</td> <td><?php echo htmlspecialchars($vs['bp_systolic'] ?? '-'); ?>/<?php echo htmlspecialchars($vs['bp_diastolic'] ?? '-'); ?> mmHg</td> <td><?php echo htmlspecialchars($vs['heart_rate'] ?? '-'); ?> 次/分</td> <td><?php echo htmlspecialchars($vs['respiratory_rate'] ?? '-'); ?> 次/分</td> <td><?php echo htmlspecialchars($vs['height'] ?? '-'); ?>cm / <?php echo htmlspecialchars($vs['weight'] ?? '-'); ?>kg</td> <td><?php echo htmlspecialchars($vs['oxygen_saturation'] ?? '-'); ?> %</td> <td><?php echo htmlspecialchars($vs['nurse_name'] ?? '未知'); ?></td> <td style="white-space: pre-wrap;"><?php echo nl2br(htmlspecialchars($vs['notes'] ?? '')); ?></td> </tr> <?php endforeach; ?> </tbody>
                 </table>
             </div>
-        <?php else: ?>
-            <p>暂无生命体征记录。</p>
-        <?php endif; ?>
+        <?php else: ?> <p>暂无生命体征记录。</p> <?php endif; ?>
     </div>
     
-    <div class="nursing-actions-section" style="margin-top: 30px;">
-        <h4>其他护理操作</h4>
-        <p><em>此区域用于显示和执行其他护理任务，如换药、清创、执行医嘱（注射、输液）等。待后续开发。</em></p>
-        <?php if ($appointment_id_for_vitals): ?>
-            <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_consultation&appointment_id=<?php echo $appointment_id_for_vitals; ?>#orderedItemsContainer" target="_blank" class="btn btn-info btn-sm">查看本次就诊医嘱</a>
+    <?php if ($appointment_id_for_vitals): // 只在有当前就诊上下文时显示医嘱信息 ?>
+    <div class="orders-display-section section-container" style="margin-top: 30px;">
+        <h4>本次就诊医嘱信息 (只读)</h4>
+        
+        <?php if (!empty($ordered_lab_tests)): ?>
+            <h5>检验项目:</h5>
+            <ul class="ordered-items-list-nurse"> <?php foreach($ordered_lab_tests as $test): ?><li><?php echo htmlspecialchars($test['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$test['status']] ?? $test['status']); ?> <?php if(!empty($test['result_text'])) echo "<em>(结果: ".htmlspecialchars($test['result_text']).")</em>"; ?></li><?php endforeach; ?> </ul>
+        <?php endif; ?>
+
+        <?php if (!empty($ordered_imaging_exams)): ?>
+            <h5 style="margin-top:10px;">检查项目:</h5>
+            <ul class="ordered-items-list-nurse"> <?php foreach($ordered_imaging_exams as $exam): ?><li><?php echo htmlspecialchars($exam['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$exam['status']] ?? $exam['status']); ?> <?php if(!empty($exam['report_text'])) echo "<em>(报告摘要可见)</em>"; ?></li><?php endforeach; ?> </ul>
+        <?php endif; ?>
+
+        <?php if (!empty($ordered_prescriptions)): ?>
+            <h5 style="margin-top:10px;">处方信息:</h5>
+            <?php foreach($ordered_prescriptions as $prescription): ?>
+                <div class="prescription-summary-nurse">
+                    <p><strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> - 状态: <?php echo htmlspecialchars($status_map_nurse[$prescription['status']] ?? $prescription['status']); ?> (支付: <?php echo htmlspecialchars($payment_status_map_nurse[$prescription['payment_status']] ?? $prescription['payment_status']); ?>)</p>
+                    <ul class="drug-details-list-nurse">
+                        <?php foreach($prescription['details'] as $detail): ?>
+                            <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) x <?php echo htmlspecialchars($detail['quantity']); ?><?php echo htmlspecialchars($detail['unit_at_order']); ?> - 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?></li>
+                        <?php endforeach; ?>
+                    </ul>
+                </div>
+            <?php endforeach; ?>
+        <?php endif; ?>
+
+        <?php if (!empty($ordered_disposal_items_for_view)): ?>
+            <h5 style="margin-top:10px;">处置项目:</h5>
+            <ul class="ordered-items-list-nurse">
+                <?php foreach($ordered_disposal_items_for_view as $item): ?>
+                    <li>
+                        <?php echo htmlspecialchars($item['item_name']); ?> (数量: <?php echo htmlspecialchars($item['quantity']); ?>) - 状态: <?php echo htmlspecialchars($status_map_nurse[$item['status']] ?? $item['status']); ?>
+                        <?php if ($item['status'] === 'awaiting_execution'): ?>
+                            <form action="<?php echo APP_BASE_URL; ?>index.php?page=nurse_execute_disposal_action" method="POST" style="display:inline; margin-left:10px;" onsubmit="return confirm('确认执行此处置项目 “<?php echo htmlspecialchars(addslashes($item['item_name'])); ?>” 吗？');">
+                                <input type="hidden" name="ordered_disposal_item_id" value="<?php echo htmlspecialchars($item['id']); ?>">
+                                <input type="hidden" name="redirect_patient_id" value="<?php echo $patient_id_val; ?>">
+                                <input type="hidden" name="redirect_appointment_id" value="<?php echo $appointment_id_for_vitals; ?>">
+                                <button type="submit" class="btn btn-xs btn-success">标记已执行</button>
+                            </form>
+                        <?php endif; ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        <?php endif; ?>
+
+        <?php if (empty($ordered_lab_tests) && empty($ordered_imaging_exams) && empty($ordered_prescriptions) && empty($ordered_disposal_items_for_view)): ?>
+             <p><em>本次就诊暂无已开具的医嘱或处置。</em></p>
         <?php endif; ?>
     </div>
-
-
-</div>
+    <?php endif; ?>
+    
+    </div>
 <style>
     .patient-info-bar-nurse { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 10px; background-color: var(--bg-color-table-row-even); border-radius: 6px; margin-bottom: 20px; font-size: 0.9em; }
     .patient-info-bar-nurse .info-item { margin-right: 15px; }
     .form-grid-col-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 15px; }
+    .section-container { margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color-light); }
+    .ordered-items-list-nurse { list-style: none; padding-left: 0; }
+    .ordered-items-list-nurse li { background-color: var(--bg-color-table-row-even); padding: 6px 10px; margin-bottom: 4px; border-radius: 3px; font-size: 0.9em; }
+    .prescription-summary-nurse { margin-bottom: 10px; padding-left: 10px; border-left: 3px solid var(--link-color); }
+    .drug-details-list-nurse { list-style-type: disc; margin-left: 20px; padding-left: 0;}
+    .drug-details-list-nurse li { background-color: transparent; padding: 2px 0; font-size: 0.85em;}
 </style>

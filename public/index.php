@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本36 - 添加开具处置项目及删除路由)
+// 描述: 应用程序主入口文件 (版本38 - 添加护士执行处置路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -409,6 +409,9 @@ $current_user_id = get_current_user_id();
                             break;
                         case 'nurse_save_vital_signs_action':
                             nurse_save_vital_signs_action($pdo);
+                            break;
+                        case 'nurse_execute_disposal_action': // 新增路由
+                            nurse_execute_disposal_action($pdo);
                             break;
                         default:
                             nurse_dashboard($pdo); 

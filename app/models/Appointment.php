@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本21 - 添加已开具处置项目相关函数)
+// 描述: 挂号/就诊记录模型 (版本23 - 修正处置项目查询和详情获取)
 
 /**
  * 生成新的门诊号。
@@ -812,6 +812,123 @@ function saveImagingExamReport(PDO $pdo, int $orderedImagingExamId, string $repo
         return $stmt->rowCount() > 0;
     } catch (PDOException $e) {
         error_log("保存检查报告 (ID: {$orderedImagingExamId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 根据状态获取已开具处置项目列表 (用于护士站工作台)。
+ * @param PDO $pdo
+ * @param array $statuses 状态数组，例如 ['awaiting_execution']
+ * @return array
+ */
+function getDisposalOrdersByStatus(PDO $pdo, array $statuses): array {
+    if (empty($statuses)) {
+        return [];
+    }
+    $placeholders = implode(',', array_fill(0, count($statuses), '?'));
+    try {
+        $sql = "SELECT 
+                    odi.id as ordered_disposal_item_id, 
+                    odi.status, 
+                    odi.price_at_order,
+                    odi.quantity,
+                    odi.notes as doctor_notes,
+                    odi.created_at as order_time, 
+                    odi.executed_at, 
+                    odi.patient_id,      -- 确保选择 patient_id
+                    odi.appointment_id,  -- 确保选择 appointment_id
+                    a.full_outpatient_id,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    di.name as item_name,
+                    u_ordered.full_name as ordered_by_doctor_name,
+                    u_executed.full_name as executed_by_nurse_name
+                FROM ordered_disposal_items odi
+                JOIN appointments a ON odi.appointment_id = a.id
+                JOIN patients p ON odi.patient_id = p.id
+                JOIN disposal_items di ON odi.disposal_item_id = di.id
+                JOIN users u_ordered ON odi.ordered_by_doctor_id = u_ordered.id
+                LEFT JOIN users u_executed ON odi.executed_by_nurse_id = u_executed.id
+                WHERE odi.status IN ({$placeholders})
+                ORDER BY odi.created_at ASC"; 
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($statuses);
+        return $stmt->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("按状态获取处置项目列表失败: " . $e->getMessage());
+        return [];
+    }
+}
+
+/**
+ * 更新已开具处置项目的状态 (例如，护士执行后)。
+ * @param PDO $pdo
+ * @param int $orderedDisposalItemId
+ * @param string $newStatus
+ * @param int|null $nurseId 执行护士的ID
+ * @return bool
+ */
+function updateOrderedDisposalItemStatus(PDO $pdo, int $orderedDisposalItemId, string $newStatus, ?int $nurseId = null): bool {
+    $allowed_statuses = ['awaiting_execution', 'completed', 'cancelled']; 
+    if (!in_array($newStatus, $allowed_statuses)) {
+        error_log("更新处置项目状态为无效值: {$newStatus}");
+        return false;
+    }
+    try {
+        $set_clauses = ["status = :new_status"];
+        $params = [':new_status' => $newStatus, ':id' => $orderedDisposalItemId];
+
+        if ($newStatus === 'completed' && $nurseId !== null) {
+            $set_clauses[] = "executed_at = CURRENT_TIMESTAMP";
+            $set_clauses[] = "executed_by_nurse_id = :nurse_id";
+            $params[':nurse_id'] = $nurseId;
+        }
+        
+        $sql = "UPDATE ordered_disposal_items SET " . implode(', ', $set_clauses);
+        // 确保只有状态为 'awaiting_execution' 的项目才能被更新为 'completed'
+        if ($newStatus === 'completed') {
+            $sql .= " WHERE id = :id AND status = 'awaiting_execution'";
+        } else {
+            $sql .= " WHERE id = :id"; // 其他状态更新可能不需要前置状态检查，或有不同检查
+        }
+        
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        return $stmt->rowCount() > 0;
+    } catch (PDOException $e) {
+        error_log("更新处置项目 (ID: {$orderedDisposalItemId}) 状态为 {$newStatus} 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 获取单个已开具处置项目的详细信息。
+ * @param PDO $pdo
+ * @param int $orderedDisposalItemId
+ * @return array|false
+ */
+function getOrderedDisposalItemDetailsById(PDO $pdo, int $orderedDisposalItemId) {
+    try {
+        $sql = "SELECT 
+                    odi.*, 
+                    di.name as item_name, 
+                    di.description as item_description,
+                    p.name as patient_name,
+                    p.gender as patient_gender,
+                    p.age as patient_age,
+                    a.full_outpatient_id
+                FROM ordered_disposal_items odi
+                JOIN disposal_items di ON odi.disposal_item_id = di.id
+                JOIN patients p ON odi.patient_id = p.id
+                JOIN appointments a ON odi.appointment_id = a.id
+                WHERE odi.id = ?";
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$orderedDisposalItemId]);
+        return $stmt->fetch(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        error_log("获取已开具处置项目详情 (ID: {$orderedDisposalItemId}) 失败: " . $e->getMessage());
         return false;
     }
 }
