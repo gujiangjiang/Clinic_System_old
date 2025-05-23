@@ -1,15 +1,16 @@
 <?php
 // 文件路径: app/controllers/NurseController.php
-// 描述: 护士站模块的控制器 (版本4 - 添加处置执行逻辑)
+// 描述: 护士站模块的控制器 (版本6 - 清理患者搜索功能的日志记录)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../models/VitalSign.php';   
 require_once __DIR__ . '/../models/Prescription.php'; 
+require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
 
 /**
- * 显示护士工作台 - 患者查询或待办事项列表。
+ * 显示护士工作台 - 患者查询页面或待执行处置列表。
  * @param PDO $pdo PDO数据库连接对象
  */
 function nurse_dashboard(PDO $pdo): void {
@@ -22,44 +23,89 @@ function nurse_dashboard(PDO $pdo): void {
     $page_title = "护士工作台";
     $search_term = trim($_GET['search_term'] ?? '');
     $search_type = $_GET['search_type'] ?? 'outpatient_id'; 
-    $patients_found = []; // 用于患者查询结果
-    $awaiting_execution_disposals = []; // 用于显示待执行处置列表
+    $patients_found = []; 
+    $awaiting_execution_disposals = []; 
 
-    if (!empty($search_term)) { // 如果执行了患者搜索
+    if (!empty($search_term)) {
         $page_title .= " - 患者查询结果";
+        // 移除了此处的 error_log
+
         if ($search_type === 'outpatient_id') {
-            $appointment = null;
-            if (function_exists('getAppointmentByOutpatientId')) {
-                $appointment = getAppointmentByOutpatientId($pdo, $search_term);
+            $appointment_details = null;
+            if (function_exists('getAppointmentByOutpatientId')) { 
+                $appointment_details = getAppointmentByOutpatientId($pdo, $search_term);
+                // 移除了此处的 error_log
+            } else {
+                error_log("NurseController: nurse_dashboard - getAppointmentByOutpatientId function missing."); // 保留关键错误日志
             }
-            if ($appointment && isset($appointment['patient_id'])) {
-                $patient = null;
-                if (function_exists('getPatientById')) {
-                    $patient = getPatientById($pdo, $appointment['patient_id']);
-                }
-                if ($patient) {
-                    $patients_found[] = array_merge($patient, [
-                        'full_outpatient_id' => $appointment['full_outpatient_id'],
-                        'appointment_id' => $appointment['id'], 
-                        'appointment_date' => $appointment['appointment_date'],
-                        'department_name' => $appointment['department_name'] ?? '未知科室'
-                    ]);
-                }
+            if ($appointment_details) {
+                $patients_found[] = [
+                    'id' => $appointment_details['patient_id'], 
+                    'name' => $appointment_details['patient_name'],
+                    'gender' => $appointment_details['patient_gender'],
+                    'age' => $appointment_details['patient_age'],
+                    'id_card_number' => $appointment_details['id_card_number'] ?? 'N/A', 
+                    'full_outpatient_id' => $appointment_details['full_outpatient_id'], 
+                    'appointment_id' => $appointment_details['id'], 
+                    'appointment_date' => $appointment_details['appointment_date'],
+                    'department_name' => $appointment_details['department_name'] ?? '未知科室'
+                ];
             }
         } elseif ($search_type === 'id_card') {
-            // ... (身份证查询逻辑保持不变) ...
+            $patient = null;
+            if (function_exists('getPatientByIdCard')) {
+                $patient = getPatientByIdCard($pdo, $search_term);
+                // 移除了此处的 error_log
+            } else {
+                 error_log("NurseController: nurse_dashboard - getPatientByIdCard function missing."); // 保留关键错误日志
+            }
+            if ($patient) {
+                $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
+                $stmt_last_appt->execute([$patient['id']]);
+                $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
+                if ($last_appt_info) {
+                    if (isset($last_appt_info['department_id']) && function_exists('getDepartmentById')) {
+                        $dept = getDepartmentById($pdo, $last_appt_info['department_id']);
+                        $last_appt_info['department_name'] = $dept['name'] ?? '未知科室';
+                    }
+                    $patient = array_merge($patient, $last_appt_info);
+                }
+                $patients_found[] = $patient; 
+            }
         } elseif ($search_type === 'name') {
-            // ... (姓名查询逻辑保持不变) ...
+            if (function_exists('searchPatientsByName')) { 
+                 $patients_from_db = searchPatientsByName($pdo, $search_term);
+                 // 移除了此处的 error_log
+                 foreach ($patients_from_db as $p_data) {
+                    $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
+                    $stmt_last_appt->execute([$p_data['id']]);
+                    $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
+                    if ($last_appt_info) {
+                        if (isset($last_appt_info['department_id']) && function_exists('getDepartmentById')) {
+                            $dept = getDepartmentById($pdo, $last_appt_info['department_id']);
+                            $last_appt_info['department_name'] = $dept['name'] ?? '未知科室';
+                        }
+                        $p_data = array_merge($p_data, $last_appt_info);
+                    }
+                    $patients_found[] = $p_data;
+                 }
+            } else {
+                $_SESSION['error_message'] = "按姓名查询功能暂不可用。";
+                 error_log("NurseController: searchPatientsByName 函数未在 Patient.php 中定义。"); // 保留关键错误日志
+            }
         }
+        
+        // 移除了此处的 error_log
+
         if (empty($patients_found) && !isset($_SESSION['error_message']) && !isset($_SESSION['info_message'])) {
             $_SESSION['info_message'] = "未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。";
         }
-    } else { // 默认显示待执行处置列表
+    } else { 
         $page_title .= " - 待执行处置";
         if (function_exists('getDisposalOrdersByStatus')) {
             $awaiting_execution_disposals = getDisposalOrdersByStatus($pdo, ['awaiting_execution']);
         } else {
-            error_log("NurseController: CRITICAL - getDisposalOrdersByStatus 函数未找到。");
+            error_log("NurseController: CRITICAL - getDisposalOrdersByStatus 函数未找到。"); // 保留关键错误日志
             $_SESSION['error_message'] = "系统错误：无法加载待执行处置列表。";
         }
     }
