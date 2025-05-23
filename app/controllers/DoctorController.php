@@ -1,18 +1,27 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本18 - 添加删除已开具处置项目动作)
+// 描述: 医生工作站模块的控制器 (版本21 - 保存病历时包含ICD编码动作)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
-require_once __DIR__ . '/../models/MedicalRecord.php';
+require_once __DIR__ . '/../models/MedicalRecord.php'; 
 require_once __DIR__ . '/../models/LabTestItem.php'; 
 require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Drug.php'; 
 require_once __DIR__ . '/../models/Prescription.php'; 
 require_once __DIR__ . '/../models/Setting.php'; 
-require_once __DIR__ . '/../models/DisposalItem.php'; // 新增：引入处置项目模型
+require_once __DIR__ . '/../models/DisposalItem.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+
+// 加载ICD编码数据 (保持不变)
+$icd_codes_list = [];
+$icd_codes_file = __DIR__ . '/../../config/icd_codes.php'; 
+if (file_exists($icd_codes_file)) {
+    $icd_codes_list = require $icd_codes_file;
+} else {
+    error_log("DoctorController: CRITICAL - ICD codes data file not found at " . $icd_codes_file);
+}
 
 /**
  * 医生工作站主页/仪表盘。
@@ -155,6 +164,8 @@ function doctor_patient_list(PDO $pdo): void {
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_consultation_page(PDO $pdo): void {
+    global $icd_codes_list; 
+
     $doctor_id = get_current_user_id();
     $current_working_department_id = $_SESSION['current_doctor_department_id'] ?? null; 
     $current_working_department_name = $_SESSION['current_doctor_department_name'] ?? '未指定';
@@ -218,17 +229,19 @@ function doctor_consultation_page(PDO $pdo): void {
     $lab_test_items_options = function_exists('getAllLabTestItems') ? getAllLabTestItems($pdo, true) : [];
     $imaging_exam_items_options = function_exists('getAllImagingExamItems') ? getAllImagingExamItems($pdo, true) : [];
     $drug_options = function_exists('getAllDrugs') ? getAllDrugs($pdo, true) : [];
-    $disposal_items_options = function_exists('getAllDisposalItems') ? getAllDisposalItems($pdo, true) : []; // 新增：获取处置项目
+    $disposal_items_options = function_exists('getAllDisposalItems') ? getAllDisposalItems($pdo, true) : []; 
 
     $ordered_lab_tests = function_exists('getOrderedLabTestsForAppointment') ? getOrderedLabTestsForAppointment($pdo, $appointment_id) : [];
     $ordered_imaging_exams = function_exists('getOrderedImagingExamsForAppointment') ? getOrderedImagingExamsForAppointment($pdo, $appointment_id) : [];
     $ordered_prescriptions = function_exists('getPrescriptionsForAppointment') ? getPrescriptionsForAppointment($pdo, $appointment_id) : [];
-    $ordered_disposal_items = function_exists('getOrderedDisposalItemsForAppointment') ? getOrderedDisposalItemsForAppointment($pdo, $appointment_id) : []; // 新增：获取已开处置
+    $ordered_disposal_items = function_exists('getOrderedDisposalItemsForAppointment') ? getOrderedDisposalItemsForAppointment($pdo, $appointment_id) : []; 
 
     $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
     $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), $allowed_transfer_statuses);
 
     $page_title = "患者就诊 - " . htmlspecialchars($appointment_details['patient_name']);
+    $icd_codes_for_view = $icd_codes_list;
+
     require_once __DIR__ . '/../views/doctor/consultation_view.php';
 }
 
@@ -268,13 +281,21 @@ function doctor_save_medical_record_action(PDO $pdo): void {
             exit;
         }
     }
+    if (empty($medical_record_id) || !ctype_digit((string)$medical_record_id)) {
+        $_SESSION['error_message'] = "无效的病历ID。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
+        exit;
+    }
     $medical_record_id = (int)$medical_record_id; 
 
     $is_finishing_consultation = isset($_POST['finish_consultation']);
-    if ($current_medical_record && $current_medical_record['status'] === 'finalized' && !$is_finishing_consultation) {
-        $_SESSION['error_message'] = "病历已定稿，不能再通过普通保存进行修改。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
-        exit;
+    if (function_exists('getMedicalRecordById')) { 
+        $current_medical_record_for_status_check = getMedicalRecordById($pdo, $medical_record_id);
+        if ($current_medical_record_for_status_check && $current_medical_record_for_status_check['status'] === 'finalized' && !$is_finishing_consultation) {
+            $_SESSION['error_message'] = "病历已定稿，不能再通过普通保存进行修改。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
+            exit;
+        }
     }
     
     $doctor_full_name_for_signature = $_SESSION['full_name'] ?? $_SESSION['username']; 
@@ -283,11 +304,12 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         'history_present_illness' => trim($_POST['history_present_illness'] ?? ''),
         'past_medical_history' => trim($_POST['past_medical_history'] ?? ''), 
         'physical_examination' => trim($_POST['physical_examination'] ?? ''),
+        'preliminary_diagnosis_icd_code' => trim($_POST['preliminary_diagnosis_icd_code'] ?? '') ?: null, // 获取ICD编码
         'preliminary_diagnosis_text' => trim($_POST['preliminary_diagnosis_text'] ?? ''), 
         'doctor_signature' => $doctor_full_name_for_signature, 
     ];
     if (empty($recordData['chief_complaint']) || empty($recordData['history_present_illness']) || empty($recordData['preliminary_diagnosis_text'])) {
-        $_SESSION['error_message'] = "主诉、现病史和初步诊断为必填项。";
+        $_SESSION['error_message'] = "主诉、现病史和初步诊断（诊断名称/描述）为必填项。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit;
     }
@@ -300,10 +322,8 @@ function doctor_save_medical_record_action(PDO $pdo): void {
             updateAppointmentStatus($pdo, $appointment_id, 'consultation_completed'); 
             $_SESSION['success_message'] = "患者就诊已完成，病历已最终确定。";
         } else {
-            if ($current_medical_record && $current_medical_record['status'] !== 'finalized') { 
-                $recordData['status'] = 'draft'; 
-            }
-             $_SESSION['success_message'] = "病历已保存。";
+            $recordData['status'] = 'draft'; 
+            $_SESSION['success_message'] = "病历已保存。";
         }
         if (!function_exists('updateMedicalRecord')) throw new Exception("病历系统功能异常(update)。");
         if (!updateMedicalRecord($pdo, $medical_record_id, $recordData)) { 

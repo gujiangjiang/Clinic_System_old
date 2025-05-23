@@ -1,104 +1,125 @@
 <?php
 // 文件路径: app/models/MedicalRecord.php
-// 描述: 病历模型 (版本2 - 修正新建病历时的默认医生签名)
+// 描述: 病历模型 (版本5 - 全部使用中文注释)
 
 /**
- * 根据预约ID获取或创建一条病历记录。
- * 如果已存在，则返回现有记录；如果不存在，则为该预约创建一个新的空病历记录。
+ * 根据指定的预约ID获取或创建病历记录。
  *
  * @param PDO $pdo PDO数据库连接对象。
  * @param int $appointmentId 预约ID。
  * @param int $patientId 患者ID。
- * @param int $doctorId 当前医生ID。
- * @return array|false 返回病历记录数组，或在失败时返回false。
+ * @param int $doctorId 医生ID。
+ * @return array|false 病历记录的关联数组，如果失败则返回false。
  */
 function getOrCreateMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId, int $patientId, int $doctorId) {
     try {
-        $stmt = $pdo->prepare("SELECT * FROM medical_records WHERE appointment_id = ?");
+        // 确保查询所有需要的字段，包括 preliminary_diagnosis_icd_code
+        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE appointment_id = ?");
         $stmt->execute([$appointmentId]);
         $record = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($record) {
             return $record;
         } else {
-            $insertSql = "INSERT INTO medical_records (appointment_id, patient_id, doctor_id, status, doctor_signature) 
-                          VALUES (:appointment_id, :patient_id, :doctor_id, :status, :doctor_signature)";
-            $insertStmt = $pdo->prepare($insertSql);
-            
-            // 使用会话中的 full_name (优先) 或 username 作为新病历的默认签名
-            $default_doctor_signature = $_SESSION['full_name'] ?? ($_SESSION['username'] ?? '未知医生');
-
-            $insertStmt->execute([
+            // 如果记录不存在，则创建新的记录
+            // 注意：新创建的记录，preliminary_diagnosis_icd_code 和 preliminary_diagnosis_text 默认为 NULL
+            $sql_insert = "INSERT INTO medical_records (appointment_id, patient_id, doctor_id, status, created_at, updated_at) 
+                           VALUES (:appointment_id, :patient_id, :doctor_id, :status, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
+            $stmt_insert = $pdo->prepare($sql_insert);
+            $stmt_insert->execute([
                 ':appointment_id' => $appointmentId,
                 ':patient_id' => $patientId,
                 ':doctor_id' => $doctorId,
-                ':status' => 'draft',
-                ':doctor_signature' => $default_doctor_signature // 使用修正后的默认签名
+                ':status' => 'draft' // 新记录的默认状态
             ]);
-            $newRecordId = $pdo->lastInsertId();
-            if ($newRecordId && $newRecordId !== "0") {
-                $stmt_new = $pdo->prepare("SELECT * FROM medical_records WHERE id = ?");
-                $stmt_new->execute([$newRecordId]);
+            $lastId = $pdo->lastInsertId();
+            if ($lastId) {
+                // 创建后，再次获取并返回记录
+                $stmt_new = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE id = ?");
+                $stmt_new->execute([$lastId]);
                 return $stmt_new->fetch(PDO::FETCH_ASSOC);
             }
-            error_log("创建新病历记录失败后未能获取ID (Appointment ID: {$appointmentId})");
             return false;
         }
     } catch (PDOException $e) {
-        error_log("获取或创建病历失败 (Appointment ID: {$appointmentId}): " . $e->getMessage());
+        error_log("获取或创建病历失败 (预约ID: {$appointmentId}): " . $e->getMessage());
         return false;
     }
 }
 
 /**
- * 更新现有的病历记录。
- * @param PDO $pdo
- * @param int $medicalRecordId
- * @param array $data
- * @return bool
+ * 更新已存在的病历记录。
+ *
+ * @param PDO $pdo PDO数据库连接对象。
+ * @param int $medicalRecordId 要更新的病历记录ID。
+ * @param array $data 包含要更新数据的关联数组。
+ * 键名应与数据库列名匹配。
+ * (例如: 'chief_complaint', 'history_present_illness', 'preliminary_diagnosis_icd_code', 'preliminary_diagnosis_text' 等)
+ * @return bool 更新成功返回true，失败返回false。
  */
 function updateMedicalRecord(PDO $pdo, int $medicalRecordId, array $data): bool {
-    if (empty($data) || $medicalRecordId <= 0) {
+    if (empty($medicalRecordId) || empty($data)) {
+        error_log("更新病历失败：病历ID或数据为空。");
         return false;
     }
+
     $fields = [];
     $params = [':id' => $medicalRecordId];
 
-    if (array_key_exists('chief_complaint', $data)) { $fields[] = 'chief_complaint = :chief_complaint'; $params[':chief_complaint'] = $data['chief_complaint']; }
-    if (array_key_exists('history_present_illness', $data)) { $fields[] = 'history_present_illness = :history_present_illness'; $params[':history_present_illness'] = $data['history_present_illness']; }
-    if (array_key_exists('past_medical_history', $data)) { $fields[] = 'past_medical_history = :past_medical_history'; $params[':past_medical_history'] = $data['past_medical_history']; }
-    if (array_key_exists('physical_examination', $data)) { $fields[] = 'physical_examination = :physical_examination'; $params[':physical_examination'] = $data['physical_examination']; }
-    if (array_key_exists('preliminary_diagnosis_text', $data)) { $fields[] = 'preliminary_diagnosis_text = :preliminary_diagnosis_text'; $params[':preliminary_diagnosis_text'] = $data['preliminary_diagnosis_text']; }
-    if (array_key_exists('doctor_signature', $data)) { $fields[] = 'doctor_signature = :doctor_signature'; $params[':doctor_signature'] = $data['doctor_signature']; }
-    if (array_key_exists('status', $data) && in_array($data['status'], ['draft', 'finalized'])) { $fields[] = 'status = :status'; $params[':status'] = $data['status']; }
+    // 明确指定允许更新的字段
+    $allowed_fields = [
+        'chief_complaint', 'history_present_illness', 'past_medical_history', 
+        'physical_examination', 
+        'preliminary_diagnosis_icd_code', 
+        'preliminary_diagnosis_text', 
+        'doctor_signature', 'status'
+    ];
 
-    if (empty($fields)) { return true; }
+    foreach ($allowed_fields as $field) {
+        if (array_key_exists($field, $data)) { 
+            $fields[] = "{$field} = :{$field}";
+            // 对于允许为空的字段，如果传入的是空字符串，则保存为NULL
+            if (($field === 'preliminary_diagnosis_icd_code' || $field === 'past_medical_history' || $field === 'physical_examination' || $field === 'preliminary_diagnosis_text') && trim($data[$field]) === '') {
+                 $params[":{$field}"] = null;
+            } else {
+                 $params[":{$field}"] = $data[$field];
+            }
+        }
+    }
+    
+    if (empty($fields)) {
+        return true; // 没有要更新的字段
+    }
 
-    $sql = "UPDATE medical_records SET " . implode(', ', $fields) . ", updated_at = CURRENT_TIMESTAMP WHERE id = :id";
+    // updated_at 由数据库触发器自动更新
+    $sql = "UPDATE medical_records SET " . implode(', ', $fields) . " WHERE id = :id";
+    
     try {
         $stmt = $pdo->prepare($sql);
         return $stmt->execute($params);
     } catch (PDOException $e) {
-        error_log("更新病历记录 (ID: {$medicalRecordId}) 失败: " . $e->getMessage());
+        error_log("更新病历失败 (ID: {$medicalRecordId}): " . $e->getMessage());
         return false;
     }
 }
 
 /**
- * 根据预约ID获取病历记录 (如果存在)。
- * @param PDO $pdo
- * @param int $appointmentId
- * @return array|false
+ * 根据指定的预约ID获取病历记录。
+ * (此函数在 getOrCreateMedicalRecordByAppointmentId 中已包含类似逻辑，
+ * 但如果需要一个只获取不创建的函数，可以保留或调整它)
+ * @param PDO $pdo PDO数据库连接对象。
+ * @param int $appointmentId 预约ID。
+ * @return array|false 病历记录的关联数组，如果未找到或失败则返回false。
  */
 function getMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId) {
     try {
-        $stmt = $pdo->prepare("SELECT * FROM medical_records WHERE appointment_id = ?");
+        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE appointment_id = ?");
         $stmt->execute([$appointmentId]);
-        $record = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $record === false ? false : $record;
+        return $stmt->fetch(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
-        error_log("根据预约ID获取病历失败 (Appointment ID: {$appointmentId}): " . $e->getMessage());
+        error_log("按预约ID获取病历失败 (预约ID: {$appointmentId}): " . $e->getMessage());
         return false;
     }
 }
+
 ?>

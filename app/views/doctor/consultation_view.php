@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/doctor/consultation_view.php
-// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本22 - 修正已开具项目列表的显示逻辑)
+// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本28 - 优化ICD弹窗宽度和聚焦显示逻辑)
 
 // 由 DoctorController 中的 doctor_consultation_page 函数加载
 // 控制器应传递:
@@ -8,7 +8,8 @@
 // $current_working_department_name, 
 // $lab_test_items_options, $imaging_exam_items_options, $drug_options, $disposal_items_options,
 // $ordered_lab_tests, $ordered_imaging_exams, $ordered_prescriptions, $ordered_disposal_items,
-// $can_transfer_department
+// $can_transfer_department,
+// $icd_codes_for_view (新增，包含ICD编码和名称的关联数组)
 
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
 $patient_age = htmlspecialchars($appointment_details['patient_age'] ?? '未知');
@@ -29,6 +30,8 @@ $chief_complaint_val = htmlspecialchars($medical_record['chief_complaint'] ?? ''
 $history_present_illness_val = htmlspecialchars($medical_record['history_present_illness'] ?? '');
 $past_medical_history_val = htmlspecialchars($medical_record['past_medical_history'] ?? '');
 $physical_examination_val = htmlspecialchars($medical_record['physical_examination'] ?? '');
+// 初步诊断相关字段
+$preliminary_diagnosis_icd_code_val = htmlspecialchars($medical_record['preliminary_diagnosis_icd_code'] ?? '');
 $preliminary_diagnosis_text_val = htmlspecialchars($medical_record['preliminary_diagnosis_text'] ?? '');
 $doctor_signature_val = htmlspecialchars($medical_record['doctor_signature'] ?: $doctor_signature_text);
 
@@ -54,6 +57,9 @@ $payment_status_map = [
 
 $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
 $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), $allowed_transfer_statuses);
+
+// 将PHP的ICD编码列表转换为JS对象，以便在JS中使用
+$js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_view) : '{}';
 
 ?>
 <div class="doctor-consultation-page">
@@ -94,7 +100,21 @@ $can_transfer_department = in_array(($appointment_details['appointment_status'] 
             <div class="form-group"> <label for="history_present_illness">现病史 <span class="required">*</span></label> <textarea id="history_present_illness" name="history_present_illness" rows="4" required <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $history_present_illness_val; ?></textarea> </div>
             <div class="form-group"> <label for="past_medical_history">既往史</label> <textarea id="past_medical_history" name="past_medical_history" rows="3" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $past_medical_history_val; ?></textarea> </div>
             <div class="form-group"> <label for="physical_examination">体格检查</label> <textarea id="physical_examination" name="physical_examination" rows="4" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $physical_examination_val; ?></textarea> </div>
-            <div class="form-group"> <label for="preliminary_diagnosis_text">初步诊断 <span class="required">*</span></label> <textarea id="preliminary_diagnosis_text" name="preliminary_diagnosis_text" rows="2" required placeholder="输入诊断文本" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo $preliminary_diagnosis_text_val; ?></textarea> </div>
+            <div class="form-group" style="position: relative;"> <label for="diagnosisNameInput">初步诊断 <span class="required">*</span></label>
+                <div class="diagnosis-input-group">
+                    <input type="text" id="diagnosisNameInput" name="preliminary_diagnosis_text" 
+                           class="form-control" 
+                           value="<?php echo $preliminary_diagnosis_text_val; ?>" 
+                           placeholder="输入诊断名称或关键词搜索" 
+                           required 
+                           <?php echo $is_record_finalized ? 'readonly' : ''; ?>
+                           autocomplete="off">
+                    <span id="selectedIcdCodeDisplay" class="selected-icd-code" title="选定的ICD编码"><?php echo $preliminary_diagnosis_icd_code_val ?: 'ICD'; ?></span>
+                </div>
+                <input type="hidden" id="preliminary_diagnosis_icd_code" name="preliminary_diagnosis_icd_code" value="<?php echo $preliminary_diagnosis_icd_code_val; ?>">
+                <div id="icdSearchResultsPopup" class="icd-search-results-popup" style="display: none;">
+                    </div>
+            </div>
             <div class="form-group"> <label for="doctor_signature">医生签名</label> <input type="text" id="doctor_signature" name="doctor_signature" value="<?php echo $doctor_signature_val; ?>" readonly class="form-control-readonly"> </div>
         </fieldset>
         <div class="form-actions main-actions">
@@ -364,10 +384,79 @@ $can_transfer_department = in_array(($appointment_details['appointment_status'] 
     .prescription-summary > p { margin: 5px 0; font-size: 0.95em;}
     .drug-details-list li { background-color: transparent; border:none; padding-left: 15px; font-size:0.9em; margin-bottom:3px;}
     .drug-details-list li i { display:block; margin-left:10px; color: var(--text-color-secondary); font-size:0.9em;}
+    .diagnosis-input-group {
+        position: relative; 
+        display: flex;
+        width: 100%;
+        border: 1px solid var(--border-color-input);
+        border-radius: 0.25rem;
+        background-color: var(--bg-color-input);
+    }
+    .diagnosis-input-group:focus-within { 
+        border-color: var(--border-color-input-focus);
+        box-shadow: 0 0 0 .2rem var(--shadow-color-input-focus);
+    }
+    #diagnosisNameInput {
+        flex-grow: 1;
+        border: none; 
+        padding: 0.625rem 0.75rem;
+        font-size: 0.95em;
+        background-color: transparent; 
+        color: var(--text-color-primary);
+        outline: none; 
+        border-radius: 0.25rem 0 0 0.25rem; 
+    }
+    #diagnosisNameInput[readonly] { 
+        background-color: var(--bg-color-input-disabled) !important;
+        cursor: not-allowed;
+    }
+    .selected-icd-code {
+        flex-shrink: 0;
+        padding: 0.625rem 0.75rem;
+        font-size: 0.9em;
+        color: var(--text-color-secondary);
+        background-color: var(--bg-color-table-row-even); 
+        border-left: 1px solid var(--border-color-light);
+        white-space: nowrap;
+        border-radius: 0 0.25rem 0.25rem 0; 
+        min-width: 80px; 
+        text-align: center;
+        line-height: 1.5; 
+        cursor: default; 
+    }
+    html[data-theme='dark'] .selected-icd-code {
+        background-color: var(--bg-color-table-header);
+        border-left: 1px solid var(--border-color-input);
+    }
+
+    .icd-search-results-popup {
+        position: absolute; /* 相对于 .form-group 定位 */
+        top: 100%; /* 定位在输入框组的下方 */
+        left: 0;
+        right: 0; /* 宽度将与父级 .form-group 一致 */
+        background-color: var(--bg-color-content);
+        border: 1px solid var(--border-color-input); 
+        border-top: none; 
+        z-index: 100; 
+        max-height: 200px; 
+        overflow-y: auto;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+        border-radius: 0 0 0.25rem 0.25rem;
+        /* margin-top: -1px; /* 移除这个，因为现在是相对于父级 .form-group */
+    }
+    .icd-search-results-popup ul { list-style: none; padding: 0; margin: 0; }
+    .icd-search-results-popup li { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid var(--border-color-light); font-size: 0.9em; }
+    .icd-search-results-popup li:last-child { border-bottom: none; }
+    .icd-search-results-popup li:hover { background-color: var(--bg-color-table-row-hover); }
+    .icd-search-results-popup li .icd-code { font-weight: bold; color: var(--link-color); margin-right: 8px; }
+    .icd-search-results-popup li .icd-name { color: var(--text-color-primary); }
+    .icd-search-results-popup .text-muted { padding: 10px; text-align: center; }
 </style>
 <script>
+    const icdCodesData = <?php echo $js_icd_codes_list; ?>;
     let prescriptionItemIndex = 0; 
     let disposalItemIndex = 0; 
+    let icdCodeHasBeenSelected = <?php echo !empty($preliminary_diagnosis_icd_code_val) ? 'true' : 'false'; ?>;
 
     function toggleOrderForm(formId) {
         const forms = ['labOrderForm', 'imagingOrderForm', 'prescriptionOrderForm', 'disposalOrderForm']; 
@@ -459,6 +548,120 @@ $can_transfer_department = in_array(($appointment_details['appointment_status'] 
         // Placeholder for future use
     }
     
+    const diagnosisNameInputEl = document.getElementById('diagnosisNameInput');
+    const selectedIcdCodeDisplayEl = document.getElementById('selectedIcdCodeDisplay');
+    const diagnosisIcdCodeHiddenFieldEl = document.getElementById('preliminary_diagnosis_icd_code');
+    const icdSearchResultsPopupEl = document.getElementById('icdSearchResultsPopup');
+
+    function populateIcdResults(searchTerm, showEvenIfEmpty = false) {
+        if (!icdSearchResultsPopupEl) return;
+        icdSearchResultsPopupEl.innerHTML = ''; 
+        const searchTermLower = searchTerm.toLowerCase().trim();
+        let resultsFound = 0;
+        const ul = document.createElement('ul');
+
+        if (icdCodeHasBeenSelected && !showEvenIfEmpty && searchTermLower !== '') { // 如果已选定且不是强制显示（例如清空后）
+            icdSearchResultsPopupEl.style.display = 'none';
+            return;
+        }
+        
+        // 如果输入框为空，但要求显示 (showEvenIfEmpty is true) 或者 icdCodeHasBeenSelected 为 false
+        if (searchTermLower === '' && (showEvenIfEmpty || !icdCodeHasBeenSelected)) {
+            // 显示部分或全部ICD编码作为提示，或者显示“请输入关键词”
+            let count = 0;
+            for (const code in icdCodesData) {
+                if (icdCodesData.hasOwnProperty(code)) {
+                    const name = icdCodesData[code];
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span class="icd-code">${code}</span><span class="icd-name">${name}</span>`;
+                    li.dataset.code = code;
+                    li.dataset.name = name;
+                    li.addEventListener('click', function() {
+                        if(diagnosisNameInputEl) diagnosisNameInputEl.value = this.dataset.name; 
+                        if(selectedIcdCodeDisplayEl) selectedIcdCodeDisplayEl.textContent = this.dataset.code;
+                        if(diagnosisIcdCodeHiddenFieldEl) diagnosisIcdCodeHiddenFieldEl.value = this.dataset.code;
+                        icdSearchResultsPopupEl.style.display = 'none';
+                        icdCodeHasBeenSelected = true; 
+                    });
+                    ul.appendChild(li);
+                    resultsFound++;
+                    count++;
+                    if (count >= 10) break; // 初始显示10条
+                }
+            }
+            if(resultsFound === 0 && showEvenIfEmpty) { // 如果要求显示但列表为空
+                 icdSearchResultsPopupEl.innerHTML = '<p class="text-muted" style="padding:10px;">暂无常用诊断，请输入关键词搜索。</p>';
+            }
+        } else if (searchTermLower !== '') { // 正常搜索逻辑
+            for (const code in icdCodesData) {
+                if (icdCodesData.hasOwnProperty(code)) {
+                    const name = icdCodesData[code];
+                    if (code.toLowerCase().includes(searchTermLower) || 
+                        name.toLowerCase().includes(searchTermLower)
+                       ) {
+                        const li = document.createElement('li');
+                        li.innerHTML = `<span class="icd-code">${code}</span><span class="icd-name">${name}</span>`;
+                        li.dataset.code = code;
+                        li.dataset.name = name;
+                        li.addEventListener('click', function() {
+                            if(diagnosisNameInputEl) diagnosisNameInputEl.value = this.dataset.name; 
+                            if(selectedIcdCodeDisplayEl) selectedIcdCodeDisplayEl.textContent = this.dataset.code;
+                            if(diagnosisIcdCodeHiddenFieldEl) diagnosisIcdCodeHiddenFieldEl.value = this.dataset.code;
+                            icdSearchResultsPopupEl.style.display = 'none';
+                            icdCodeHasBeenSelected = true; 
+                        });
+                        ul.appendChild(li);
+                        resultsFound++;
+                        if (resultsFound >= 15) break; 
+                    }
+                }
+            }
+        }
+
+        if (resultsFound > 0) {
+            icdSearchResultsPopupEl.appendChild(ul);
+            icdSearchResultsPopupEl.style.display = 'block';
+        } else if (searchTermLower !== '') { // 只有在有搜索词但无结果时才显示“未找到”
+            icdSearchResultsPopupEl.innerHTML = '<p class="text-muted" style="padding:10px;">未找到匹配的ICD编码。</p>';
+            icdSearchResultsPopupEl.style.display = 'block';
+        } else {
+            icdSearchResultsPopupEl.style.display = 'none'; // 其他情况（如初始为空且不强制显示）则隐藏
+        }
+    }
+
+    if (diagnosisNameInputEl) {
+        diagnosisNameInputEl.addEventListener('input', function() {
+            const currentValue = this.value.trim();
+            if (currentValue === '') { // 如果用户清空了输入框
+                selectedIcdCodeDisplayEl.textContent = 'ICD';
+                diagnosisIcdCodeHiddenFieldEl.value = '';
+                icdCodeHasBeenSelected = false;
+                populateIcdResults('', true); // 清空时也尝试显示默认列表
+            } else if (!icdCodeHasBeenSelected) { // 如果还没选定ICD，则根据输入进行搜索
+                populateIcdResults(currentValue);
+            }
+            // 如果已经选定ICD (icdCodeHasBeenSelected is true)，则允许用户修改文本，不自动触发搜索
+            // 除非用户清空文本框，此时 icdCodeHasBeenSelected 会被重置
+        });
+        diagnosisNameInputEl.addEventListener('focus', function() {
+            // 当输入框获得焦点时，如果为空且未选定ICD，则显示初始列表
+            if (this.value.trim() === '' && !icdCodeHasBeenSelected) {
+                populateIcdResults('', true); 
+            } else if (!icdCodeHasBeenSelected) { // 如果有内容但未选定，也显示搜索结果
+                populateIcdResults(this.value);
+            }
+            // 如果已选定ICD，则不自动弹出列表，除非用户开始修改或清空
+        });
+    }
+
+    document.addEventListener('click', function(event) {
+        if (icdSearchResultsPopupEl && diagnosisNameInputEl) {
+            if (!icdSearchResultsPopupEl.contains(event.target) && event.target !== diagnosisNameInputEl && !diagnosisNameInputEl.contains(event.target)) {
+                icdSearchResultsPopupEl.style.display = 'none';
+            }
+        }
+    });
+    
     document.addEventListener('DOMContentLoaded', () => {
         const firstDrugSelect = document.querySelector('.drug-select-input');
         if (firstDrugSelect) { 
@@ -473,6 +676,17 @@ $can_transfer_department = in_array(($appointment_details['appointment_status'] 
         const firstDisposalRemoveButton = document.querySelector('#disposalItemsContainer .disposal-item-row .remove-disposal-item');
         if (firstDisposalRemoveButton && document.querySelectorAll('#disposalItemsContainer .disposal-item-row').length <= 1) {
             firstDisposalRemoveButton.style.display = 'none';
+        }
+        if (diagnosisIcdCodeHiddenFieldEl && diagnosisIcdCodeHiddenFieldEl.value) {
+            icdCodeHasBeenSelected = true; 
+            if (selectedIcdCodeDisplayEl) {
+                selectedIcdCodeDisplayEl.textContent = diagnosisIcdCodeHiddenFieldEl.value;
+            }
+            if (diagnosisNameInputEl && diagnosisNameInputEl.value.trim() === '' && icdCodesData[diagnosisIcdCodeHiddenFieldEl.value]) {
+                diagnosisNameInputEl.value = icdCodesData[diagnosisIcdCodeHiddenFieldEl.value];
+            }
+        } else {
+            if(selectedIcdCodeDisplayEl) selectedIcdCodeDisplayEl.textContent = 'ICD';
         }
     });
 </script>
