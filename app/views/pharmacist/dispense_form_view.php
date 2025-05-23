@@ -98,7 +98,7 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
                 </div>
             </form>
         <?php elseif ($prescription_details_full['status'] === 'dispensed'): ?>
-            <div class="message info-message">此처方已于 <?php echo htmlspecialchars(format_datetime_for_display($prescription_details_full['dispensed_at'] ?? '')); ?> 由药剂师 <?php echo htmlspecialchars($prescription_details_full['dispensed_by_pharmacist_name'] ?? '未知'); ?> 发放。</div>
+            <div class="message info-message">此处方已于 <?php echo htmlspecialchars(format_datetime_for_display($prescription_details_full['dispensed_at'] ?? '')); ?> 由药剂师 <?php echo htmlspecialchars($prescription_details_full['dispensed_by_pharmacist_name'] ?? '未知'); ?> 发放。</div>
         <?php endif; ?>
 
     <?php else: ?>
