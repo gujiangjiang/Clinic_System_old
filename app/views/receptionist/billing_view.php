@@ -55,7 +55,7 @@ $type_map = [
         <div class="patient-summary-for-billing">
             <h4>患者信息</h4>
             <p>
-                <strong>患者ID:</strong> <?php echo $patient_uid_display; ?> |
+               <?php if($patient_uid_display !== 'N/A'): ?> | <strong>患者ID:</strong> <?php echo $patient_uid_display; ?> <?php endif; ?>
                 <strong>姓名:</strong> <?php echo $patient_name_display; ?>
                <?php if($patient_outpatient_id_display): ?> | <strong>门诊号:</strong> <?php echo $patient_outpatient_id_display; ?> <?php endif; ?>
                <?php if($patient_id_card_display !== 'N/A'): ?> | <strong>身份证号:</strong> <?php echo $patient_id_card_display; ?> <?php endif; ?>
@@ -135,5 +135,91 @@ $type_map = [
     <?php endif; ?>
 
 </div>
-<style> /* ... (CSS与之前版本相同) ... */ </style>
-<script> /* ... (JavaScript与之前版本相同) ... */ </script>
+<style>
+    .billing-container .search-form { margin-bottom: 25px; }
+    .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
+    .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
+    .patient-summary-for-billing p { margin: 5px 0; font-size: 1em; }
+    
+    .table-responsive { width: 100%; overflow-x: auto; }
+    .bill-items-table { width: 100%; table-layout: fixed; }
+    .bill-items-table th, .bill-items-table td { 
+        font-size: 0.95em; 
+        padding: 8px 10px; 
+        vertical-align: middle; 
+        word-break: break-word; 
+    }
+    .bill-items-table th:first-child, .bill-items-table td:first-child { text-align: center;} 
+    .bill-items-table td:nth-child(5), /* 数量 */
+    .bill-items-table td:nth-child(6), /* 单价 */
+    .bill-items-table td:nth-child(7), /* 小计 */
+    .bill-items-table tfoot td:last-child { 
+        text-align: right;
+    }
+    .bill-items-table tfoot td { background-color: var(--bg-color-table-header); }
+    .form-actions { text-align: center; margin-top: 25px; }
+</style>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const selectAllCheckbox = document.getElementById('selectAllBillItems');
+    const itemCheckboxes = document.querySelectorAll('.bill-item-checkbox');
+    const selectedTotalAmountDisplay = document.getElementById('selectedTotalAmount');
+    const confirmPaymentBtn = document.getElementById('confirmPaymentBtn');
+    const billingForm = document.getElementById('billingForm');
+
+    function updateTotal() {
+        let currentSelectedTotal = 0;
+        let hasSelection = false;
+        itemCheckboxes.forEach(checkbox => {
+            if (checkbox.checked) {
+                currentSelectedTotal += parseFloat(checkbox.dataset.price);
+                hasSelection = true;
+            }
+        });
+        if (selectedTotalAmountDisplay) {
+            selectedTotalAmountDisplay.textContent = currentSelectedTotal.toFixed(2) + ' 元';
+        }
+        if (confirmPaymentBtn) {
+            confirmPaymentBtn.disabled = !hasSelection;
+        }
+    }
+
+    if (selectAllCheckbox) {
+        selectAllCheckbox.addEventListener('change', function() {
+            itemCheckboxes.forEach(checkbox => {
+                checkbox.checked = selectAllCheckbox.checked;
+            });
+            updateTotal();
+        });
+    }
+
+    itemCheckboxes.forEach(checkbox => {
+        checkbox.addEventListener('change', function() {
+            updateTotal();
+            if (selectAllCheckbox) {
+                let allChecked = true;
+                itemCheckboxes.forEach(cb => {
+                    if (!cb.checked) allChecked = false;
+                });
+                selectAllCheckbox.checked = allChecked;
+            }
+        });
+    });
+
+    if (billingForm) {
+        billingForm.addEventListener('submit', function(event){
+            let selectedCount = 0;
+            itemCheckboxes.forEach(checkbox => {
+                if (checkbox.checked) {
+                    selectedCount++;
+                }
+            });
+            if (selectedCount === 0) {
+                alert('请至少选择一个项目进行缴费。');
+                event.preventDefault();
+            }
+        });
+    }
+    updateTotal(); 
+});
+</script>
