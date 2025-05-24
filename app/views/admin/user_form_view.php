@@ -1,42 +1,45 @@
 <?php
 // 文件路径: app/views/admin/user_form_view.php
-// 描述: 添加或编辑用户的表单视图 (版本6 - 最终修正医生已分配科室复选框的勾选逻辑)
+// 描述: 添加或编辑用户的表单视图 (版本10 - 严格按角色控制科室字段的显隐)
 
-// 由 AdminController 加载
-// 控制器应传递: $page_title, 
-// $user (用于编辑), 
-// $departments (所有可用科室列表, 在此视图中被赋值给 $all_departments), 
-// $user_assigned_department_ids (医生已分配的科室ID数组，仅编辑医生时从此获取)
+$is_edit_mode = $is_edit_mode ?? false; 
+$is_editing_super_admin = $is_editing_super_admin ?? false; 
 
-$is_edit_mode = isset($user) && !empty($user);
 $form_action_url = $is_edit_mode ?
     APP_BASE_URL . 'index.php?page=admin_update_user_action&id=' . htmlspecialchars($user['id'] ?? '') :
     APP_BASE_URL . 'index.php?page=admin_create_user_action';
 
-// 使用在 config/app.php 中定义的 USER_ROLES 常量
-$available_roles = defined('USER_ROLES') ? USER_ROLES : [
-    'receptionist' => '挂号收费员', // Fallback
-    'doctor' => '医生',
-    'nurse' => '护士',
-    'lab_technician' => '检验技师',
-    'radiology_technician' => '影像技师',
-    'pharmacist' => '药剂师'
-];
-
+$available_roles = defined('USER_ROLES') ? USER_ROLES : [];
 if (defined('ROLE_ADMIN') && is_admin()) { 
     $available_roles[ROLE_ADMIN] = '管理员';
 }
 
 $all_departments = $departments ?? []; 
+$doctor_assigned_ids_from_controller = $user_assigned_department_ids ?? []; 
 
-// 用于表单回填的旧POST数据
+if (!isset($all_options) && file_exists(__DIR__ . '/../../../config/options_data.php')) {
+    $all_options = require __DIR__ . '/../../../config/options_data.php';
+}
+$user_titles_all_categories = [ 
+    'titles_doctor' => $all_options['titles_doctor'] ?? [],
+    'titles_nurse' => $all_options['titles_nurse'] ?? [],
+    'titles_technician' => $all_options['titles_technician'] ?? [],
+    'titles_pharmacist' => $all_options['titles_pharmacist'] ?? [],
+    'titles_other' => $all_options['titles_other'] ?? [],
+];
+$roles_requiring_title = $all_options['roles_requiring_title'] ?? [];
+$role_to_titles_key_map = $all_options['role_to_titles_key_map'] ?? [];
+
+
 $old_input = $_SESSION['form_input_data'] ?? [];
 unset($_SESSION['form_input_data']); 
 
 $current_username = $old_input['username'] ?? ($user['username'] ?? '');
 $current_full_name = $old_input['full_name'] ?? ($user['full_name'] ?? '');
 $current_role = $old_input['role'] ?? ($user['role'] ?? '');
-$current_primary_department_id = $old_input['department_id'] ?? ($user['department_id'] ?? null);
+// 主科室ID仅在非医生角色且表单回填或编辑时使用
+$current_primary_department_id = $old_input['department_id'] ?? (($is_edit_mode && $current_role !== (defined('ROLE_DOCTOR') ? ROLE_DOCTOR : 'doctor')) ? ($user['department_id'] ?? null) : null);
+
 $current_title = $old_input['title'] ?? ($user['title'] ?? '');
 $current_theme_preference = $old_input['theme_preference'] ?? ($user['theme_preference'] ?? 'auto');
 
@@ -47,13 +50,7 @@ if (isset($old_input['is_active_submitted'])) {
      $is_active_checked = (bool)$user['is_active'];
 }
 
-// 关键修复：确保 $selected_doctor_departments 使用从控制器传递的 $user_assigned_department_ids
-// $user_assigned_department_ids 变量应该由控制器在编辑医生时传递过来
-$doctor_assigned_ids_from_controller = $user_assigned_department_ids ?? [];
-
 $selected_doctor_departments = $old_input['departments'] ?? ($is_edit_mode && $current_role === (defined('ROLE_DOCTOR') ? ROLE_DOCTOR : 'doctor') ? $doctor_assigned_ids_from_controller : []);
-
-$is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $user['username'] === SUPER_ADMIN_USERNAME && defined('ROLE_ADMIN') && $user['role'] === ROLE_ADMIN);
 
 ?>
 <div class="admin-content">
@@ -109,7 +106,7 @@ $is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $
             <legend>角色与权限</legend>
             <div class="form-group">
                 <label for="role">角色 <span class="required">*</span></label>
-                <select id="role" name="role" class="form-control" required <?php echo ($is_edit_mode && $is_editing_super_admin) ? 'disabled' : ''; ?> onchange="toggleDepartmentSelection(this.value)">
+                <select id="role" name="role" class="form-control" required <?php echo ($is_edit_mode && $is_editing_super_admin) ? 'disabled' : ''; ?> onchange="handleRoleChange(this.value)">
                     <option value="">-- 请选择角色 --</option>
                     <?php foreach ($available_roles as $role_key => $role_name): ?>
                         <option value="<?php echo $role_key; ?>" <?php echo $current_role === $role_key ? 'selected' : ''; ?>>
@@ -123,8 +120,16 @@ $is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $
                 <?php endif; ?>
             </div>
 
-            <div class="form-group" id="single_department_selector" style="<?php echo ($current_role === (defined('ROLE_DOCTOR') ? ROLE_DOCTOR : 'doctor')) ? 'display:none;' : ''; ?>">
-                <label for="department_id">所属科室 (非医生)</label>
+            <div class="form-group" id="titleGroup" style="display:none;"> 
+                <label for="title">职称 <span id="title_required_indicator" class="required" style="display:none;">*</span></label>
+                <select id="title" name="title" class="form-control">
+                    <option value="">--请选择职称--</option>
+                    <?php // 职称选项将由JavaScript动态填充 ?>
+                </select>
+            </div>
+
+            <div class="form-group" id="single_department_selector" style="display:none;">
+                <label for="department_id">所属主科室</label>
                 <select id="department_id" name="department_id" class="form-control">
                     <option value="">-- 无 --</option>
                     <?php if (!empty($all_departments)): ?>
@@ -139,8 +144,8 @@ $is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $
                 </select>
             </div>
             
-            <div class="form-group" id="multi_department_selector" style="<?php echo ($current_role === (defined('ROLE_DOCTOR') ? ROLE_DOCTOR : 'doctor')) ? '' : 'display:none;'; ?>">
-                <label>所属科室 (医生可多选)</label>
+            <div class="form-group" id="multi_department_selector" style="display:none;">
+                <label>可管理科室 (仅医生)</label>
                 <div class="department-checkbox-group">
                     <?php if (!empty($all_departments)): ?>
                         <?php foreach ($all_departments as $department): ?>
@@ -157,12 +162,6 @@ $is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $
                         <p>暂无可用科室，请先在“科室管理”中添加。</p>
                     <?php endif; ?>
                 </div>
-                <small>医生可以被分配到多个科室。非医生角色此项无效。</small>
-            </div>
-
-            <div class="form-group">
-                <label for="title">职称</label>
-                <input type="text" id="title" name="title" class="form-control" value="<?php echo htmlspecialchars($current_title); ?>">
             </div>
             
             <div class="form-group">
@@ -189,37 +188,117 @@ $is_editing_super_admin = ($is_edit_mode && defined('SUPER_ADMIN_USERNAME') && $
 </div>
 
 <style>
-    .department-checkbox-group { max-height: 200px; overflow-y: auto; border: 1px solid var(--border-color-input); padding: 10px; border-radius: 4px; background-color: var(--bg-color-input); }
-    .department-checkbox-group .checkbox-item { display: block; margin-bottom: 8px; }
-    .department-checkbox-group .checkbox-item:last-child { margin-bottom: 0; }
-    .department-checkbox-group .checkbox-item input[type="checkbox"] { margin-right: 8px; vertical-align: middle; }
-    .department-checkbox-group .checkbox-item label { font-weight: normal; vertical-align: middle; color: var(--text-color-primary); }
+    .department-checkbox-group { 
+        max-height: 200px; 
+        overflow-y: auto; 
+        border: 1px solid var(--border-color-input); 
+        padding: 10px; 
+        border-radius: 4px; 
+        background-color: var(--bg-color-input); 
+        display: flex; 
+        flex-wrap: wrap; 
+        gap: 10px 15px; 
+    }
+    .department-checkbox-group .checkbox-item { 
+        display: inline-flex; 
+        align-items: center; 
+        margin-bottom: 0; 
+        margin-right: 15px; 
+    }
+    .department-checkbox-group .checkbox-item:last-child { margin-right: 0; }
+    .department-checkbox-group .checkbox-item input[type="checkbox"] { margin-right: 5px; vertical-align: middle; }
+    .department-checkbox-group .checkbox-item label { font-weight: normal; vertical-align: middle; color: var(--text-color-primary); margin-bottom:0; }
     .form-control-readonly { background-color: var(--bg-color-input-disabled) !important; cursor: not-allowed; }
 </style>
 
 <script>
-    function toggleDepartmentSelection(selectedRole) {
+    const allTitlesByRole = <?php echo json_encode($user_titles_all_categories); ?>;
+    const phpRolesRequiringTitle = <?php echo json_encode($roles_requiring_title); ?>;
+    const phpRoleDoctor = '<?php echo defined("ROLE_DOCTOR") ? ROLE_DOCTOR : "doctor"; ?>';
+    const phpRoleToTitlesKeyMap = <?php echo json_encode($role_to_titles_key_map); ?>;
+    const currentSelectedTitleForJS = '<?php echo $current_title; // 用于编辑时回显，确保JS能拿到初始值 ?>';
+    
+    // 移除 phpRoleAdmin 和 phpRoleReceptionist，因为它们不再用于科室显隐判断
+
+    function handleRoleChange(selectedRole) {
+        const titleGroup = document.getElementById('titleGroup');
+        const titleSelect = document.getElementById('title');
+        const titleRequiredIndicator = document.getElementById('title_required_indicator');
         const singleDeptSelector = document.getElementById('single_department_selector');
         const multiDeptSelector = document.getElementById('multi_department_selector');
-        const singleDeptDropdown = document.getElementById('department_id');
-        const doctorRoleConstant = '<?php echo defined("ROLE_DOCTOR") ? ROLE_DOCTOR : "doctor"; ?>';
+        const mainDepartmentSelect = document.getElementById('department_id');
 
-        if (selectedRole === doctorRoleConstant) {
-            if(singleDeptSelector) singleDeptSelector.style.display = 'none';
-            if(multiDeptSelector) multiDeptSelector.style.display = 'block';
-            if(singleDeptDropdown) singleDeptDropdown.removeAttribute('required'); 
+        // 职称逻辑
+        if (phpRolesRequiringTitle.includes(selectedRole)) {
+            if(titleGroup) titleGroup.style.display = 'block';
+            if(titleSelect) {
+                titleSelect.setAttribute('required', 'required');
+                // 当角色改变时，如果当前选中的职称不属于新角色的职称列表，则清空职称选择
+                // 否则，尝试保持或根据 currentSelectedTitleForJS 回显
+                let titleToPreselect = '';
+                if (selectedRole === '<?php echo $current_role; ?>') { // 仅在编辑模式且角色未改变时，使用 $current_title
+                     titleToPreselect = currentSelectedTitleForJS;
+                }
+                populateTitleOptions(selectedRole, titleToPreselect);
+            }
+            if(titleRequiredIndicator) titleRequiredIndicator.style.display = 'inline';
         } else {
-            if(singleDeptSelector) singleDeptSelector.style.display = 'block';
+            if(titleGroup) titleGroup.style.display = 'none';
+            if(titleSelect) {
+                titleSelect.removeAttribute('required');
+                titleSelect.innerHTML = '<option value="">--请选择职称--</option>'; 
+                titleSelect.value = ""; 
+            }
+            if(titleRequiredIndicator) titleRequiredIndicator.style.display = 'none';
+        }
+
+        // 科室选择逻辑: 只有医生显示多选科室，其他角色不显示任何科室选择
+        if (selectedRole === phpRoleDoctor) {
+            if(singleDeptSelector) singleDeptSelector.style.display = 'none';
+            if(mainDepartmentSelect) mainDepartmentSelect.value = ''; // 清空主科室（虽然它现在总是隐藏）
+            if(multiDeptSelector) multiDeptSelector.style.display = 'block';
+        } else { 
+            // 对于所有非医生角色，都隐藏两种科室选择器
+            if(singleDeptSelector) singleDeptSelector.style.display = 'none';
+            if(mainDepartmentSelect) mainDepartmentSelect.value = '';
             if(multiDeptSelector) multiDeptSelector.style.display = 'none';
+            const doctorDeptCheckboxes = document.querySelectorAll('#multi_department_selector input[type="checkbox"]');
+            doctorDeptCheckboxes.forEach(cb => cb.checked = false);
+        }
+    }
+
+    function populateTitleOptions(selectedRole, titleToPreselect) {
+        const titleSelect = document.getElementById('title');
+        if (!titleSelect) return;
+
+        titleSelect.innerHTML = '<option value="">--请选择职称--</option>'; 
+
+        const titlesKey = phpRoleToTitlesKeyMap[selectedRole]; 
+        const titlesForSelectedRole = titlesKey ? allTitlesByRole[titlesKey] : [];
+
+        if (titlesForSelectedRole && titlesForSelectedRole.length > 0) {
+            titlesForSelectedRole.forEach(title => {
+                const option = document.createElement('option');
+                option.value = title;
+                option.textContent = title;
+                if (title === titleToPreselect) { // 使用传入的预选值
+                    option.selected = true;
+                }
+                titleSelect.appendChild(option);
+            });
         }
     }
 
     document.addEventListener('DOMContentLoaded', function() {
         const roleSelect = document.getElementById('role');
         if (roleSelect) {
-            toggleDepartmentSelection(roleSelect.value); 
+            // 页面加载时，使用 $current_role (PHP中已确定的当前角色) 来初始化
+            handleRoleChange('<?php echo $current_role; ?>'); 
+            
             roleSelect.addEventListener('change', function() {
-                toggleDepartmentSelection(this.value);
+                // 当角色改变时，currentSelectedTitleForJS (即PHP的$current_title) 可能不再适用
+                // 此时 populateTitleOptions 应该使用空字符串作为预选值，除非有新的逻辑
+                handleRoleChange(this.value);
             });
         }
         
