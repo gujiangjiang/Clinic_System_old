@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本22 - 改进收费页面搜索逻辑)
+// 描述: 挂号收费模块的控制器 (版本23 - 修正收费页面搜索时患者信息的获取和传递)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
@@ -342,69 +342,96 @@ function reception_billing_form(PDO $pdo): void {
     $appointment_id_for_billing = null;
 
     if (!empty($search_term)) {
-        $patient_data_from_direct_search = null;
+        $found_by_outpatient_id = false;
 
-        // 1. 尝试按门诊号查询预约 (getAppointmentByOutpatientId 应该返回患者信息)
+        // 1. 优先尝试按门诊号查询预约 (getAppointmentByOutpatientId 应该返回患者信息)
         if (function_exists('getAppointmentByOutpatientId')) {
             $appointment_details = getAppointmentByOutpatientId($pdo, $search_term);
             if ($appointment_details) {
                 $appointment_id_for_billing = $appointment_details['id'];
-                // 从预约详情中提取患者信息
                 $patient_info_for_billing = [
-                    'id' => $appointment_details['patient_id'],
+                    'id' => $appointment_details['patient_id'], // 患者表主键
                     'patient_uid' => $appointment_details['patient_uid'] ?? null,
                     'name' => $appointment_details['patient_name'],
                     'id_card_number' => $appointment_details['id_card_number'] ?? null,
                     'full_outpatient_id' => $appointment_details['full_outpatient_id']
+                    // 其他需要的患者信息如 gender, age 如果 getAppointmentByOutpatientId 返回了，也可以加进来
                 ];
+                $found_by_outpatient_id = true;
             }
         }
 
-        // 2. 如果按门诊号未找到，或为了确保信息完整，尝试按患者UID查询
-        if (!$patient_info_for_billing && function_exists('getPatientByPatientUid')) {
-            $patient_by_uid = getPatientByPatientUid($pdo, $search_term);
-            if ($patient_by_uid) {
-                $patient_info_for_billing = $patient_by_uid; // patient_uid, name, id_card_number 等都在这里
-                 // 尝试获取此患者最近的有效预约
-                $stmt_last_appt = $pdo->prepare("SELECT id, full_outpatient_id FROM appointments WHERE patient_id = ? AND status NOT IN ('consultation_completed', 'cancelled', 'refunded') ORDER BY created_at DESC LIMIT 1");
-                $stmt_last_appt->execute([$patient_info_for_billing['id']]);
+        // 2. 如果按门诊号未找到，则尝试按其他方式查询患者，然后查找该患者的最近有效预约
+        if (!$found_by_outpatient_id) {
+            $patient_direct_data = null;
+            if (function_exists('getPatientByPatientUid')) {
+                $patient_by_uid = getPatientByPatientUid($pdo, $search_term);
+                if ($patient_by_uid) {
+                    $patient_direct_data = $patient_by_uid;
+                }
+            }
+            
+            if (!$patient_direct_data && function_exists('getPatientByIdCard')) {
+                $patient_by_id_card = getPatientByIdCard($pdo, $search_term);
+                if ($patient_by_id_card) {
+                    $patient_direct_data = $patient_by_id_card;
+                }
+            }
+
+            if ($patient_direct_data) {
+                $patient_info_for_billing = $patient_direct_data; // 包含 patient_uid, name, id_card_number 等
+                // 尝试获取此患者最近的有效就诊记录以进行缴费
+                $stmt_last_appt = $pdo->prepare(
+                    "SELECT id, full_outpatient_id 
+                     FROM appointments 
+                     WHERE patient_id = :patient_id 
+                       AND status != 'cancelled' AND status != 'refunded' 
+                       AND payment_status = 'pending' -- 优先找有待缴费项目的预约
+                     ORDER BY created_at DESC LIMIT 1"
+                );
+                $stmt_last_appt->execute([':patient_id' => $patient_info_for_billing['id']]);
                 $last_appt = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
+
+                if (!$last_appt) { // 如果没有待缴费的，就找最近一个未结束的
+                    $stmt_last_appt = $pdo->prepare(
+                        "SELECT id, full_outpatient_id 
+                         FROM appointments 
+                         WHERE patient_id = :patient_id 
+                           AND status NOT IN ('consultation_completed', 'cancelled', 'refunded')
+                         ORDER BY created_at DESC LIMIT 1"
+                    );
+                    $stmt_last_appt->execute([':patient_id' => $patient_info_for_billing['id']]);
+                    $last_appt = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
+                }
+
                 if ($last_appt) {
                     $appointment_id_for_billing = $last_appt['id'];
+                    // 补充门诊号到 patient_info_for_billing
                     $patient_info_for_billing['full_outpatient_id'] = $last_appt['full_outpatient_id'];
+                } else {
+                     // 找到了患者，但没有找到合适的预约记录进行缴费
+                     // $appointment_id_for_billing 会保持为 null
                 }
             }
         }
         
-        // 3. 如果仍未找到，尝试按身份证号查询
-        if (!$patient_info_for_billing && function_exists('getPatientByIdCard')) {
-            $patient_by_id_card = getPatientByIdCard($pdo, $search_term);
-            if ($patient_by_id_card) {
-                $patient_info_for_billing = $patient_by_id_card;
-                $stmt_last_appt = $pdo->prepare("SELECT id, full_outpatient_id FROM appointments WHERE patient_id = ? AND status NOT IN ('consultation_completed', 'cancelled', 'refunded') ORDER BY created_at DESC LIMIT 1");
-                $stmt_last_appt->execute([$patient_info_for_billing['id']]);
-                $last_appt = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
-                if ($last_appt) {
-                    $appointment_id_for_billing = $last_appt['id'];
-                    $patient_info_for_billing['full_outpatient_id'] = $last_appt['full_outpatient_id'];
-                }
-            }
-        }
-        
-        // 获取待缴费项目
+        // 获取待缴费项目 (只有当 $appointment_id_for_billing 有效时)
         if ($appointment_id_for_billing) {
             if (function_exists('getPendingBillableItemsForAppointment')) {
                 $pending_items = getPendingBillableItemsForAppointment($pdo, $appointment_id_for_billing);
             } else { 
                 $_SESSION['error_message'] = "系统错误：无法获取待缴费项目。";
+                error_log("ReceptionController: getPendingBillableItemsForAppointment 函数未找到。");
             }
              if (empty($pending_items) && $patient_info_for_billing) { 
                 $_SESSION['info_message'] = "患者 " . htmlspecialchars($patient_info_for_billing['name'] ?? '') . 
                                           (isset($patient_info_for_billing['patient_uid']) ? " (ID: " . htmlspecialchars($patient_info_for_billing['patient_uid']) . ")" : "") .
-                                          " 当前没有待缴费项目。";
+                                          " 当前就诊 (门诊号: " . htmlspecialchars($patient_info_for_billing['full_outpatient_id'] ?? 'N/A') .") 没有待缴费项目。";
             }
-        } elseif (!empty($search_term) && !$patient_info_for_billing) { // 有搜索词但没找到任何患者或预约
-            $_SESSION['error_message'] = "未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者或有效就诊记录。";
+        } elseif (!empty($search_term) && !$patient_info_for_billing) { 
+            $_SESSION['error_message'] = "未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息或有效就诊记录。";
+        } elseif (!empty($search_term) && $patient_info_for_billing && !$appointment_id_for_billing) {
+             $_SESSION['info_message'] = "找到患者 “" . htmlspecialchars($patient_info_for_billing['name']) . "” (ID: ".htmlspecialchars($patient_info_for_billing['patient_uid'] ?? 'N/A').")，但未找到其有效的待缴费就诊记录。";
         }
     }
     require_once __DIR__ . '/../views/receptionist/billing_view.php';
