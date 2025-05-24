@@ -1,8 +1,7 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本19 - 完整代码，包含所有字段和逻辑)
+// 描述: 挂号收费主界面 (版本21 - 修正科室列表初始显示逻辑)
 
-// 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
 $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
 $id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null;
@@ -16,7 +15,8 @@ $patient_id_val = '';
 $patient_uid_val = ''; 
 $id_card_val = ''; 
 $name_val = '';
-$age_val = '';
+$date_of_birth_val = ''; // 新增：出生日期
+$age_display_val = '';   // 新增：用于显示计算出的年龄
 $gender_val = '';
 $ethnicity_val = ''; 
 $fee_category_val = ''; 
@@ -34,7 +34,8 @@ if ($patient_data_from_search) {
     $patient_uid_val = $patient_data_from_search['patient_uid'] ?? ''; 
     $id_card_val = $patient_data_from_search['id_card_number'] ?? '';
     $name_val = $patient_data_from_search['name'] ?? '';
-    $age_val = $patient_data_from_search['age'] ?? '';
+    $date_of_birth_val = $patient_data_from_search['date_of_birth'] ?? ''; // 获取出生日期
+    // 年龄将由JS根据出生日期或身份证计算
     $gender_val = $patient_data_from_search['gender'] ?? '';
     $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; 
     $fee_category_val = $patient_data_from_search['fee_category'] ?? ''; 
@@ -48,7 +49,9 @@ if ($patient_data_from_search) {
     $patient_id_val = $form_input_from_session['patient_id'] ?? ''; 
     $id_card_val = $form_input_from_session['id_card_number'] ?? '';
     $name_val = $form_input_from_session['name'] ?? '';
-    $age_val = $form_input_from_session['age'] ?? '';
+    $date_of_birth_val = $form_input_from_session['date_of_birth'] ?? ''; // 回填出生日期
+    // 年龄回填（如果之前有计算或输入）
+    $age_display_val = $form_input_from_session['age_display'] ?? ''; // 假设JS会把计算的年龄也放到这里
     $gender_val = $form_input_from_session['gender'] ?? '';
     $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; 
     $fee_category_val = $form_input_from_session['fee_category'] ?? ''; 
@@ -62,6 +65,7 @@ if ($patient_data_from_search) {
 } elseif ($id_card_to_autofill_from_session) { 
     $id_card_val = $id_card_to_autofill_from_session;
     $id_card_search_val = $id_card_to_autofill_from_session; 
+    // 如果有身份证号，JS会在DOMContentLoaded时自动填充出生日期和年龄
 } else {
     $id_card_search_val = $_GET['id_card_number_search'] ?? '';
 }
@@ -75,7 +79,6 @@ $marital_statuses_options = $marital_statuses_options ?? [];
 $gender_options = $gender_options ?? [];
 $fee_categories_options = $fee_categories ?? []; 
 
-$is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18); 
 $page_title = $page_title ?? '患者挂号登记'; 
 
 $js_departments_data = [];
@@ -133,13 +136,18 @@ if (!empty($departments_from_php)) {
                     <label for="name">姓名 <span class="required">*</span></label>
                     <input type="text" id="name" name="name" value="<?php echo htmlspecialchars($name_val); ?>" required>
                 </div>
+                
                 <div class="form-group">
-                    <label for="age">年龄 <span class="required">*</span></label>
-                    <input type="number" id="age" name="age" value="<?php echo htmlspecialchars($age_val); ?>" required min="0" max="150" <?php echo $is_id_card_valid_for_lock ? 'readonly' : ''; ?>>
+                    <label for="date_of_birth">出生日期 <span class="required">*</span></label>
+                    <div class="dob-age-group">
+                        <input type="date" id="date_of_birth" name="date_of_birth" value="<?php echo htmlspecialchars($date_of_birth_val); ?>" required class="form-control">
+                        <input type="text" id="age_display" name="age_display" value="<?php echo htmlspecialchars($age_display_val); ?>" readonly placeholder="年龄" class="form-control form-control-age-display">
+                    </div>
                 </div>
+
                 <div class="form-group">
                     <label for="gender">性别 <span class="required">*</span></label>
-                    <select id="gender" name="gender" required <?php echo $is_id_card_valid_for_lock ? 'disabled' : ''; ?>>
+                    <select id="gender" name="gender" required >
                         <option value="">--选择--</option>
                         <?php foreach($gender_options as $key => $value): ?>
                             <option value="<?php echo $key; ?>" <?php echo ($gender_val === $key) ? 'selected' : ''; ?>><?php echo $value; ?></option>
@@ -216,7 +224,7 @@ if (!empty($departments_from_php)) {
                 <label for="department_id_to_register">选择挂号科室 <span class="required">*</span></label>
                 <select id="department_id_to_register" name="department_id_to_register" required>
                     <option value="">-- 请选择科室 --</option>
-                    <?php /* 科室选项将由JS动态填充，基于身份证号状态 */ ?>
+                    <?php /* 科室选项将由JS动态填充 */ ?>
                 </select>
             </div>
         </fieldset>
@@ -245,7 +253,6 @@ if (!empty($departments_from_php)) {
     <?php endif; ?>
 
 </div>
-
 <style>
     .reception-content h2 { margin-bottom: 20px; }
     .form-fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
@@ -291,30 +298,29 @@ if (!empty($departments_from_php)) {
     .validation-message { font-size: 0.8em; display: block; margin-top: 0.25rem;} 
     .validation-message.error { color: red; } 
     .validation-message.success { color: green; }
+
+    .dob-age-group { display: flex; gap: 10px; align-items: center; }
+    .dob-age-group input[type="date"] { flex-grow: 1; }
+    .dob-age-group input[type="text"].form-control-age-display {
+        flex-grow: 0;
+        width: 70px; /* 或合适的宽度 */
+        text-align: center;
+        background-color: var(--bg-color-input-disabled);
+        color: var(--text-color-input-disabled);
+        border-color: var(--border-color-input-disabled);
+        cursor: default;
+    }
 </style>
 
 <script>
     const allDepartmentsDataFromPhp = <?php echo json_encode($js_departments_data); ?>;
     const feeCategoriesFromPhp = <?php echo json_encode($fee_categories_options); ?>; 
 
-document.addEventListener('DOMContentLoaded', function() {
-    const idCardInput = document.getElementById('id_card_number'); 
-    const ageInput = document.getElementById('age');
-    const genderSelect = document.getElementById('gender');
-    const registrationForm = document.getElementById('patientRegistrationForm'); 
-    const departmentSelect = document.getElementById('department_id_to_register');
-    const idCardRequiredIndicator = document.getElementById('id_card_required_indicator');
-    const idCardHelperText = document.getElementById('id_card_helper_text');
-    const idCardValidationMsg = document.getElementById('id_card_validation_msg');
-    const feeCategorySelect = document.getElementById('fee_category');
+    // 确保所有函数定义在最前面，或至少在它们被调用之前
 
-    function isValidChineseIdCardSimple(idCardNumber) {
-        if (typeof idCardNumber !== 'string' || idCardNumber.length !== 18) {
-            return false;
-        }
-        if (!/^\d{17}(\d|X|x)$/.test(idCardNumber)) {
-            return false; 
-        }
+    function isValidChineseIdCard(idCardNumber) {
+        if (typeof idCardNumber !== 'string' || idCardNumber.length !== 18) return false;
+        if (!/^\d{17}(\d|X|x)$/.test(idCardNumber)) return false;
         const factor = [7, 9, 10, 5, 8, 4, 2, 1, 6, 3, 7, 9, 10, 5, 8, 4, 2];
         const verifyCode = ['1', '0', 'X', '9', '8', '7', '6', '5', '4', '3', '2'];
         let checksum = 0;
@@ -324,43 +330,71 @@ document.addEventListener('DOMContentLoaded', function() {
         return verifyCode[checksum % 11] === idCardNumber[17].toUpperCase();
     }
 
-    function calculateAgeAndSetGender(idCardValue) {
-        if (idCardInput && ageInput && genderSelect) { // 确保元素存在
-            if (idCardValue && idCardValue.length === 18 && isValidChineseIdCardSimple(idCardValue)) { // 仅当ID有效时才计算
-                try {
-                    const year = parseInt(idCardValue.substring(6, 10));
-                    const month = parseInt(idCardValue.substring(10, 12));
-                    const day = parseInt(idCardValue.substring(12, 14));
-                    const birthDate = new Date(year, month - 1, day);
-                    if (isNaN(birthDate.getTime()) || birthDate.getFullYear() !== year || birthDate.getMonth() !== month - 1 || birthDate.getDate() !== day) {
-                        ageInput.readOnly = false; genderSelect.disabled = false; return;
-                    }
-                    const today = new Date(); let age = today.getFullYear() - birthDate.getFullYear();
-                    const monthDiff = today.getMonth() - birthDate.getMonth();
-                    if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) { age--; }
-                    ageInput.value = age >= 0 ? age : 0; ageInput.readOnly = true;
-                    const genderCode = parseInt(idCardValue.substring(16, 17));
-                    if (!isNaN(genderCode)) {
-                        genderSelect.value = (genderCode % 2 !== 0) ? 'male' : 'female';
-                        genderSelect.disabled = true; 
-                    } else { genderSelect.disabled = false; }
-                } catch (e) { console.error("解析身份证时出错:", e); ageInput.readOnly = false; genderSelect.disabled = false; }
-            } else { ageInput.readOnly = false; genderSelect.disabled = false; }
+    function getBirthDateFromId(idCard) {
+        if (isValidChineseIdCard(idCard)) {
+            const year = idCard.substring(6, 10);
+            const month = idCard.substring(10, 12);
+            const day = idCard.substring(12, 14);
+            if (checkDateJs(year, month, day)) { 
+                return `${year}-${month}-${day}`;
+            }
         }
+        return null;
     }
     
+    function checkDateJs(year, month, day) {
+        const d = new Date(year, month - 1, day);
+        return d && (d.getMonth() + 1) == month && d.getDate() == day && d.getFullYear() == year;
+    }
+
+    function getGenderFromId(idCard) {
+        if (isValidChineseIdCard(idCard)) {
+            const genderCode = parseInt(idCard.substring(16, 17));
+            return (genderCode % 2 !== 0) ? 'male' : 'female';
+        }
+        return null;
+    }
+
+    function calculateAgeFromDob(dobString) {
+        if (!dobString || !/^\d{4}-\d{2}-\d{2}$/.test(dobString)) return '';
+        try {
+            const birthDate = new Date(dobString);
+            const today = new Date();
+            if (birthDate > today) return '未来日期';
+            let age = today.getFullYear() - birthDate.getFullYear();
+            const m = today.getMonth() - birthDate.getMonth();
+            if (m < 0 || (m === 0 && today.getDate() < birthDate.getDate())) {
+                age--;
+            }
+            return age >= 0 ? age : '';
+        } catch(e) { return ''; }
+    }
+    
+    function updateAgeDisplay() {
+        const dateOfBirthInput = document.getElementById('date_of_birth');
+        const ageDisplayInput = document.getElementById('age_display');
+        if (dateOfBirthInput && ageDisplayInput) {
+            const dob = dateOfBirthInput.value;
+            ageDisplayInput.value = dob ? `${calculateAgeFromDob(dob)} 岁` : '';
+        }
+    }
+
     function updateIdCardRequiredIndicator(departmentType, idCardIsEmptyOrInvalid) {
-         if (!idCardRequiredIndicator || !idCardHelperText || !idCardInput) return;
-        if (departmentType === 'outpatient' && (idCardIsEmptyOrInvalid || idCardInput.value.trim() === '')) { // 门诊且身份证为空或无效
+        const idCardInput = document.getElementById('id_card_number'); 
+        const idCardRequiredIndicator = document.getElementById('id_card_required_indicator');
+        const idCardHelperText = document.getElementById('id_card_helper_text');
+        if (!idCardRequiredIndicator || !idCardHelperText || !idCardInput) return;
+        
+        if (departmentType === 'outpatient' && (idCardIsEmptyOrInvalid || idCardInput.value.trim() === '')) { 
             idCardInput.setAttribute('required', 'required');
             idCardRequiredIndicator.style.display = 'inline';
             idCardHelperText.style.display = 'block';
-        } else if (departmentType === 'outpatient' && !idCardIsEmptyOrInvalid){ // 门诊且身份证有效
+        } else if (departmentType === 'outpatient' && !idCardIsEmptyOrInvalid){ 
              idCardInput.setAttribute('required', 'required'); 
              idCardRequiredIndicator.style.display = 'inline';
              idCardHelperText.style.display = 'block';
         }
-        else { // 急诊或未选科室
+        else { 
             idCardInput.removeAttribute('required');
             idCardRequiredIndicator.style.display = 'none';
             idCardHelperText.style.display = 'none';
@@ -368,6 +402,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function populateDepartmentOptions(idCardIsEmptyOrInvalid) {
+        const departmentSelect = document.getElementById('department_id_to_register');
         if (!departmentSelect) return;
         const currentSelectedDeptId = departmentSelect.value; 
         departmentSelect.innerHTML = '<option value="">-- 请选择科室 --</option>'; 
@@ -401,19 +436,27 @@ document.addEventListener('DOMContentLoaded', function() {
     }
         
     function updateIdCardRequiredIndicatorBasedOnCurrentSelection(){
-        if (!departmentSelect || !idCardInput) return; // 确保idCardInput也存在
+        const departmentSelect = document.getElementById('department_id_to_register');
+        const idCardInput = document.getElementById('id_card_number'); 
+        if (!departmentSelect || !idCardInput) return; 
         const selectedOption = departmentSelect.options[departmentSelect.selectedIndex];
         const departmentType = selectedOption ? selectedOption.dataset.deptType : null;
-        const idCardIsEmptyOrInvalid = idCardInput.value.trim() === '' || !isValidChineseIdCardSimple(idCardInput.value.trim());
+        const idCardIsEmptyOrInvalid = idCardInput.value.trim() === '' || !isValidChineseIdCard(idCardInput.value.trim());
         updateIdCardRequiredIndicator(departmentType, idCardIsEmptyOrInvalid);
     }
 
-    function updateFormBasedOnIdCard() {
-        if(!idCardInput) return; // 确保idCardInput存在
-        const idCardValue = idCardInput.value.trim();
-        const isValidId = isValidChineseIdCardSimple(idCardValue);
-        const isIdCardEmpty = idCardValue === '';
-        
+    // calculateAgeAndSetGender 现在是核心的更新函数
+    function calculateAgeAndSetGender(idCardValue) { 
+        const idCardInput = document.getElementById('id_card_number'); 
+        const dateOfBirthInput = document.getElementById('date_of_birth');
+        const ageDisplayInput = document.getElementById('age_display');
+        const genderSelect = document.getElementById('gender');
+        const feeCategorySelect = document.getElementById('fee_category');
+        const idCardValidationMsg = document.getElementById('id_card_validation_msg');
+
+        const isValidId = isValidChineseIdCard(idCardValue);
+        const isIdCardEmpty = idCardValue.trim() === '';
+
         if (idCardValidationMsg) {
             if (!isIdCardEmpty && !isValidId) {
                 idCardValidationMsg.textContent = '身份证号码格式或校验位不正确。';
@@ -426,67 +469,98 @@ document.addEventListener('DOMContentLoaded', function() {
                 idCardValidationMsg.className = 'validation-message';
             }
         }
-        
+
+        if (isValidId) {
+            const dobFromId = getBirthDateFromId(idCardValue);
+            const genderFromId = getGenderFromId(idCardValue);
+            if (dobFromId && dateOfBirthInput) {
+                dateOfBirthInput.value = dobFromId;
+                dateOfBirthInput.readOnly = true;
+            }
+            if (genderFromId && genderSelect) {
+                genderSelect.value = genderFromId;
+                genderSelect.disabled = true;
+            }
+        } else {
+            if (dateOfBirthInput) dateOfBirthInput.readOnly = false;
+            if (genderSelect) genderSelect.disabled = false;
+        }
+        updateAgeDisplay();
+
         if (feeCategorySelect) {
             if (isIdCardEmpty || !isValidId) { 
                 feeCategorySelect.value = '自费'; 
                 feeCategorySelect.disabled = true;
             } else {
                 feeCategorySelect.disabled = false;
-                // 如果之前是自费且被禁用，现在身份证有效了，不清空，让用户选择
-                // 如果 feeCategorySelect.value 原本就是 '自费'，则保持
-                // 如果 feeCategorySelect.value 不是 '自费'，则保持用户可能已有的选择
             }
         }
+        // 无论身份证是否有效，都根据其当前状态（空/有效/无效）来填充科室
         populateDepartmentOptions(isIdCardEmpty || !isValidId); 
+        // 然后根据新填充的科室列表的当前选中项来更新身份证必填提示
+        updateIdCardRequiredIndicatorBasedOnCurrentSelection(); 
     }
 
 
+document.addEventListener('DOMContentLoaded', function() {
+    const idCardInput = document.getElementById('id_card_number'); 
+    const dateOfBirthInput = document.getElementById('date_of_birth');
+    const registrationForm = document.getElementById('patientRegistrationForm'); 
+    const departmentSelect = document.getElementById('department_id_to_register');
+    const genderSelect = document.getElementById('gender'); 
+    const feeCategorySelect = document.getElementById('fee_category'); 
+
     if (idCardInput) {
-        idCardInput.addEventListener('input', function() { 
-            calculateAgeAndSetGender(this.value); 
-            updateFormBasedOnIdCard();
-        });
-        idCardInput.addEventListener('change', function() { 
-            calculateAgeAndSetGender(this.value);
-            updateFormBasedOnIdCard();
-        });
-        calculateAgeAndSetGender(idCardInput.value); // 初始加载
-        updateFormBasedOnIdCard(); // 初始加载
+        idCardInput.addEventListener('input', function() { calculateAgeAndSetGender(this.value); });
+        idCardInput.addEventListener('change', function() { calculateAgeAndSetGender(this.value); });
+        // 初始加载时，如果身份证有值，则触发一次以填充表单
+        // calculateAgeAndSetGender 会处理 populateDepartmentOptions 和 updateIdCardRequiredIndicatorBasedOnCurrentSelection
+        calculateAgeAndSetGender(idCardInput.value); 
+    } else {
+        // 如果没有身份证输入框（理论上不应该），也尝试初始化科室列表（基于空身份证状态）
+        populateDepartmentOptions(true);
+        updateIdCardRequiredIndicatorBasedOnCurrentSelection();
+    }
+
+    if (dateOfBirthInput) {
+        dateOfBirthInput.addEventListener('change', updateAgeDisplay);
+        dateOfBirthInput.addEventListener('input', updateAgeDisplay); 
+        updateAgeDisplay(); 
     }
     
     if (departmentSelect) {
         departmentSelect.addEventListener('change', updateIdCardRequiredIndicatorBasedOnCurrentSelection);
-        // 初始填充科室，并根据当前身份证状态更新必填提示
-        populateDepartmentOptions(idCardInput ? (idCardInput.value.trim() === '' || !isValidChineseIdCardSimple(idCardInput.value.trim())) : true); 
+        // 确保在JS填充科室后，如果PHP有回填的科室ID，则选中它
         <?php if ($selected_department_id): ?>
         if(departmentSelect.querySelector('option[value="<?php echo $selected_department_id; ?>"]')){
             departmentSelect.value = "<?php echo $selected_department_id; ?>";
         }
         <?php endif; ?>
+        // 再次调用以确保基于最终选中的科室更新身份证提示
         updateIdCardRequiredIndicatorBasedOnCurrentSelection(); 
     }
 
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
             if (genderSelect && genderSelect.disabled) { genderSelect.disabled = false; }
-            if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
-                alert('请输入有效的年龄 (0-150)。'); event.preventDefault();
-                if (idCardInput && idCardInput.value && idCardInput.value.length === 18) { 
-                    if(genderSelect) genderSelect.disabled = true;
-                }
-                return;
-            }
+            if (dateOfBirthInput && dateOfBirthInput.readOnly) { dateOfBirthInput.readOnly = false; } 
+
             if (departmentSelect && idCardInput) { 
                 const selectedOption = departmentSelect.options[departmentSelect.selectedIndex];
                 const departmentType = selectedOption ? selectedOption.dataset.deptType : null;
                 const idCardValue = idCardInput.value.trim();
-                if (departmentType === 'outpatient' && (idCardValue === '' || !isValidChineseIdCardSimple(idCardValue))) {
+                if (departmentType === 'outpatient' && (idCardValue === '' || !isValidChineseIdCard(idCardValue))) {
                      alert('挂号门诊科室，请输入有效的18位身份证号码。');
                      idCardInput.focus();
                      event.preventDefault();
                      return;
                 }
+            }
+            if (dateOfBirthInput && dateOfBirthInput.value.trim() === '') {
+                 alert('出生日期为必填项。');
+                 dateOfBirthInput.focus();
+                 event.preventDefault();
+                 return;
             }
             if (feeCategorySelect && feeCategorySelect.disabled) { 
                 feeCategorySelect.disabled = false;

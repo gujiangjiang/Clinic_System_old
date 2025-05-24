@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本19 - 向departments表添加type字段)
+// 描述: 数据库连接和初始化辅助函数 (版本20 - 向patients表添加date_of_birth字段)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -96,12 +96,14 @@ function get_pdo_connection() {
                         $pdo_instance->exec("CREATE TABLE vital_signs (id INTEGER PRIMARY KEY AUTOINCREMENT, appointment_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, recorded_by_nurse_id INTEGER NOT NULL, recorded_at TEXT DEFAULT CURRENT_TIMESTAMP, temperature REAL NULLABLE, bp_systolic INTEGER NULLABLE, bp_diastolic INTEGER NULLABLE, heart_rate INTEGER NULLABLE, respiratory_rate INTEGER NULLABLE, height REAL NULLABLE, weight REAL NULLABLE, oxygen_saturation REAL NULLABLE, notes TEXT NULLABLE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (recorded_by_nurse_id) REFERENCES users(id) ON DELETE RESTRICT)");
                     }
 
-                    // 检查 patients 表是否包含 ethnicity, fee_category, patient_uid 字段
+                    // 检查 patients 表是否包含 date_of_birth 字段
                     $columns_patients = $pdo_instance->query("PRAGMA table_info(patients)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('ethnicity', $columns_patients)) $pdo_instance->exec("ALTER TABLE patients ADD COLUMN ethnicity TEXT NULLABLE");
                     if (!in_array('fee_category', $columns_patients)) $pdo_instance->exec("ALTER TABLE patients ADD COLUMN fee_category TEXT NULLABLE");
-                    if (!in_array('patient_uid', $columns_patients)) {
-                        $pdo_instance->exec("ALTER TABLE patients ADD COLUMN patient_uid TEXT NULLABLE UNIQUE");
+                    if (!in_array('patient_uid', $columns_patients)) $pdo_instance->exec("ALTER TABLE patients ADD COLUMN patient_uid TEXT NULLABLE UNIQUE");
+                    if (!in_array('date_of_birth', $columns_patients)) { // 新增检查
+                        $pdo_instance->exec("ALTER TABLE patients ADD COLUMN date_of_birth TEXT NULLABLE");
+                        error_log("数据库迁移：已向 patients 表添加 date_of_birth 字段。");
                     }
                     
                     // 检查并创建 disposal_items 表
@@ -212,14 +214,15 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("CREATE TABLE users ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist')), department_id INTEGER NULLABLE, title TEXT NULLABLE, is_active INTEGER DEFAULT 1, theme_preference TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto')), created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL ) ");
         $pdo->exec("CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
         
-        // Patients (添加 patient_uid 字段)
+        // Patients (添加 date_of_birth 字段)
         $pdo->exec("
             CREATE TABLE patients ( 
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
                 patient_uid TEXT NULLABLE UNIQUE, 
                 id_card_number TEXT NULLABLE UNIQUE, 
                 name TEXT NOT NULL, 
-                age INTEGER NOT NULL, 
+                date_of_birth TEXT NULLABLE, -- 新增出生日期
+                age INTEGER NOT NULL, -- 年龄仍然保留，根据出生日期计算
                 gender TEXT NOT NULL CHECK(gender IN ('male', 'female', 'other')), 
                 ethnicity TEXT NULLABLE, 
                 fee_category TEXT NULLABLE, 

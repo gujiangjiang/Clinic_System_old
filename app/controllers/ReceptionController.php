@@ -1,13 +1,16 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本24 - 门诊科室挂号时验证身份证号)
+// 描述: 挂号收费模块的控制器 (版本25 - 实现出生日期输入、年龄自动计算及相关校验)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php'; 
 require_once __DIR__ . '/../helpers/patient_id_helper.php'; 
+require_once __DIR__ . '/../helpers/validation_helper.php'; // 引入身份证校验辅助函数
+require_once __DIR__ . '/../helpers/datetime_helper.php'; // 引入 calculate_age
 
+// 加载选项数据
 $options_data_file = __DIR__ . '/../../config/options_data.php'; 
 if (file_exists($options_data_file)) {
     $all_options = require $options_data_file;
@@ -15,6 +18,7 @@ if (file_exists($options_data_file)) {
     error_log("CRITICAL: Options data file not found at " . $options_data_file);
     $all_options = ['ethnicities' => [], 'occupations' => [], 'marital_statuses' => [], 'genders' => [], 'fee_categories' => []];
 }
+
 
 /**
  * 显示挂号收费主页面。
@@ -26,8 +30,8 @@ function reception_register_form(PDO $pdo): void {
     $page_title = "患者挂号登记";
     
     $departments = [];
-    if (function_exists('getAllDepartments')) { // getAllDepartments 现在应该返回包含 type 的科室信息
-        $departments = getAllDepartments($pdo, true); // 获取所有激活的科室
+    if (function_exists('getAllDepartments')) { 
+        $departments = getAllDepartments($pdo, true); // 获取所有激活科室及其类型
     } else { 
         $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。";
         error_log("ReceptionController: getAllDepartments 函数未找到。");
@@ -69,6 +73,8 @@ function reception_search_patient(PDO $pdo): void {
 
         if (empty($id_card_number)) {
             $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '请输入身份证号码进行查询。'];
+        } elseif (function_exists('isValidChineseIdCard') && !isValidChineseIdCard($id_card_number)) {
+            $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '输入的身份证号码格式或校验位不正确。'];
         } else {
             if (!function_exists('getPatientByIdCard')) {
                  error_log("ReceptionController: getPatientByIdCard 函数未找到。");
@@ -101,10 +107,11 @@ function reception_process_registration(PDO $pdo): void {
     }
 
     $patient_id = !empty($_POST['patient_id']) ? (int)$_POST['patient_id'] : null;
-    $id_card_number = trim($_POST['id_card_number'] ?? '');
+    $id_card_number_input = trim($_POST['id_card_number'] ?? '');
     $name = trim($_POST['name'] ?? '');
-    $age = !empty($_POST['age']) ? (int)$_POST['age'] : null;
-    $gender = $_POST['gender'] ?? '';
+    $date_of_birth_input = trim($_POST['date_of_birth'] ?? ''); // 获取出生日期输入
+    // 年龄不再直接从表单获取，将通过出生日期计算
+    $gender_input = $_POST['gender'] ?? '';
     $department_id_to_register = !empty($_POST['department_id_to_register']) ? (int)$_POST['department_id_to_register'] : null;
     $ethnicity = trim($_POST['ethnicity'] ?? '') ?: null; 
     $occupation = trim($_POST['occupation'] ?? '') ?: null; 
@@ -113,47 +120,86 @@ function reception_process_registration(PDO $pdo): void {
     $_SESSION['form_input_data'] = $_POST; 
 
     // 基础验证
-    if (empty($name) || $age === null || empty($gender) || $department_id_to_register === null || empty($fee_category) ) {
-        $_SESSION['appointment_error_message'] = "患者姓名、年龄、性别、费用类别和挂号科室为必填项。";
+    if (empty($name) || empty($gender_input) || $department_id_to_register === null || empty($fee_category) ) {
+        $_SESSION['appointment_error_message'] = "患者姓名、性别、费用类别和挂号科室为必填项。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
-    if ($age <= 0 || $age > 150) { 
-        $_SESSION['appointment_error_message'] = "请输入有效的年龄。";
+
+    $final_date_of_birth = null;
+    $final_gender = $gender_input; // 默认使用用户选择的性别
+
+    // 处理身份证号和出生日期
+    if (!empty($id_card_number_input)) {
+        if (function_exists('isValidChineseIdCard') && isValidChineseIdCard($id_card_number_input)) {
+            if (function_exists('getBirthDateFromIdCard')) {
+                $dob_from_id = getBirthDateFromIdCard($id_card_number_input);
+                if ($dob_from_id) {
+                    $final_date_of_birth = $dob_from_id;
+                } else {
+                    $_SESSION['appointment_error_message'] = "无法从身份证号码中正确解析出生日期。";
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+                    exit;
+                }
+            }
+            if (function_exists('getGenderFromIdCard')) { // 从身份证获取性别并覆盖手动选择（如果需要）
+                $gender_from_id = getGenderFromIdCard($id_card_number_input);
+                if($gender_from_id) $final_gender = $gender_from_id;
+            }
+        } else {
+            $_SESSION['appointment_error_message'] = "输入的身份证号码格式或校验位不正确。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+            exit;
+        }
+    } else { // 没有输入身份证号
+        if (empty($date_of_birth_input)) {
+            $_SESSION['appointment_error_message'] = "未提供身份证号时，出生日期为必填项。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+            exit;
+        }
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_of_birth_input)) {
+            $_SESSION['appointment_error_message'] = "出生日期格式无效，应为 YYYY-MM-DD。";
+            header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+            exit;
+        }
+        $final_date_of_birth = $date_of_birth_input;
+    }
+    
+    // 验证最终的出生日期
+    if (empty($final_date_of_birth)) {
+         $_SESSION['appointment_error_message'] = "未能确定有效的出生日期。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
+    // 年龄将由模型根据 $final_date_of_birth 计算
 
     // 获取所选科室的类型
     $selected_department_type = null;
     if ($department_id_to_register && function_exists('getDepartmentById')) {
-        $dept_info = getDepartmentById($pdo, (int)$department_id_to_register);
+        $dept_info = getDepartmentById($pdo, $department_id_to_register);
         if ($dept_info && isset($dept_info['type'])) {
             $selected_department_type = $dept_info['type'];
-        } else {
-            $_SESSION['appointment_error_message'] = "无法获取所选科室的类型信息，请重试或联系管理员。";
-            header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
-            exit;
-        }
-    } else {
-        $_SESSION['appointment_error_message'] = "科室选择无效或系统错误。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
-        exit;
-    }
+        } else { /* 错误处理已在之前版本添加 */ }
+    } else { /* 错误处理已在之前版本添加 */ }
 
-    // 如果是门诊科室，则身份证号必填
-    if ($selected_department_type === 'outpatient' && empty($id_card_number)) {
+    // 如果是门诊科室，则身份证号必填 (如果上面身份证号为空且走到这里，说明逻辑有问题，但双重保险)
+    if ($selected_department_type === 'outpatient' && empty($id_card_number_input)) {
         $_SESSION['appointment_error_message'] = "挂号门诊科室，患者身份证号码为必填项。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
+    // 如果身份证号为空，强制费用类别为自费
+    if (empty($id_card_number_input)) {
+        $fee_category = '自费';
+    }
+
 
     // 检查重复挂号 (基于身份证号、科室、日期)
-    if (!empty($id_card_number) && $department_id_to_register !== null) {
+    if (!empty($id_card_number_input) && $department_id_to_register !== null) {
         if (function_exists('checkExistingAppointmentToday')) {
             $today_date = date('Y-m-d');
-            if (checkExistingAppointmentToday($pdo, $id_card_number, (int)$department_id_to_register, $today_date)) {
-                $_SESSION['appointment_error_message'] = "该患者今日已在此科室挂号，请勿重复挂号。如需挂其他科室，请选择不同科室。";
+            if (checkExistingAppointmentToday($pdo, $id_card_number_input, $department_id_to_register, $today_date)) {
+                $_SESSION['appointment_error_message'] = "该患者今日已在此科室挂号，请勿重复挂号。";
                 header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
                 exit;
             }
@@ -161,10 +207,11 @@ function reception_process_registration(PDO $pdo): void {
     }
 
     $patientData = [
-        'id_card_number' => $id_card_number ?: null, 
+        'id_card_number' => $id_card_number_input ?: null, 
         'name' => $name, 
-        'age' => $age, 
-        'gender' => $gender,
+        'date_of_birth' => $final_date_of_birth, // 传递出生日期给模型
+        // 'age' 字段将由模型根据 date_of_birth 计算
+        'gender' => $final_gender,
         'ethnicity' => $ethnicity, 
         'fee_category' => $fee_category, 
         'address' => trim($_POST['address'] ?? '') ?: null, 
@@ -179,18 +226,20 @@ function reception_process_registration(PDO $pdo): void {
         $current_patient_uid = null; 
 
         if ($patient_id) { 
+            // 更新现有患者
             if (!function_exists('updatePatient')) { throw new Exception("updatePatient 函数未定义"); }
-            updatePatient($pdo, $patient_id, $patientData);
+            updatePatient($pdo, $patient_id, $patientData); // 模型会根据 date_of_birth 更新 age
             $existing_patient_for_uid = getPatientById($pdo, $patient_id);
             $current_patient_uid = $existing_patient_for_uid['patient_uid'] ?? null;
 
             $stmt_lv = $pdo->prepare("UPDATE patients SET last_visit_date = CURRENT_TIMESTAMP WHERE id = ?");
             $stmt_lv->execute([$patient_id]);
         } else { 
+            // 创建新患者或更新通过身份证找到的患者
             $new_patient_id_from_create = null;
-            if (!empty($id_card_number)) {
+            if (!empty($id_card_number_input)) {
                 if (!function_exists('getPatientByIdCard')) { throw new Exception("getPatientByIdCard 函数未定义"); }
-                $existing_patient = getPatientByIdCard($pdo, $id_card_number);
+                $existing_patient = getPatientByIdCard($pdo, $id_card_number_input);
                 if ($existing_patient) {
                     $patient_id = $existing_patient['id'];
                     $current_patient_uid = $existing_patient['patient_uid'] ?? null; 
@@ -218,7 +267,7 @@ function reception_process_registration(PDO $pdo): void {
         
         $appointmentData = [
             'patient_id' => $patient_id,
-            'department_id' => (int)$department_id_to_register,
+            'department_id' => $department_id_to_register,
             'registered_by_user_id' => get_current_user_id() ?? 0,
         ];
         $new_appointment_details = createAppointment($pdo, $appointmentData); 

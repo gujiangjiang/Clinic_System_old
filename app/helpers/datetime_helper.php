@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/datetime_helper.php
-// 描述: 日期时间处理相关的辅助函数 (确保第二个参数是可空的字符串)
+// 描述: 日期时间处理相关的辅助函数 (版本2 - 添加计算年龄函数)
 
 /**
  * 将数据库中存储的UTC时间字符串转换为用户配置的显示时区的时间字符串。
@@ -44,6 +44,33 @@ function format_datetime_for_display(?string $db_utc_datetime_str, ?string $disp
  */
 function get_utc_now_string(): string {
     return (new DateTime('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
+}
+
+/**
+ * 根据出生日期字符串计算当前周岁年龄。
+ *
+ * @param string $birthDateString 'YYYY-MM-DD' 格式的出生日期字符串。
+ * @return int 如果日期有效且不是未来日期，则返回计算出的年龄；如果日期无效或为未来日期，返回 -1。
+ */
+function calculate_age(string $birthDateString): int {
+    if (empty($birthDateString) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $birthDateString)) {
+        return -1; //无效格式
+    }
+
+    try {
+        $birthDate = new DateTime($birthDateString);
+        $today = new DateTime('today');
+
+        if ($birthDate > $today) {
+            return -1; // 出生日期不能是未来日期
+        }
+
+        $age = $today->diff($birthDate)->y;
+        return $age;
+    } catch (Exception $e) {
+        error_log("计算年龄时发生错误 (出生日期: {$birthDateString}): " . $e->getMessage());
+        return -1; // 解析日期出错
+    }
 }
 
 ?>
