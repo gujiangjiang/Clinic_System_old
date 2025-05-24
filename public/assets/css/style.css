@@ -1,5 +1,5 @@
 /* public/assets/css/style.css */
-/* 版本9 - 修正下拉箭头仅应用于select元素并强化按钮对比度 */
+/* 版本11 - 修正 Safari 主题选择下拉框样式 */
 
 /* 1. 重置和基础设置 */
 body {
@@ -213,8 +213,37 @@ html[data-theme='dark'] {
 .top-navbar .user-info .username { font-weight: bold; }
 .top-navbar .user-info a { color: var(--link-color); text-decoration: none; margin-left: 15px; }
 .top-navbar .user-info a:hover { text-decoration: underline; }
-.top-navbar .theme-switcher label { font-size:0.85em; margin-right:5px; color: var(--text-color-secondary); }
-.top-navbar .theme-switcher select { padding: 6px 8px; border-radius: 4px; border: 1px solid var(--border-color-input); font-size:0.85em; background-color: var(--bg-color-input); color: var(--text-color-primary); }
+.top-navbar .theme-switcher label { font-size:0.85em; margin-right:5px; color: var(--text-color-secondary); vertical-align: middle; }
+/* 为主题选择器中的 select 元素应用通用表单控件样式 */
+.top-navbar .theme-switcher select#theme_select {
+    padding: 6px 8px; /* 根据截图调整，使其更紧凑 */
+    padding-right: 2rem; /* 为自定义箭头留出空间 */
+    border-radius: 4px;
+    border: 1px solid var(--border-color-input);
+    font-size: 0.85em;
+    background-color: var(--bg-color-input);
+    color: var(--text-color-primary);
+    font-family: inherit; /* 继承字体 */
+    line-height: 1.4; /* 调整行高以适应较小的字体和高度 */
+    -webkit-appearance: none;
+    -moz-appearance: none;
+    appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center; /* 调整箭头位置 */
+    background-size: 0.65em auto; /* 调整箭头大小 */
+    height: auto; /* 允许根据内容和padding自适应高度，或设置一个固定值 */
+    vertical-align: middle; /* 与label对齐 */
+    min-width: 80px; /* 给一个最小宽度 */
+}
+html[data-theme='dark'] .top-navbar .theme-switcher select#theme_select {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
+}
+.top-navbar .theme-switcher select#theme_select:focus {
+    border-color: var(--border-color-input-focus);
+    box-shadow: 0 0 0 0.2rem var(--shadow-color-input-focus);
+    outline: none;
+}
 .content-area { padding: 20px; flex-grow: 1; overflow-y: auto; }
 .content-container { background-color: var(--bg-color-content); padding: 20px 25px; border-radius: 8px; box-shadow: 0 2px 10px var(--shadow-color-medium); }
 footer { text-align: center; padding: 15px; background-color: var(--bg-color-content); color: var(--text-color-secondary); font-size: 0.85em; border-top: 1px solid var(--border-color-light); flex-shrink: 0; }
@@ -267,26 +296,31 @@ footer { text-align: center; padding: 15px; background-color: var(--bg-color-con
 .form-group { margin-bottom: 1.25rem; }
 .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 500; color: var(--text-color-primary); }
 
-/* General styles for text inputs and textarea */
+/* 通用输入框样式 (包括 input[type="date"]) */
 .form-group input[type="text"],
 .form-group input[type="password"],
 .form-group input[type="email"],
 .form-group input[type="number"],
 .form-group input[type="tel"], 
 .form-group input[type="file"], 
+.form-group input[type="date"], /* 将日期输入框加入通用样式 */
 .form-group textarea {
     width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border-color-input);
     border-radius: 0.25rem; box-sizing: border-box; font-size: 0.95em;
+    font-family: inherit; /* 确保继承body的字体 */
     background-color: var(--bg-color-input); color: var(--text-color-primary);
     transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
-    background-image: none; /* Ensure no arrow for these inputs */
-    padding-right: 0.75rem; /* Default padding */
+    background-image: none; 
+    padding-right: 0.75rem; 
+    line-height: 1.5; /* 确保行高一致 */
+    height: calc(1.5em + 1.25rem + 2px); /* 尝试统一高度 (0.95em * 1.5) + (0.625rem * 2) + (1px * 2) */
 }
 
-/* Specific styles for select elements */
+/* 单独为 select 元素设置样式 (保持之前的箭头样式) */
 .form-group select {
     width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border-color-input);
     border-radius: 0.25rem; box-sizing: border-box; font-size: 0.95em;
+    font-family: inherit;
     background-color: var(--bg-color-input); color: var(--text-color-primary);
     transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
     -webkit-appearance: none; 
@@ -297,26 +331,51 @@ footer { text-align: center; padding: 15px; background-color: var(--bg-color-con
     background-position: right .75rem center;
     background-size: 1em auto; 
     padding-right: 2.5rem; 
+    line-height: 1.5;
+    height: calc(1.5em + 1.25rem + 2px); 
 }
-/* Dark theme specific arrow for select */
 html[data-theme='dark'] .form-group select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
 }
 
-
-/* Consistent height for select elements */
-select.form-control {
-    line-height: 1.5; 
-    height: calc(1.5em + 1.25rem + 2px); /* (0.95em * 1.5) + (0.625rem * 2) + (1px * 2) */
+/* 为 input[type="date"] 在不同浏览器下尝试移除默认箭头/日历图标 */
+.form-group input[type="date"]::-webkit-inner-spin-button,
+.form-group input[type="date"]::-webkit-calendar-picker-indicator {
+    display: none;
+    -webkit-appearance: none;
 }
-select.form-control-sm {
-    height: calc(1.5em + 0.5rem + 2px); /* (0.875rem * 1.5) + (0.25rem * 2) + (1px * 2) */
+/* 可以尝试用背景图片添加自定义日历图标，但跨浏览器兼容性可能仍有问题 */
+/*
+.form-group input[type="date"] {
+    background-image: url('data:image/svg+xml;utf8,<svg fill="%23000000" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/><path d="M0 0h24v24H0z" fill="none"/></svg>');
+    background-repeat: no-repeat;
+    background-position: right 0.5rem center;
+    background-size: 1.2em;
+    padding-right: 2.5rem; // 如果添加了自定义图标，需要增加右内边距
+}
+html[data-theme='dark'] .form-group input[type="date"] {
+    background-image: url('data:image/svg+xml;utf8,<svg fill="%23FFFFFF" height="24" viewBox="0 0 24 24" width="24" xmlns="http://www.w3.org/2000/svg"><path d="M17 12h-5v5h5v-5zM16 1v2H8V1H6v2H5c-1.11 0-1.99.9-1.99 2L3 19c0 1.1.89 2 1.99 2H19c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2h-1V1h-2zm3 18H5V8h14v11z"/><path d="M0 0h24v24H0z" fill="none"/></svg>');
+}
+*/
+
+
+/* .form-control-sm 的 select 和 date 也需要调整 */
+select.form-control-sm, input[type="date"].form-control-sm {
+    height: calc(1.5em + 0.5rem + 2px); 
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
     font-size: .875rem;
+}
+select.form-control-sm {
     padding-right: 2rem; 
     background-size: 0.8em auto;
 }
+/*
+input[type="date"].form-control-sm {
+    padding-right: 2rem; 
+    background-size: 1em;
+}
+*/
 
 
 .form-group input:focus,
