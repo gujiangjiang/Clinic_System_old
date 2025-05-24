@@ -1,0 +1,120 @@
+/* public/assets/css/print.css */
+/* 描述: 专用于打印输出的样式表 */
+
+body {
+    font-family: "SimSun", "Microsoft YaHei", "KaiTi", "Helvetica Neue", Helvetica, Arial, sans-serif; /* 优先使用常见中文字体 */
+    font-size: 10pt; /* 适合打印的字号 */
+    line-height: 1.4;
+    margin: 0;
+    padding: 0;
+    background-color: #fff !important; /* 打印时背景强制白色 */
+    color: #000 !important; /* 打印时文字强制黑色 */
+    -webkit-print-color-adjust: exact !important; /* 强制打印背景色和图片 (某些浏览器需要) */
+    color-adjust: exact !important;
+}
+
+/* 隐藏不需要打印的元素 */
+.sidebar, 
+.top-navbar, 
+.form-actions button, /* 例如保存、取消按钮 */
+.main-actions button, /* 例如开单按钮 */
+.main-actions a.btn, /* 例如转科按钮 */
+button, 
+input[type="submit"], 
+input[type="button"], 
+a[href^="javascript:"],
+.no-print, /* 可以给不想打印的元素添加这个类 */
+#patientEditModalOverlay, /* 隐藏编辑弹窗 */
+.theme-switcher, /* 隐藏主题切换 */
+.menu-toggle, /* 隐藏菜单切换按钮 */
+.page-header a.btn-outline-secondary /* 隐藏返回列表按钮 */
+ {
+    display: none !important;
+}
+
+/* 页面边距和内容区域 */
+@page {
+    margin: 15mm 15mm 15mm 20mm; /* 上 右 下 左 */
+    /* 可以设置页眉页脚，但浏览器支持有限 */
+    /* @top-left { content: "医院名称"; } */
+    /* @bottom-center { content: "第 " counter(page) " 页"; } */
+}
+
+.page-wrapper, .main-content-wrapper, .content-area, .content-container {
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    width: auto !important; /* 确保内容宽度适应纸张 */
+    float: none !important;
+    background-color: #fff !important;
+}
+.doctor-consultation-page, .reception-content, .admin-content, .nurse-content {
+    padding: 0 !important; /* 移除主内容区域的内边距 */
+}
+
+
+/* 打印模板的特定样式 */
+/* 例如，确保挂号凭条、病历等在A4纸上布局合理 */
+
+/* 挂号凭条 (registration_receipt_template.php) */
+.receipt-container {
+    width: 100%; /* 适应打印宽度 */
+    border: 1px solid #333; /* 打印时边框更清晰 */
+    padding: 5mm;
+    margin: 0;
+    font-size: 10pt;
+}
+.receipt-header h1 { font-size: 14pt; }
+.qr-code-area { display: block; /* 确保二维码能显示 */ }
+.qr-code-area img { width: 25mm; height: 25mm; } /* 调整二维码大小 */
+
+/* 病历 (medical_record_template.php) */
+.print-header h1 { font-size: 18pt; }
+.print-header h2 { font-size: 14pt; }
+.qr-code-print img { width: 25mm; height: 25mm; }
+.patient-info-table { font-size: 10pt; margin-bottom: 5mm;}
+.patient-info-table td { padding: 1.5mm; border: 1px solid #333; }
+.record-section h3 { font-size: 11pt; }
+.record-section p, .record-section ul { font-size: 10pt; }
+
+/* 处方 (prescription_template.php) */
+.prescription-container { font-size: 10pt; border: 1px solid #000; padding: 5mm; }
+.prescription-container .print-header h1 { font-size: 16pt; }
+.prescription-container .print-header h2 { font-size: 13pt; }
+.prescription-container .qr-code-print img { width: 22mm; height: 22mm; }
+.prescription-container .info-grid { font-size: 9pt; }
+.prescription-container .rp-header { font-size: 14pt; }
+.prescription-container .drug-list th, .prescription-container .drug-list td { font-size: 9pt; padding: 1mm; border: 1px solid #333;}
+
+/* 通用表格打印优化 */
+table.table-styled, table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    margin: 10px 0 !important;
+    font-size: 9pt !important; /* 减小表格字号以适应打印 */
+}
+table.table-styled th, table.table-styled td,
+table th, table td {
+    border: 1px solid #333 !important; /* 打印时使用更清晰的边框 */
+    padding: 4px 6px !important;
+    color: #000 !important;
+    background-color: #fff !important; /* 移除背景色 */
+}
+table.table-styled thead th, table thead th {
+    background-color: #eee !important; /* 给表头一个浅灰色背景 */
+    font-weight: bold;
+}
+
+/* 避免链接在打印时显示URL */
+a[href]:after {
+    content: ""; /* 对于所有链接，不显示其href */
+}
+/* 但如果希望某些特定链接（例如，如果病历中有外部参考）显示URL，可以覆盖 */
+/* a.print-url:after { content: " (" attr(href) ")"; } */
+
+/* 避免在打印时出现不必要的滚动条 */
+html, body {
+    overflow: visible !important;
+    height: auto !important;
+}

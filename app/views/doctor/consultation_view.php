@@ -131,10 +131,10 @@ $js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_vi
             <?php if ($can_transfer_department): ?>
             <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_show_transfer_form&appointment_id=<?php echo $appointment_id_val; ?>" class="btn btn-secondary">转科</a>
             <?php endif; ?>
-            <button type="button" id="btnPrintMedicalRecord" class="btn btn-light" 
-                    onclick="window.open('<?php echo APP_BASE_URL; ?>index.php?page=doctor_print_medical_record&appointment_id=<?php echo $appointment_id_val; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');">
-                打印病历
-            </button>
+<button type="button" id="btnPrintMedicalRecord" class="btn btn-light" 
+        onclick="window.open('<?php echo APP_BASE_URL; ?>print_handler.php?type=medical_record&appointment_id=<?php echo $appointment_id_val; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');">
+    打印病历
+</button>
         </div>
     </form>
 

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本25 - 确保在相关查询中获取 patient_uid)
+// 描述: 挂号/就诊记录模型 (版本26 - 在getAppointmentDetailsByIdWithPatient中选择created_at)
 
 /**
  * 生成新的门诊号。
@@ -1023,10 +1023,11 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
 function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
-                       a.payment_status, a.appointment_date, a.department_id, a.patient_id, 
+                       a.payment_status, a.appointment_date, a.department_id, a.patient_id,
+                       a.created_at, -- 新增：获取预约创建时间（即挂号时间）
                        p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
-                       p.id_card_number, p.phone_number, p.address, p.patient_uid, /* 添加 patient_uid */
-                       d.name as department_name 
+                       p.id_card_number, p.phone_number, p.address, p.patient_uid, p.ethnicity, p.fee_category, p.occupation, p.marital_status, /* 添加更多患者信息 */
+                       d.name as department_name, d.type as department_type /* 添加科室类型 */
                 FROM appointments a 
                 JOIN patients p ON a.patient_id = p.id 
                 JOIN departments d ON a.department_id = d.id 
