@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/NurseController.php
-// 描述: 护士站模块的控制器 (版本7 - 确保患者查询和处置列表包含 Patient UID)
+// 描述: 护士站模块的控制器 (版本8 - 修正门诊号搜索时患者信息的键名映射)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Appointment.php'; 
@@ -35,16 +35,26 @@ function nurse_dashboard(PDO $pdo): void {
                 $appointment_details = getAppointmentByOutpatientId($pdo, $search_term);
             }
             if ($appointment_details) {
-                // getAppointmentByOutpatientId (v25) 已经包含了 patient_uid, id_card_number
-                $patients_found[] = $appointment_details; // 直接使用返回的完整数组
+                // 从 $appointment_details 提取并映射到 $patients_found 期望的结构
+                $patients_found[] = [
+                    'id' => $appointment_details['patient_id'], // 患者表主键
+                    'patient_uid' => $appointment_details['patient_uid'] ?? 'N/A',
+                    'name' => $appointment_details['patient_name'] ?? 'N/A', // 映射
+                    'gender' => $appointment_details['patient_gender'] ?? 'N/A', // 映射
+                    'age' => $appointment_details['patient_age'] ?? 'N/A',    // 映射
+                    'id_card_number' => $appointment_details['id_card_number'] ?? 'N/A', 
+                    'full_outpatient_id' => $appointment_details['full_outpatient_id'], 
+                    'appointment_id' => $appointment_details['id'], // 这是 appointments.id
+                    'appointment_date' => $appointment_details['appointment_date'],
+                    'department_name' => $appointment_details['department_name'] ?? '未知科室'
+                ];
             }
         } elseif ($search_type === 'id_card') {
             $patient = null;
             if (function_exists('getPatientByIdCard')) {
-                $patient = getPatientByIdCard($pdo, $search_term); // Patient.php (v9) 包含 patient_uid
+                $patient = getPatientByIdCard($pdo, $search_term);
             }
             if ($patient) {
-                // 尝试获取最近的预约信息作为上下文
                 $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
                 $stmt_last_appt->execute([$patient['id']]);
                 $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
@@ -57,9 +67,9 @@ function nurse_dashboard(PDO $pdo): void {
                 }
                 $patients_found[] = $patient; 
             }
-        } elseif ($search_type === 'patient_uid') { // 新增按 Patient UID 搜索
+        } elseif ($search_type === 'patient_uid') { 
             $patient = null;
-            if (function_exists('getPatientByPatientUid')) { // 假设 Patient.php 中有此函数
+            if (function_exists('getPatientByPatientUid')) { 
                 $patient = getPatientByPatientUid($pdo, $search_term);
             }
             if ($patient) {
@@ -78,7 +88,7 @@ function nurse_dashboard(PDO $pdo): void {
         } 
         elseif ($search_type === 'name') {
             if (function_exists('searchPatientsByName')) { 
-                 $patients_from_db = searchPatientsByName($pdo, $search_term); // Patient.php (v9) 包含 patient_uid
+                 $patients_from_db = searchPatientsByName($pdo, $search_term); 
                  foreach ($patients_from_db as $p_data) {
                     $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
                     $stmt_last_appt->execute([$p_data['id']]);
@@ -103,7 +113,6 @@ function nurse_dashboard(PDO $pdo): void {
     } else { 
         $page_title .= " - 待执行处置";
         if (function_exists('getDisposalOrdersByStatus')) {
-            // getDisposalOrdersByStatus (Appointment.php v23) 应该已经包含 patient_uid
             $awaiting_execution_disposals = getDisposalOrdersByStatus($pdo, ['awaiting_execution']);
         } else {
             error_log("NurseController: CRITICAL - getDisposalOrdersByStatus 函数未找到。");

@@ -1,14 +1,6 @@
 <?php
 // 文件路径: app/views/nurse/dashboard_view.php
-// 描述: 护士工作台 - 患者查询及待执行处置列表 (版本4 - 添加按患者ID搜索选项)
-
-// 由 NurseController 中的 nurse_dashboard 函数加载
-// 控制器应传递:
-// $page_title
-// $search_term 
-// $search_type 
-// $patients_found (查询到的患者列表，每个元素应包含 patient_uid)
-// $awaiting_execution_disposals (待执行的处置项目列表，每个元素应包含 patient_uid)
+// 描述: 护士工作台 - 患者查询及待执行处置列表 (版本6 - 仅从待执行处置列表移除患者ID显示)
 
 $current_search_term = $search_term ?? '';
 $current_search_type = $search_type ?? 'outpatient_id';
@@ -43,7 +35,8 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                 <label for="search_type_nurse">查询类型:</label>
                 <select name="search_type" id="search_type_nurse" class="form-control-sm">
                     <option value="outpatient_id" <?php echo ($current_search_type === 'outpatient_id') ? 'selected' : ''; ?>>门诊号</option>
-                    <option value="patient_uid" <?php echo ($current_search_type === 'patient_uid') ? 'selected' : ''; ?>>患者ID</option> <option value="id_card" <?php echo ($current_search_type === 'id_card') ? 'selected' : ''; ?>>身份证号</option>
+                    <option value="patient_uid" <?php echo ($current_search_type === 'patient_uid') ? 'selected' : ''; ?>>患者ID</option>
+                    <option value="id_card" <?php echo ($current_search_type === 'id_card') ? 'selected' : ''; ?>>身份证号</option>
                     <option value="name" <?php echo ($current_search_type === 'name') ? 'selected' : ''; ?>>患者姓名</option>
                 </select>
             </div>
@@ -64,7 +57,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
             <table class="table-styled patient-search-results-nurse">
                 <thead>
                     <tr>
-                        <th>患者ID</th>
+                        <th>患者唯一ID</th>
                         <th>姓名</th>
                         <th>性别</th>
                         <th>年龄</th>
@@ -84,7 +77,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                             <td><?php echo htmlspecialchars($patient['full_outpatient_id'] ?? 'N/A'); ?></td>
                             <td>
                                 <?php 
-                                $record_page_url = APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . ($patient['id'] ?? $patient['patient_id']); // 确保使用正确的患者表主键ID
+                                $record_page_url = APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . ($patient['id'] ?? $patient['patient_id']); 
                                 if (isset($patient['appointment_id'])) {
                                     $record_page_url .= '&appointment_id=' . $patient['appointment_id'];
                                 }
@@ -109,7 +102,6 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                         <thead>
                             <tr>
                                 <th>处置单ID</th>
-                                <th>患者唯一ID</th>
                                 <th>患者姓名</th>
                                 <th>门诊号</th>
                                 <th>处置项目</th>
@@ -124,7 +116,6 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                             <?php foreach($awaiting_execution_disposals as $item): ?>
                                 <tr>
                                     <td>#<?php echo htmlspecialchars($item['ordered_disposal_item_id']); ?></td>
-                                    <td><?php echo htmlspecialchars($item['patient_uid'] ?? 'N/A'); ?></td>
                                     <td>
                                         <a href="<?php echo APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . htmlspecialchars($item['patient_id']) . '&appointment_id=' . htmlspecialchars($item['appointment_id']); ?>">
                                             <?php echo htmlspecialchars($item['patient_name']); ?>
