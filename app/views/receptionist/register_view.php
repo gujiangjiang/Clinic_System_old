@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本15 - 挂号成功提示中显示Patient UID)
+// 描述: 挂号收费主界面 (版本17 - 完整代码，包含所有字段和逻辑)
 
 // 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
@@ -13,6 +13,7 @@ $appointment_for_payment_confirmation_from_session = $_SESSION['appointment_for_
 
 // 初始化表单字段的变量
 $patient_id_val = '';
+$patient_uid_val = ''; // 新增，用于显示已存在患者的UID
 $id_card_val = ''; 
 $name_val = '';
 $age_val = '';
@@ -30,6 +31,7 @@ $selected_department_id = null;
 // 填充逻辑
 if ($patient_data_from_search) {
     $patient_id_val = $patient_data_from_search['id'] ?? '';
+    $patient_uid_val = $patient_data_from_search['patient_uid'] ?? ''; // 获取患者UID
     $id_card_val = $patient_data_from_search['id_card_number'] ?? '';
     $name_val = $patient_data_from_search['name'] ?? '';
     $age_val = $patient_data_from_search['age'] ?? '';
@@ -45,6 +47,7 @@ if ($patient_data_from_search) {
     $selected_department_id = null; 
 } elseif (!empty($form_input_from_session)) { 
     $patient_id_val = $form_input_from_session['patient_id'] ?? ''; 
+    // 注意：表单回填时不应回填 patient_uid，因为它不是用户输入的
     $id_card_val = $form_input_from_session['id_card_number'] ?? '';
     $name_val = $form_input_from_session['name'] ?? '';
     $age_val = $form_input_from_session['age'] ?? '';
@@ -77,6 +80,12 @@ $fee_categories = $fee_categories ?? [];
 $is_id_card_valid_for_lock = (!empty($id_card_val) && strlen($id_card_val) == 18);
 $page_title = $page_title ?? '患者挂号登记'; 
 
+$js_departments_data = [];
+if (!empty($departments)) {
+    foreach ($departments as $dept) {
+        $js_departments_data[$dept['id']] = ['type' => $dept['type'] ?? 'outpatient', 'name' => $dept['name']];
+    }
+}
 ?>
 <div class="reception-content">
     <h2><?php echo htmlspecialchars($page_title); ?></h2>
@@ -99,7 +108,7 @@ $page_title = $page_title ?? '患者挂号登记';
     </fieldset>
 
     <?php if (isset($appointment_success_message_from_session)): ?>
-        <div class="message success-message"><?php echo $appointment_success_message_from_session; // 控制器已包含 patient_uid ?></div>
+        <div class="message success-message"><?php echo $appointment_success_message_from_session; ?></div>
         <?php unset($_SESSION['appointment_success_message']); ?>
     <?php endif; ?>
     <?php if (isset($appointment_error_message_from_session)): ?>
@@ -107,15 +116,19 @@ $page_title = $page_title ?? '患者挂号登记';
         <?php unset($_SESSION['appointment_error_message']); ?>
     <?php endif; ?>
 
-    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form">
+    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form" id="patientRegistrationForm">
         <input type="hidden" name="patient_id" value="<?php echo htmlspecialchars($patient_id_val); ?>">
 
         <fieldset class="form-fieldset">
             <legend><?php echo $patient_id_val ? '患者信息 (已查到记录，请核对)' : '新患者信息登记'; ?></legend>
+            <?php if ($patient_id_val && $patient_uid_val): ?>
+                <p style="font-weight: bold; color: var(--link-color);">患者唯一ID: <?php echo htmlspecialchars($patient_uid_val); ?></p>
+            <?php endif; ?>
             <div class="form-grid-reception">
                 <div class="form-group">
-                    <label for="id_card_number">身份证号</label>
+                    <label for="id_card_number">身份证号 <span id="id_card_required_indicator" class="required" style="display:none;">*</span></label>
                     <input type="text" id="id_card_number" name="id_card_number" value="<?php echo htmlspecialchars($id_card_val); ?>" maxlength="18" placeholder="输入18位身份证号">
+                    <small id="id_card_helper_text" style="display:none; color: #6c757d;">门诊科室挂号需填写身份证号。</small>
                 </div>
                 <div class="form-group">
                     <label for="name">姓名 <span class="required">*</span></label>
@@ -205,8 +218,10 @@ $page_title = $page_title ?? '患者挂号登记';
                     <option value="">-- 请选择科室 --</option>
                     <?php if (!empty($departments)): ?>
                         <?php foreach ($departments as $dept): ?>
-                            <option value="<?php echo htmlspecialchars($dept['id']); ?>" <?php echo ($selected_department_id == $dept['id']) ? 'selected' : ''; ?>>
-                                <?php echo htmlspecialchars($dept['name']); ?>
+                            <option value="<?php echo htmlspecialchars($dept['id']); ?>" 
+                                    data-dept-type="<?php echo htmlspecialchars($dept['type'] ?? 'outpatient'); ?>"
+                                    <?php echo ($selected_department_id == $dept['id']) ? 'selected' : ''; ?>>
+                                <?php echo htmlspecialchars($dept['name']); ?> (<?php echo ($dept['type'] === 'emergency' ? '急诊' : '门诊'); ?>)
                             </option>
                         <?php endforeach; ?>
                     <?php else: ?>
@@ -286,12 +301,17 @@ $page_title = $page_title ?? '患者挂号登记';
 </style>
 
 <script>
+    const departmentsDataForJs = <?php echo json_encode($js_departments_data); ?>;
+
 document.addEventListener('DOMContentLoaded', function() {
     const idCardInput = document.getElementById('id_card_number'); 
     const ageInput = document.getElementById('age');
     const genderSelect = document.getElementById('gender');
-    const idCardSearchInput = document.getElementById('id_card_number_search'); 
-    const registrationForm = document.querySelector('.patient-registration-form');
+    // const idCardSearchInput = document.getElementById('id_card_number_search'); // 这行在之前的版本中，但当前未直接使用
+    const registrationForm = document.getElementById('patientRegistrationForm'); 
+    const departmentSelect = document.getElementById('department_id_to_register');
+    const idCardRequiredIndicator = document.getElementById('id_card_required_indicator');
+    const idCardHelperText = document.getElementById('id_card_helper_text');
 
     function calculateAgeAndSetGender(idCardValue) {
         if (idCardValue && idCardValue.length === 18) {
@@ -301,22 +321,32 @@ document.addEventListener('DOMContentLoaded', function() {
                 const day = parseInt(idCardValue.substring(12, 14));
                 const birthDate = new Date(year, month - 1, day);
                 if (isNaN(birthDate.getTime()) || birthDate.getFullYear() !== year || birthDate.getMonth() !== month - 1 || birthDate.getDate() !== day) {
-                    ageInput.readOnly = false; genderSelect.disabled = false; return;
+                    if(ageInput) ageInput.readOnly = false; 
+                    if(genderSelect) genderSelect.disabled = false; 
+                    return;
                 }
                 const today = new Date(); let age = today.getFullYear() - birthDate.getFullYear();
                 const monthDiff = today.getMonth() - birthDate.getMonth();
                 if (monthDiff < 0 || (monthDiff === 0 && today.getDate() < birthDate.getDate())) { age--; }
-                ageInput.value = age >= 0 ? age : 0; ageInput.readOnly = true;
+                if(ageInput) { ageInput.value = age >= 0 ? age : 0; ageInput.readOnly = true; }
+                
                 const genderCode = parseInt(idCardValue.substring(16, 17));
-                if (!isNaN(genderCode)) {
+                if (genderSelect && !isNaN(genderCode)) {
                     genderSelect.value = (genderCode % 2 !== 0) ? 'male' : 'female';
                     genderSelect.disabled = true; 
-                } else { genderSelect.disabled = false; }
-            } catch (e) { console.error("Error parsing ID card:", e); ageInput.readOnly = false; genderSelect.disabled = false; }
-        } else { ageInput.readOnly = false; genderSelect.disabled = false; }
+                } else if(genderSelect) { genderSelect.disabled = false; }
+            } catch (e) { 
+                console.error("Error parsing ID card:", e); 
+                if(ageInput) ageInput.readOnly = false; 
+                if(genderSelect) genderSelect.disabled = false; 
+            }
+        } else { 
+            if(ageInput) ageInput.readOnly = false; 
+            if(genderSelect) genderSelect.disabled = false; 
+        }
     }
 
-    if (idCardInput && ageInput && genderSelect) {
+    if (idCardInput) { // 确保元素存在
         idCardInput.addEventListener('input', function() { calculateAgeAndSetGender(this.value); });
         idCardInput.addEventListener('change', function() { calculateAgeAndSetGender(this.value); });
         if (idCardInput.value) { 
@@ -324,15 +354,47 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
     
+    function updateIdCardRequirement() {
+        if (!departmentSelect || !idCardInput || !idCardRequiredIndicator || !idCardHelperText) return;
+        
+        const selectedOption = departmentSelect.options[departmentSelect.selectedIndex];
+        const departmentType = selectedOption ? selectedOption.dataset.deptType : null;
+
+        if (departmentType === 'outpatient') {
+            idCardInput.setAttribute('required', 'required');
+            idCardRequiredIndicator.style.display = 'inline';
+            idCardHelperText.style.display = 'block';
+        } else {
+            idCardInput.removeAttribute('required');
+            idCardRequiredIndicator.style.display = 'none';
+            idCardHelperText.style.display = 'none';
+        }
+    }
+
+    if (departmentSelect) {
+        departmentSelect.addEventListener('change', updateIdCardRequirement);
+        updateIdCardRequirement(); 
+    }
+
     if (registrationForm) {
         registrationForm.addEventListener('submit', function(event) {
             if (genderSelect && genderSelect.disabled) { genderSelect.disabled = false; }
             if (ageInput && (parseInt(ageInput.value) < 0 || parseInt(ageInput.value) > 150)) {
                 alert('请输入有效的年龄 (0-150)。'); event.preventDefault();
-                if (idCardInput.value && idCardInput.value.length === 18) { 
-                    genderSelect.disabled = true;
+                if (idCardInput && idCardInput.value && idCardInput.value.length === 18) { 
+                    if(genderSelect) genderSelect.disabled = true;
                 }
                 return;
+            }
+            if (departmentSelect && idCardInput) { // 确保元素存在
+                const selectedOption = departmentSelect.options[departmentSelect.selectedIndex];
+                const departmentType = selectedOption ? selectedOption.dataset.deptType : null;
+                if (departmentType === 'outpatient' && idCardInput.value.trim() === '') {
+                     alert('挂号门诊科室，患者身份证号码为必填项。');
+                     idCardInput.focus();
+                     event.preventDefault();
+                     return;
+                }
             }
         });
     }
