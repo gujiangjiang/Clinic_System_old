@@ -62,7 +62,7 @@ $payment_status_map_nurse = [
         <?php if ($current_appointment_details): ?>
             <div class="info-item"><strong>当前门诊号:</strong> <?php echo htmlspecialchars($current_appointment_details['full_outpatient_id'] ?? 'N/A'); ?></div>
             <div class="info-item"><strong>当前就诊科室:</strong> <?php echo htmlspecialchars($current_appointment_details['department_name'] ?? 'N/A'); ?></div>
-            <div class="info-item"><strong>就诊日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($current_appointment_details['appointment_date'] ?? '', 'Y-m-d')); ?></div>
+            <div class="info-item"><strong>就诊日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($current_appointment_details['appointment_date'] ?? '',null,'Y-m-d')); ?></div>
         <?php endif; ?>
     </div>
 
