@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本18 - 向settings表添加last_patient_uid_sequence字段)
+// 描述: 数据库连接和初始化辅助函数 (版本19 - 向departments表添加type字段)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -44,6 +44,14 @@ function get_pdo_connection() {
                         $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_patient_uid_sequence INTEGER DEFAULT 0");
                         error_log("数据库迁移：已向 settings 表添加 last_patient_uid_sequence 字段。");
                     }
+
+                    // 检查 departments 表是否包含 type 字段
+                    $columns_departments = $pdo_instance->query("PRAGMA table_info(departments)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('type', $columns_departments)) {
+                        $pdo_instance->exec("ALTER TABLE departments ADD COLUMN type TEXT NOT NULL DEFAULT 'outpatient' CHECK(type IN ('outpatient', 'emergency'))");
+                        error_log("数据库迁移：已向 departments 表添加 type 字段。");
+                    }
+
                     // 检查 doctor_departments 表
                     $stmt_doc_dept_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='doctor_departments'");
                     if ($stmt_doc_dept_check->fetch() === false) {
@@ -188,7 +196,19 @@ function initialize_database_schema(PDO $pdo) {
         $insert_stmt = $pdo->prepare("INSERT INTO settings (admin_username, initial_setup_complete) VALUES (?, ?)");
         $insert_stmt->execute(['admin', 0]);
 
-        $pdo->exec("CREATE TABLE departments ( id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, description TEXT NULLABLE, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP ) ");
+        // Departments (添加 type 字段)
+        $pdo->exec("
+            CREATE TABLE departments ( 
+                id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                name TEXT UNIQUE NOT NULL, 
+                description TEXT NULLABLE, 
+                type TEXT NOT NULL DEFAULT 'outpatient' CHECK(type IN ('outpatient', 'emergency')), -- 新增科室类型
+                is_active INTEGER DEFAULT 1, 
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP 
+            ) 
+        ");
+        
         $pdo->exec("CREATE TABLE users ( id INTEGER PRIMARY KEY AUTOINCREMENT, username TEXT UNIQUE NOT NULL, password_hash TEXT NOT NULL, full_name TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist')), department_id INTEGER NULLABLE, title TEXT NULLABLE, is_active INTEGER DEFAULT 1, theme_preference TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto')), created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL ) ");
         $pdo->exec("CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
         

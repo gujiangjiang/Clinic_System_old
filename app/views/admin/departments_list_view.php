@@ -1,11 +1,14 @@
 <?php
 // 文件路径: app/views/admin/departments_list_view.php
-// 描述: 显示科室列表的视图 (版本3 - 使用简化的datetime_helper显示时间)
+// 描述: 显示科室列表的视图 (版本3 - 添加显示科室类型)
 
-// 由 DepartmentController 中的 admin_departments_list 函数加载
+// 由 AdminController 中的 admin_departments_list 函数加载
 // 控制器会准备好 $page_title 和 $departments (包含科室列表的数组)
 
-// 确保 datetime_helper.php 已被正确引入 (通常在 index.php)
+$department_type_map = [
+    'outpatient' => '门诊',
+    'emergency' => '急诊'
+];
 ?>
 
 <div class="admin-content">
@@ -28,7 +31,7 @@
                 <tr>
                     <th>ID</th>
                     <th>科室名称</th>
-                    <th>描述</th>
+                    <th>科室类型</th> <th>描述</th>
                     <th>状态</th>
                     <th>创建时间</th>
                     <th>最后更新时间</th>
@@ -40,7 +43,7 @@
                     <tr>
                         <td><?php echo htmlspecialchars($department['id']); ?></td>
                         <td><?php echo htmlspecialchars($department['name']); ?></td>
-                        <td><?php echo nl2br(htmlspecialchars($department['description'] ?? '')); ?></td>
+                        <td><?php echo htmlspecialchars($department_type_map[$department['type']] ?? $department['type']); ?></td> <td><?php echo nl2br(htmlspecialchars($department['description'] ?? '')); ?></td>
                         <td><?php echo (int)$department['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
                         <td><?php echo htmlspecialchars(format_datetime_for_display($department['created_at'])); ?></td>
                         <td><?php echo htmlspecialchars(format_datetime_for_display($department['updated_at'])); ?></td>

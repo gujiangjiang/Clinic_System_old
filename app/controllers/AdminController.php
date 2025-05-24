@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/controllers/AdminController.php
-// 描述: 管理员模块的控制器 (版本18 - 确保用户列表获取科室名称)
+// 描述: 管理员模块的控制器 (版本15 - 整合科室管理功能，确保无重复定义)
 
 require_once __DIR__ . '/../models/User.php';
-require_once __DIR__ . '/../models/Department.php';
+require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../models/Setting.php'; 
 require_once __DIR__ . '/../models/LabTestCategory.php'; 
 require_once __DIR__ . '/../models/ImagingExamCategory.php';
@@ -11,7 +11,7 @@ require_once __DIR__ . '/../models/LabTestItem.php';
 require_once __DIR__ . '/../models/ImagingExamItem.php';
 require_once __DIR__ . '/../models/DrugCategory.php';
 require_once __DIR__ . '/../models/Drug.php';
-require_once __DIR__ . '/../models/DisposalItem.php'; // 新增：引入处置项目模型
+require_once __DIR__ . '/../models/DisposalItem.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/database_helper.php'; 
 
@@ -702,4 +702,164 @@ function admin_delete_disposal_item_action(PDO $pdo, ?int $itemId): void {
     exit;
 }
 
+// --- 科室管理 (Department Management) ---
+
+/**
+ * 显示科室列表页面。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_departments_list(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    $page_title = "科室管理";
+    $departments = [];
+    if (function_exists('getAllDepartments')) { // 确保模型函数存在
+        $departments = getAllDepartments($pdo); 
+    } else {
+        $_SESSION['error_message'] = "无法加载科室列表，科室模型函数缺失。";
+        error_log("AdminController: getAllDepartments function not found in Department.php");
+    }
+    require_once __DIR__ . '/../views/admin/departments_list_view.php';
+}
+
+/**
+ * 显示添加新科室的表单页面。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_add_department_form(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    $page_title = "添加新科室";
+    require_once __DIR__ . '/../views/admin/department_form_view.php';
+}
+
+/**
+ * 处理创建新科室的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_create_department_action(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments'); exit; }
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $departmentData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'type' => $_POST['type'] ?? 'outpatient', 
+            'is_active' => isset($_POST['is_active']) ? 1 : 0,
+        ];
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($departmentData['name']) || empty($departmentData['type'])) {
+            $_SESSION['error_message'] = "科室名称和类型不能为空。";
+        } elseif (!in_array($departmentData['type'], ['outpatient', 'emergency'])) {
+            $_SESSION['error_message'] = "无效的科室类型选择。";
+        } else {
+            if (function_exists('createDepartment')) {
+                $departmentId = createDepartment($pdo, $departmentData); 
+                if ($departmentId) {
+                    $_SESSION['success_message'] = "科室 '" . htmlspecialchars($departmentData['name']) . "' 创建成功！";
+                    unset($_SESSION['form_input_data']);
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments');
+                    exit;
+                } else {
+                    $_SESSION['error_message'] = "创建科室失败。可能是名称已存在或数据库错误。";
+                }
+            } else {
+                $_SESSION['error_message'] = "系统错误：科室创建功能不可用。";
+                error_log("AdminController: createDepartment function not found in Department.php");
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_add_department');
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments');
+    exit;
+}
+
+/**
+ * 显示编辑科室的表单页面。
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int|null $departmentId 要编辑的科室ID
+ */
+function admin_edit_department_form(PDO $pdo, ?int $departmentId): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限访问此页面。"; header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    if ($departmentId === null || $departmentId <= 0) { $_SESSION['error_message'] = "无效的科室ID。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments'); exit; }
+    
+    $department = null;
+    if (function_exists('getDepartmentById')) {
+        $department = getDepartmentById($pdo, $departmentId); 
+    }
+    if (!$department) { $_SESSION['error_message'] = "未找到ID为 " . htmlspecialchars($departmentId) . " 的科室。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments'); exit; }
+
+    $page_title = "编辑科室: " . htmlspecialchars($department['name']);
+    require_once __DIR__ . '/../views/admin/department_form_view.php';
+}
+
+/**
+ * 处理更新科室信息的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function admin_update_department_action(PDO $pdo): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments'); exit; }
+    
+    $departmentId = null;
+    if (isset($_GET['id']) && ctype_digit((string)$_GET['id'])) { // ID 从 GET 获取
+        $departmentId = (int)$_GET['id'];
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST' && $departmentId !== null && $departmentId > 0) {
+        $departmentData = [
+            'name' => trim($_POST['name'] ?? ''),
+            'description' => trim($_POST['description'] ?? ''),
+            'type' => $_POST['type'] ?? null, 
+            'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : null,
+        ];
+        if ($departmentData['is_active'] === null) unset($departmentData['is_active']);
+        if ($departmentData['type'] !== null && !in_array($departmentData['type'], ['outpatient', 'emergency'])) {
+             unset($departmentData['type']); 
+        }
+
+        $_SESSION['form_input_data'] = $_POST;
+
+        if (empty($departmentData['name'])) {
+            $_SESSION['error_message'] = "科室名称不能为空。";
+        } else {
+            if (function_exists('updateDepartment')) {
+                if (updateDepartment($pdo, $departmentId, $departmentData)) { 
+                    $_SESSION['success_message'] = "科室信息更新成功！";
+                    unset($_SESSION['form_input_data']);
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments');
+                    exit;
+                } else {
+                    $_SESSION['error_message'] = "更新科室信息失败。可能是名称已存在或数据库错误。";
+                }
+            } else {
+                 $_SESSION['error_message'] = "系统错误：科室更新功能不可用。";
+                 error_log("AdminController: updateDepartment function not found in Department.php");
+            }
+        }
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_department&id=' . $departmentId);
+        exit;
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments');
+    exit;
+}
+
+/**
+ * 处理删除科室的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int|null $departmentId 要删除的科室ID
+ */
+function admin_delete_department_action(PDO $pdo, ?int $departmentId): void {
+    if (!is_admin()) { $_SESSION['error_message'] = "您没有权限执行此操作。"; header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments'); exit; }
+    
+    if ($departmentId === null || $departmentId <= 0) {
+        $_SESSION['error_message'] = "无效的科室ID。";
+    } else {
+        if (function_exists('deleteDepartment') && deleteDepartment($pdo, $departmentId)) { 
+            $_SESSION['success_message'] = "科室 ID " . htmlspecialchars($departmentId) . " 已成功删除。";
+        } else {
+            $_SESSION['error_message'] = "删除科室 ID " . htmlspecialchars($departmentId) . " 失败。可能仍有用户或预约关联到此科室。";
+        }
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_departments');
+    exit;
+}
 ?>

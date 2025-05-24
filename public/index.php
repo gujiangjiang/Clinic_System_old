@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本38 - 添加护士执行处置路由)
+// 描述: 应用程序主入口文件 (版本41 - 修正系统设置更新动作的路由调用)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -185,71 +185,73 @@ $current_user_id = get_current_user_id();
                 <div class="content-container">
                 <?php
                 // 路由逻辑 (所有角色的路由都应在此处完整列出)
-                if (user_has_role('admin')) {
-                    switch ($page) {
-                        case 'dashboard': admin_dashboard($pdo); break;
-                        case 'admin_users': admin_users_list($pdo); break;
-                        case 'admin_add_user': admin_add_user_form($pdo); break;
-                        case 'admin_create_user_action': admin_create_user($pdo); break;
-                        case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_user_action': admin_update_user($pdo); break;
-                        case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_change_admin_password': admin_change_admin_password_form($pdo); break;
-                        case 'admin_update_admin_password_action': admin_update_admin_password_action($pdo); break;
-                        case 'admin_departments': admin_departments_list($pdo); break;
-                        case 'admin_add_department': admin_add_department_form($pdo); break;
-                        case 'admin_create_department_action': admin_create_department($pdo); break;
-                        case 'admin_edit_department': admin_edit_department_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_department_action': admin_update_department($pdo); break;
-                        case 'admin_delete_department_action': admin_delete_department($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_system_settings': admin_system_settings_form($pdo); break;
-                        case 'admin_update_system_settings_action': admin_update_system_settings_action($pdo); break; 
-                        case 'admin_items_dashboard': admin_items_dashboard($pdo); break; 
-                        case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
-                        case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
-                        case 'admin_create_lab_test_category_action': admin_create_lab_test_category($pdo); break;
-                        case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_lab_test_category_action': admin_update_lab_test_category($pdo); break;
-                        case 'admin_delete_lab_test_category_action': admin_delete_lab_test_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_lab_test_items': admin_lab_test_items_list($pdo); break;
-                        case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); break;
-                        case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
-                        case 'admin_edit_lab_test_item': admin_edit_lab_test_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
-                        case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_imaging_exam_categories': admin_imaging_exam_categories_list($pdo); break;
-                        case 'admin_add_imaging_exam_category': admin_add_imaging_exam_category_form($pdo); break;
-                        case 'admin_create_imaging_exam_category_action': admin_create_imaging_exam_category($pdo); break;
-                        case 'admin_edit_imaging_exam_category': admin_edit_imaging_exam_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_imaging_exam_category_action': admin_update_imaging_exam_category($pdo); break;
-                        case 'admin_delete_imaging_exam_category_action': admin_delete_imaging_exam_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); break;
-                        case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); break;
-                        case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
-                        case 'admin_edit_imaging_exam_item': admin_edit_imaging_exam_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_imaging_exam_item_action': admin_update_imaging_exam_item($pdo); break;
-                        case 'admin_delete_imaging_exam_item_action': admin_delete_imaging_exam_item($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_drug_categories': admin_drug_categories_list($pdo); break;
-                        case 'admin_add_drug_category': admin_add_drug_category_form($pdo); break;
-                        case 'admin_create_drug_category_action': admin_create_drug_category($pdo); break;
-                        case 'admin_edit_drug_category': admin_edit_drug_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_drug_category_action': admin_update_drug_category($pdo); break;
-                        case 'admin_delete_drug_category_action': admin_delete_drug_category($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_drugs': admin_drugs_list($pdo); break;
-                        case 'admin_add_drug': admin_add_drug_form($pdo); break;
-                        case 'admin_create_drug_action': admin_create_drug($pdo); break;
-                        case 'admin_edit_drug': admin_edit_drug_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_drug_action': admin_update_drug($pdo); break;
-                        case 'admin_delete_drug_action': admin_delete_drug($pdo, (int)($_GET['id'] ?? 0)); break;
-                        // 新增处置项目管理路由
-                        case 'admin_disposal_items': admin_disposal_items_list($pdo); break;
-                        case 'admin_add_disposal_item': admin_add_disposal_item_form($pdo); break;
-                        case 'admin_create_disposal_item_action': admin_create_disposal_item_action($pdo); break;
-                        case 'admin_edit_disposal_item': admin_edit_disposal_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
-                        case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
-                        case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
-                        default:
-                            if ($page === 'dashboard') admin_dashboard($pdo); 
+if (user_has_role('admin')) {
+    switch ($page) {
+        case 'dashboard': admin_dashboard($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_users': admin_users_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_user': admin_add_user_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_user_action': admin_create_user($pdo); break; 
+        case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_user_action': admin_update_user($pdo); break; 
+        case 'admin_delete_user_action': admin_delete_user($pdo, (int)($_GET['id'] ?? 0)); break; 
+        case 'admin_change_admin_password': admin_change_admin_password_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_update_admin_password_action': admin_update_admin_password_action($pdo); break; 
+        
+        case 'admin_departments': admin_departments_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_department': admin_add_department_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_department_action': admin_create_department_action($pdo); break; 
+        case 'admin_edit_department': admin_edit_department_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_department_action': admin_update_department_action($pdo); break; 
+        case 'admin_delete_department_action': admin_delete_department_action($pdo, (int)($_GET['id'] ?? 0)); break; 
+        
+        case 'admin_system_settings': admin_system_settings_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_update_system_settings_action': admin_update_system_settings_action($pdo); break; 
+        
+        case 'admin_items_dashboard': admin_items_dashboard($pdo); $view_rendered_by_controller = true; break; 
+        case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_lab_test_category_action': admin_create_lab_test_category($pdo); break;
+        case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_lab_test_category_action': admin_update_lab_test_category($pdo); break;
+        case 'admin_delete_lab_test_category_action': admin_delete_lab_test_category($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_lab_test_items': admin_lab_test_items_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_lab_test_item': admin_add_lab_test_item_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_lab_test_item_action': admin_create_lab_test_item($pdo); break;
+        case 'admin_edit_lab_test_item': admin_edit_lab_test_item_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_lab_test_item_action': admin_update_lab_test_item($pdo); break;
+        case 'admin_delete_lab_test_item_action': admin_delete_lab_test_item($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_imaging_exam_categories': admin_imaging_exam_categories_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_imaging_exam_category': admin_add_imaging_exam_category_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_imaging_exam_category_action': admin_create_imaging_exam_category($pdo); break;
+        case 'admin_edit_imaging_exam_category': admin_edit_imaging_exam_category_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_imaging_exam_category_action': admin_update_imaging_exam_category($pdo); break;
+        case 'admin_delete_imaging_exam_category_action': admin_delete_imaging_exam_category($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_imaging_exam_items': admin_imaging_exam_items_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_imaging_exam_item': admin_add_imaging_exam_item_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_imaging_exam_item_action': admin_create_imaging_exam_item($pdo); break;
+        case 'admin_edit_imaging_exam_item': admin_edit_imaging_exam_item_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_imaging_exam_item_action': admin_update_imaging_exam_item($pdo); break;
+        case 'admin_delete_imaging_exam_item_action': admin_delete_imaging_exam_item($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_drug_categories': admin_drug_categories_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_drug_category': admin_add_drug_category_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_drug_category_action': admin_create_drug_category($pdo); break;
+        case 'admin_edit_drug_category': admin_edit_drug_category_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_drug_category_action': admin_update_drug_category($pdo); break;
+        case 'admin_delete_drug_category_action': admin_delete_drug_category($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_drugs': admin_drugs_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_drug': admin_add_drug_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_drug_action': admin_create_drug($pdo); break;
+        case 'admin_edit_drug': admin_edit_drug_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_drug_action': admin_update_drug($pdo); break;
+        case 'admin_delete_drug_action': admin_delete_drug($pdo, (int)($_GET['id'] ?? 0)); break;
+        case 'admin_disposal_items': admin_disposal_items_list($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_add_disposal_item': admin_add_disposal_item_form($pdo); $view_rendered_by_controller = true; break;
+        case 'admin_create_disposal_item_action': admin_create_disposal_item_action($pdo); break;
+        case 'admin_edit_disposal_item': admin_edit_disposal_item_form($pdo, (int)($_GET['id'] ?? 0)); $view_rendered_by_controller = true; break;
+        case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
+        case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
+        default:
+            if ($page === 'dashboard') { admin_dashboard($pdo); $view_rendered_by_controller = true; }
                             else echo "<p>管理员请求的页面 '" . htmlspecialchars($page) . "' 未找到或正在建设中。</p>";
                             break;
                     }
