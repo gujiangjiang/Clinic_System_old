@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/print_templates/registration_receipt_template.php
-// 描述: 挂号凭条打印模板 (版本5 - 修正显示挂号费的变量名)
+// 描述: 挂号凭条打印模板 (版本7 - 显示首次挂号的科室信息)
 
 $appointment = $data_for_template['appointment'] ?? null;
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
@@ -28,6 +28,18 @@ $registration_fee_to_display = isset($appointment['registration_fee_at_order']) 
 
 // 获取科室就诊序号
 $department_visit_sequence_display = htmlspecialchars($appointment['department_visit_sequence'] ?? 'N/A');
+
+// 科室类型显示映射 (用于首次挂号科室)
+$department_type_display_map_for_receipt = [
+    'outpatient' => '门诊',
+    'emergency' => '急诊'
+];
+
+// 关键修改：使用 initial_department_name 和 initial_department_type 显示首次挂号科室
+$initial_dept_name_display = htmlspecialchars($appointment['initial_department_name'] ?? '未知科室');
+$initial_dept_type_key = $appointment['initial_department_type'] ?? '';
+$initial_dept_type_text = $department_type_display_map_for_receipt[$initial_dept_type_key] ?? '';
+$department_display_on_receipt = $initial_dept_name_display . ($initial_dept_type_text ? ' (' . $initial_dept_type_text . ')' : '');
 
 ?>
 <style>
@@ -58,7 +70,7 @@ $department_visit_sequence_display = htmlspecialchars($appointment['department_v
     <div class="receipt-item"><strong>性别:</strong> <span><?php echo htmlspecialchars(($appointment['patient_gender'] === 'male' ? '男' : ($appointment['patient_gender'] === 'female' ? '女' : '其他'))); ?></span></div>
     <div class="receipt-item"><strong>出生日期:</strong> <span><?php echo $date_of_birth_display; ?></span></div>
     <div class="receipt-item"><strong>年龄:</strong> <span><?php echo htmlspecialchars($appointment['patient_age']); ?> 岁</span></div>
-    <div class="receipt-item"><strong>挂号科室:</strong> <span><?php echo htmlspecialchars($appointment['department_name']); ?></span></div>
+    <div class="receipt-item"><strong>挂号科室:</strong> <span><?php echo $department_display_on_receipt; // 使用处理后的首次挂号科室信息 ?></span></div>
     <div class="receipt-item"><strong>就诊序号:</strong> <span><?php echo $department_visit_sequence_display; ?></span></div>
     <div class="receipt-item"><strong>就诊日期:</strong> <span><?php echo htmlspecialchars($appointment['appointment_date']); ?></span></div>
     <div class="receipt-item"><strong>挂号时间:</strong> <span><?php echo htmlspecialchars(format_datetime_for_display($appointment['created_at'] ?? '', null, 'Y-m-d H:i')); ?></span></div>

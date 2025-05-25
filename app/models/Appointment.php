@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本35 - 修正重复挂号检测和转科逻辑，使用initial_department_id)
+// 描述: 挂号/就诊记录模型 (版本36 - 确认getAppointmentDetailsByIdWithPatient返回首次挂号科室信息)
 
 /**
  * 生成新的门诊号。
@@ -1069,7 +1069,7 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
 
 /**
  * 获取指定预约ID的详细信息，并关联患者和科室信息。
- * 现在也获取 initial_department_name 和 initial_department_type
+ * 确保查询并返回 initial_department_name 和 initial_department_type。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array|false
@@ -1079,10 +1079,11 @@ function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
                        a.payment_status, a.appointment_date, a.department_id, a.patient_id,
                        a.created_at, a.registration_fee_at_order, a.department_visit_sequence, 
-                       a.initial_department_name, a.initial_department_type, -- 新增查询
+                       a.initial_department_name, a.initial_department_type, -- 确保这些字段被查询
                        p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
                        p.id_card_number, p.phone_number, p.address, p.patient_uid, p.date_of_birth, p.ethnicity, p.fee_category, p.occupation, p.marital_status,
-                       d.name as department_name, d.type as department_type 
+                       d.name as department_name, -- 这是当前科室名称
+                       d.type as department_type   -- 这是当前科室类型
                 FROM appointments a 
                 JOIN patients p ON a.patient_id = p.id 
                 JOIN departments d ON a.department_id = d.id 
