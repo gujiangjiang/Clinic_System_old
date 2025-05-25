@@ -218,12 +218,24 @@ function reception_process_registration(PDO $pdo): void {
         $fee_category = '自费';
     }
 
-    // 检查当日同科室是否已挂号 (基于身份证号)
-    if (!empty($id_card_number_input) && $department_id_to_register !== null) {
+    // 重复挂号检测：使用患者的内部ID（如果已知）或身份证号，以及目标科室ID
+    $patient_id_for_check = $patient_id_from_form_hidden; // 如果是编辑现有患者后重新挂号
+    $id_card_for_check = $id_card_number_input;
+
+    if (empty($patient_id_for_check) && !empty($id_card_for_check)) {
+        // 如果表单没有提供 patient_id (通常是新患者或通过身份证搜索到的患者)，尝试通过身份证获取 patient_id
+        $temp_patient = getPatientByIdCard($pdo, $id_card_for_check);
+        if ($temp_patient) {
+            $patient_id_for_check = $temp_patient['id'];
+        }
+    }
+
+    if (($patient_id_for_check || !empty($id_card_for_check)) && $department_id_to_register !== null) {
         if (function_exists('checkExistingAppointmentToday')) {
             $today_date = date('Y-m-d');
-            if (checkExistingAppointmentToday($pdo, $id_card_number_input, $department_id_to_register, $today_date)) {
-                $_SESSION['appointment_error_message'] = "该患者今日已在此科室挂号，请勿重复挂号。如需挂其他科室，请选择不同科室。";
+            // 调用 checkExistingAppointmentToday，它现在检查的是 initial_department_id
+            if (checkExistingAppointmentToday($pdo, $id_card_for_check, $patient_id_for_check, $department_id_to_register, $today_date)) {
+                $_SESSION['appointment_error_message'] = "该患者今日已在此科室（或以此科室为首次挂号科室）有有效挂号记录，请勿重复挂号。";
                 header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
                 exit;
             }

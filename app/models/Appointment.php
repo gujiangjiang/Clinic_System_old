@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本32 - searchAppointments查询首次挂号科室信息)
+// 描述: 挂号/就诊记录模型 (版本35 - 修正重复挂号检测和转科逻辑，使用initial_department_id)
 
 /**
  * 生成新的门诊号。
@@ -23,40 +23,48 @@ function generateNewOutpatientId(PDO $pdo): string {
 }
 
 /**
- * 检查指定患者（通过身份证号）在指定日期是否已在指定科室挂号。
+ * 检查指定患者当天是否已在目标科室有有效的首次挂号记录。
+ * 有效记录指状态不是 'cancelled' 或 'refunded'。
  * @param PDO $pdo
- * @param string $idCardNumber 患者身份证号
- * @param int $departmentId 科室ID
+ * @param string|null $idCardNumber 患者身份证号 (如果提供)
+ * @param int|null $patientId 患者内部ID (如果身份证号未提供，则此项必须提供)
+ * @param int $targetDepartmentId 目标挂号科室ID
  * @param string $date 日期，格式 'Y-m-d'
  * @return bool 如果已存在返回true，否则返回false。
  */
-function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $departmentId, string $date): bool {
+function checkExistingAppointmentToday(PDO $pdo, ?string $idCardNumber, ?int $patientId, int $targetDepartmentId, string $date): bool {
+    if (empty($idCardNumber) && empty($patientId)) {
+        return false; 
+    }
     try {
-        $stmt_patient = $pdo->prepare("SELECT id FROM patients WHERE id_card_number = ? LIMIT 1");
-        $stmt_patient->execute([$idCardNumber]);
-        $patient = $stmt_patient->fetch(PDO::FETCH_ASSOC);
-
-        if (!$patient) {
-            return false; 
+        $actualPatientId = $patientId;
+        if (!empty($idCardNumber) && function_exists('getPatientByIdCard')) {
+            $patient = getPatientByIdCard($pdo, $idCardNumber);
+            if ($patient) {
+                $actualPatientId = $patient['id'];
+            } else {
+                return false; 
+            }
         }
-        $patient_id = $patient['id'];
+        if (empty($actualPatientId)) return false;
 
+        // 关键修改：查询 initial_department_id 是否为目标科室
         $sql = "SELECT COUNT(*) 
                 FROM appointments 
                 WHERE patient_id = :patient_id 
-                  AND department_id = :department_id 
+                  AND initial_department_id = :initial_department_id  -- 检查首次挂号科室
                   AND appointment_date = :appointment_date
                   AND status NOT IN ('cancelled', 'refunded')"; 
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
-            ':patient_id' => $patient_id,
-            ':department_id' => $departmentId,
+            ':patient_id' => $actualPatientId,
+            ':initial_department_id' => $targetDepartmentId, // 检查的是首次挂号是否为这个科室
             ':appointment_date' => $date
         ]);
         return $stmt->fetchColumn() > 0;
     } catch (PDOException $e) {
         error_log("检查已存在挂号记录失败: " . $e->getMessage());
-        return false; 
+        return true; 
     }
 }
 
@@ -114,22 +122,25 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         }
 
         $sql = "INSERT INTO appointments 
-                    (patient_id, department_id, appointment_date, 
+                    (patient_id, department_id, initial_department_id, -- 新增 initial_department_id
+                     appointment_date, 
                      outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, 
                      department_visit_sequence, 
-                     initial_department_name, initial_department_type, -- 新增字段
+                     initial_department_name, initial_department_type, 
                      registered_by_user_id, status, payment_status, registration_fee_at_order)
                 VALUES 
-                    (:patient_id, :department_id, :appointment_date, 
+                    (:patient_id, :department_id, :initial_department_id, -- 新增绑定
+                     :appointment_date, 
                      :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, 
                      :department_visit_sequence, 
-                     :initial_department_name, :initial_department_type, -- 新增绑定
+                     :initial_department_name, :initial_department_type, 
                      :registered_by_user_id, :status, :payment_status, :registration_fee_at_order)";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':patient_id' => (int)$appointmentData['patient_id'],
             ':department_id' => (int)$appointmentData['department_id'], // 当前科室ID
+            ':initial_department_id' => (int)$appointmentData['department_id'], // 首次挂号时，当前科室ID就是初始科室ID
             ':appointment_date' => $appointment_date,
             ':outpatient_id_prefix' => $outpatient_id_prefix,
             ':outpatient_id_sequence' => $outpatient_id_sequence,

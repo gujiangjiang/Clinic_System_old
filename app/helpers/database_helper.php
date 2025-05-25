@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本23 - 向appointments表添加initial_department_name和initial_department_type)
+// 描述: 数据库连接和初始化辅助函数 (版本24 - 向appointments表添加initial_department_id)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -61,21 +61,17 @@ function get_pdo_connection() {
                         $pdo_instance->exec(" CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
                     }
                     
-                    // 检查 appointments 表是否包含 initial_department_name 和 initial_department_type 字段
+                    // 检查 appointments 表是否包含 initial_department_id 字段
                     $columns_appointments = $pdo_instance->query("PRAGMA table_info(appointments)")->fetchAll(PDO::FETCH_COLUMN, 1);
-                    if (!in_array('registration_fee_at_order', $columns_appointments)) {
-                        $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN registration_fee_at_order REAL DEFAULT 0.00");
-                    }
-                    if (!in_array('department_visit_sequence', $columns_appointments)) { 
-                        $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN department_visit_sequence TEXT NULLABLE");
-                    }
-                    if (!in_array('initial_department_name', $columns_appointments)) { // 新增检查
+                    if (!in_array('initial_department_name', $columns_appointments)) { 
                         $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN initial_department_name TEXT NULLABLE");
-                        error_log("数据库迁移：已向 appointments 表添加 initial_department_name 字段。");
                     }
-                    if (!in_array('initial_department_type', $columns_appointments)) { // 新增检查
+                    if (!in_array('initial_department_type', $columns_appointments)) { 
                         $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN initial_department_type TEXT NULLABLE CHECK(initial_department_type IN ('outpatient', 'emergency'))");
-                        error_log("数据库迁移：已向 appointments 表添加 initial_department_type 字段。");
+                    }
+                    if (!in_array('initial_department_id', $columns_appointments)) { // 新增检查
+                        $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN initial_department_id INTEGER NULLABLE REFERENCES departments(id) ON DELETE SET NULL");
+                        error_log("数据库迁移：已向 appointments 表添加 initial_department_id 字段。");
                     }
 
                     // 检查项目价格字段
@@ -253,20 +249,21 @@ function initialize_database_schema(PDO $pdo) {
             ) 
         ");
 
-        // Appointments (添加 initial_department_name 和 initial_department_type 字段)
+        // Appointments (添加 initial_department_id 字段)
         $pdo->exec("
             CREATE TABLE appointments (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
                 patient_id INTEGER NOT NULL, 
-                department_id INTEGER NOT NULL, 
+                department_id INTEGER NOT NULL, -- 当前科室ID
+                initial_department_id INTEGER NULLABLE, -- 新增：首次挂号时的科室ID
                 doctor_id INTEGER NULLABLE, 
                 appointment_date TEXT NOT NULL, 
                 outpatient_id_prefix TEXT NOT NULL, 
                 outpatient_id_sequence INTEGER NOT NULL, 
                 full_outpatient_id TEXT UNIQUE NOT NULL, 
                 department_visit_sequence TEXT NULLABLE, 
-                initial_department_name TEXT NULLABLE,      -- 新增：首次挂号时的科室名称
-                initial_department_type TEXT NULLABLE CHECK(initial_department_type IN ('outpatient', 'emergency')), -- 新增：首次挂号时的科室类型
+                initial_department_name TEXT NULLABLE, 
+                initial_department_type TEXT NULLABLE CHECK(initial_department_type IN ('outpatient', 'emergency')), 
                 status TEXT DEFAULT 'pending_payment' CHECK(status IN ('pending_payment', 'awaiting_consultation', 'in_consultation', 'consultation_completed', 'treatment_completed', 'cancelled', 'refund_requested', 'refunded')), 
                 payment_status TEXT DEFAULT 'pending' CHECK(payment_status IN ('pending', 'paid', 'refund_requested', 'refunded', 'not_applicable')), 
                 payment_confirmed_at TEXT NULLABLE, 
@@ -278,6 +275,7 @@ function initialize_database_schema(PDO $pdo) {
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP, 
                 FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, 
                 FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (initial_department_id) REFERENCES departments(id) ON DELETE SET NULL, -- 外键约束
                 FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE SET NULL, 
                 FOREIGN KEY (registered_by_user_id) REFERENCES users(id) ON DELETE RESTRICT, 
                 FOREIGN KEY (refunded_by_user_id) REFERENCES users(id) ON DELETE SET NULL 
