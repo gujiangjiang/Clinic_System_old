@@ -1,6 +1,20 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本25 - 显示就诊序号)
+// 描述: 挂号收费主界面 (版本26 - 调试自动打印循环问题)
+
+// 确保会话已启动 (通常在 index.php 或 config/app.php 中处理)
+// if (session_status() === PHP_SESSION_NONE) { session_start(); } // 如果没有全局启动，则需要
+
+
+$auto_print_receipt_id_for_js = $_SESSION['auto_print_receipt_id'] ?? null; // 用于传递给JS
+
+if (isset($_SESSION['auto_print_receipt_id'])) {
+    unset($_SESSION['auto_print_receipt_id']);
+    // 可以在这里再次检查unset是否成功，但这通常是即时的
+    // error_log("register_view.php: PHP - Session auto_print_receipt_id AFTER unset: " . ($_SESSION['auto_print_receipt_id'] ?? 'SUCCESSFULLY UNSET OR NOT PRESENT'));
+} else {
+    error_log("register_view.php: PHP - auto_print_receipt_id was NOT SET in session on this page load.");
+}
 
 // 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
@@ -10,11 +24,6 @@ $search_message_from_session = $_SESSION['patient_search_message'] ?? null;
 $appointment_success_message_from_session = $_SESSION['appointment_success_message'] ?? null;
 $appointment_error_message_from_session = $_SESSION['appointment_error_message'] ?? null;
 $appointment_for_payment_confirmation_from_session = $_SESSION['appointment_for_payment_confirmation'] ?? null;
-
-$auto_print_receipt_id = $_SESSION['auto_print_receipt_id'] ?? null;
-// 注意：auto_print_receipt_id 在JS中使用后才应该被JS通过AJAX或特定机制清除，
-// 或者在下一次非打印相关的页面加载时由PHP清除。
-// 这里暂时不在PHP中立即清除它，因为JS可能还需要它。
 
 // 初始化表单字段的变量
 $patient_id_val = ''; $patient_uid_val = ''; $id_card_val = ''; $name_val = ''; $date_of_birth_val = ''; 
@@ -569,22 +578,23 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
     // 自动打印挂号凭条逻辑
-    const autoPrintReceiptId = <?php echo json_encode($auto_print_receipt_id); ?>;
-    if (autoPrintReceiptId) {
-        console.log('Attempting to auto-print receipt for appointment ID:', autoPrintReceiptId);
-        const printUrl = `<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=${autoPrintReceiptId}`;
-        // 延迟一点打开，确保会话消息已显示
+    const autoPrintReceiptIdForJs = <?php echo json_encode($auto_print_receipt_id_for_js); ?>;
+    console.log('JS: autoPrintReceiptIdForJs value received from PHP:', autoPrintReceiptIdForJs);
+
+    if (autoPrintReceiptIdForJs) {
+        console.log('JS: Triggering print for receipt ID:', autoPrintReceiptIdForJs);
+        const printUrl = `<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=${autoPrintReceiptIdForJs}`;
+        
         setTimeout(() => {
             const printWindow = window.open(printUrl, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
             if (!printWindow) {
                 alert('无法打开打印窗口，请检查浏览器是否阻止了弹出窗口。您可以稍后在挂号列表中补打。');
             }
-             // 自动打印后，可以考虑移除成功消息，避免用户误以为又操作了一次
-             const successMsgElement = document.querySelector('.message.success-message');
-             if (successMsgElement && successMsgElement.textContent.includes(autoPrintReceiptId)) { // 简单判断是否是相关的成功消息
-                 // successMsgElement.remove(); // 或者只是隐藏
-             }
-        }, 500); // 500毫秒延迟
+            // 打印窗口已打开，PHP端的会话变量应该已经被清除了。
+            // 如果需要，可以在这里通过AJAX通知服务器清除会话变量，但PHP端的unset应该足够。
+        }, 500); 
+    } else {
+        console.log('JS: Not triggering print, autoPrintReceiptIdForJs is falsy (null or undefined).');
     }
 });
 </script>
