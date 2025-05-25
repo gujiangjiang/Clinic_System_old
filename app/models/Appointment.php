@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本26 - 在getAppointmentDetailsByIdWithPatient中选择created_at)
+// 描述: 挂号/就诊记录模型 (版本28 - 确保 getAppointmentDetailsByIdWithPatient 返回挂号费)
 
 /**
  * 生成新的门诊号。
@@ -64,14 +64,20 @@ function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $depa
 /**
  * 创建新的挂号记录。
  * @param PDO $pdo
- * @param array $appointmentData (patient_id, department_id, registered_by_user_id)
+ * @param array $appointmentData (patient_id, department_id, registered_by_user_id, registration_fee)
  * @return array|false
  */
 function createAppointment(PDO $pdo, array $appointmentData) {
-    if (empty($appointmentData['patient_id']) || empty($appointmentData['department_id']) || !isset($appointmentData['registered_by_user_id'])) {
-        error_log("创建挂号记录失败：缺少必要字段。");
+    if (empty($appointmentData['patient_id']) || empty($appointmentData['department_id']) || 
+        !isset($appointmentData['registered_by_user_id']) || !isset($appointmentData['registration_fee'])) {
+        error_log("创建挂号记录失败：缺少必要字段（包括挂号费）。");
         return false;
     }
+    if (!is_numeric($appointmentData['registration_fee']) || (float)$appointmentData['registration_fee'] < 0) {
+        error_log("创建挂号记录失败：挂号费无效。");
+        return false;
+    }
+
     try {
         $full_outpatient_id = generateNewOutpatientId($pdo);
         $outpatient_id_prefix = substr($full_outpatient_id, 0, 6);
@@ -79,9 +85,9 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $appointment_date = date('Y-m-d'); 
 
         $sql = "INSERT INTO appointments 
-                    (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status)
+                    (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status, registration_fee_at_order)
                 VALUES 
-                    (:patient_id, :department_id, :appointment_date, :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, :registered_by_user_id, :status, :payment_status)";
+                    (:patient_id, :department_id, :appointment_date, :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, :registered_by_user_id, :status, :payment_status, :registration_fee_at_order)";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -93,7 +99,8 @@ function createAppointment(PDO $pdo, array $appointmentData) {
             ':full_outpatient_id' => $full_outpatient_id,
             ':registered_by_user_id' => (int)$appointmentData['registered_by_user_id'],
             ':status' => 'pending_payment', 
-            ':payment_status' => 'pending'
+            ':payment_status' => 'pending',
+            ':registration_fee_at_order' => (float)$appointmentData['registration_fee'] // 保存挂号时的费用
         ]);
         $lastId = $pdo->lastInsertId();
         if ($lastId && $lastId !== "0") {
@@ -103,7 +110,8 @@ function createAppointment(PDO $pdo, array $appointmentData) {
                 'patient_id' => $appointmentData['patient_id'],
                 'department_id' => $appointmentData['department_id'],
                 'status' => 'pending_payment',
-                'payment_status' => 'pending'
+                'payment_status' => 'pending',
+                'registration_fee_at_order' => (float)$appointmentData['registration_fee']
             ];
         }
         return false;
@@ -145,7 +153,8 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
-    $apptStmt = $pdo->prepare("SELECT a.payment_status, a.full_outpatient_id, u.full_name as registered_by_name 
+    // 查询预约时，也获取 registration_fee_at_order
+    $apptStmt = $pdo->prepare("SELECT a.payment_status, a.full_outpatient_id, a.registration_fee_at_order, u.full_name as registered_by_name 
                                 FROM appointments a
                                 JOIN users u ON a.registered_by_user_id = u.id
                                 WHERE a.id = ?");
@@ -153,18 +162,18 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
 
     if ($appointment && $appointment['payment_status'] === 'pending') {
-        if (!defined('DEFAULT_REGISTRATION_FEE')) { 
-            define('DEFAULT_REGISTRATION_FEE', 10.00); 
-        }
+        // 使用 appointments 表中记录的挂号费
+        $registration_fee_to_bill = isset($appointment['registration_fee_at_order']) ? (float)$appointment['registration_fee_at_order'] : 0.00;
+        
         $billableItems[] = [
             'item_type' => 'registration',
             'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($appointment['full_outpatient_id']) . ')',
             'quantity' => 1,
-            'price' => DEFAULT_REGISTRATION_FEE,
+            'price' => $registration_fee_to_bill, // 使用记录的挂号费
             'item_ordered_id' => $appointmentId, 
             'item_table_pk_name' => 'id', 
             'status' => 'pending_payment',
-            'ordered_by_doctor_name' => $appointment['registered_by_name'] // 挂号员视为“开单医生”
+            'ordered_by_doctor_name' => $appointment['registered_by_name'] 
         ];
     }
 
@@ -1024,10 +1033,10 @@ function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
                        a.payment_status, a.appointment_date, a.department_id, a.patient_id,
-                       a.created_at, -- 新增：获取预约创建时间（即挂号时间）
+                       a.created_at, a.registration_fee_at_order, -- 确保查询挂号时的费用
                        p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
-                       p.id_card_number, p.phone_number, p.address, p.patient_uid, p.ethnicity, p.fee_category, p.occupation, p.marital_status, /* 添加更多患者信息 */
-                       d.name as department_name, d.type as department_type /* 添加科室类型 */
+                       p.id_card_number, p.phone_number, p.address, p.patient_uid, p.date_of_birth, p.ethnicity, p.fee_category, p.occupation, p.marital_status,
+                       d.name as department_name, d.type as department_type 
                 FROM appointments a 
                 JOIN patients p ON a.patient_id = p.id 
                 JOIN departments d ON a.department_id = d.id 

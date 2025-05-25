@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本20 - 向patients表添加date_of_birth字段)
+// 描述: 数据库连接和初始化辅助函数 (版本21 - 为departments表添加registration_fee, 为appointments表添加registration_fee_at_order)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -45,11 +45,14 @@ function get_pdo_connection() {
                         error_log("数据库迁移：已向 settings 表添加 last_patient_uid_sequence 字段。");
                     }
 
-                    // 检查 departments 表是否包含 type 字段
+                    // 检查 departments 表是否包含 type 和 registration_fee 字段
                     $columns_departments = $pdo_instance->query("PRAGMA table_info(departments)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('type', $columns_departments)) {
                         $pdo_instance->exec("ALTER TABLE departments ADD COLUMN type TEXT NOT NULL DEFAULT 'outpatient' CHECK(type IN ('outpatient', 'emergency'))");
-                        error_log("数据库迁移：已向 departments 表添加 type 字段。");
+                    }
+                    if (!in_array('registration_fee', $columns_departments)) {
+                        $pdo_instance->exec("ALTER TABLE departments ADD COLUMN registration_fee REAL DEFAULT 0.00 NOT NULL");
+                        error_log("数据库迁移：已向 departments 表添加 registration_fee 字段。");
                     }
 
                     // 检查 doctor_departments 表
@@ -58,11 +61,12 @@ function get_pdo_connection() {
                         $pdo_instance->exec(" CREATE TABLE doctor_departments ( user_id INTEGER NOT NULL, department_id INTEGER NOT NULL, PRIMARY KEY (user_id, department_id), FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ) ");
                     }
                     
-                    // 检查 appointments 表的列
-                    $columns_appt = $pdo_instance->query("PRAGMA table_info(appointments)")->fetchAll(PDO::FETCH_COLUMN, 1);
-                    if (!in_array('payment_status', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN payment_status TEXT DEFAULT 'pending'");
-                    if (!in_array('refunded_at', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN refunded_at TEXT NULLABLE");
-                    if (!in_array('refunded_by_user_id', $columns_appt)) $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN refunded_by_user_id INTEGER NULLABLE REFERENCES users(id) ON DELETE SET NULL");
+                    // 检查 appointments 表是否包含 registration_fee_at_order 字段
+                    $columns_appointments = $pdo_instance->query("PRAGMA table_info(appointments)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('registration_fee_at_order', $columns_appointments)) {
+                        $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN registration_fee_at_order REAL DEFAULT 0.00");
+                        error_log("数据库迁移：已向 appointments 表添加 registration_fee_at_order 字段。");
+                    }
 
                     // 检查项目价格字段
                     $columns_lab_items = $pdo_instance->query("PRAGMA table_info(lab_test_items)")->fetchAll(PDO::FETCH_COLUMN, 1);
@@ -198,13 +202,14 @@ function initialize_database_schema(PDO $pdo) {
         $insert_stmt = $pdo->prepare("INSERT INTO settings (admin_username, initial_setup_complete) VALUES (?, ?)");
         $insert_stmt->execute(['admin', 0]);
 
-        // Departments (添加 type 字段)
+        // Departments (添加 type 和 registration_fee 字段)
         $pdo->exec("
             CREATE TABLE departments ( 
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
                 name TEXT UNIQUE NOT NULL, 
                 description TEXT NULLABLE, 
-                type TEXT NOT NULL DEFAULT 'outpatient' CHECK(type IN ('outpatient', 'emergency')), -- 新增科室类型
+                type TEXT NOT NULL DEFAULT 'outpatient' CHECK(type IN ('outpatient', 'emergency')), 
+                registration_fee REAL DEFAULT 0.00 NOT NULL, -- 新增挂号费字段
                 is_active INTEGER DEFAULT 1, 
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP 
@@ -238,19 +243,34 @@ function initialize_database_schema(PDO $pdo) {
             ) 
         ");
 
-        // 5. appointments
+        // Appointments (添加 registration_fee_at_order 字段)
         $pdo->exec("
             CREATE TABLE appointments (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, patient_id INTEGER NOT NULL, department_id INTEGER NOT NULL, doctor_id INTEGER NULLABLE, 
-                appointment_date TEXT NOT NULL, outpatient_id_prefix TEXT NOT NULL, outpatient_id_sequence INTEGER NOT NULL, full_outpatient_id TEXT UNIQUE NOT NULL, 
+                id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                patient_id INTEGER NOT NULL, 
+                department_id INTEGER NOT NULL, 
+                doctor_id INTEGER NULLABLE, 
+                appointment_date TEXT NOT NULL, 
+                outpatient_id_prefix TEXT NOT NULL, 
+                outpatient_id_sequence INTEGER NOT NULL, 
+                full_outpatient_id TEXT UNIQUE NOT NULL, 
                 status TEXT DEFAULT 'pending_payment' CHECK(status IN ('pending_payment', 'awaiting_consultation', 'in_consultation', 'consultation_completed', 'treatment_completed', 'cancelled', 'refund_requested', 'refunded')), 
                 payment_status TEXT DEFAULT 'pending' CHECK(payment_status IN ('pending', 'paid', 'refund_requested', 'refunded', 'not_applicable')), 
-                payment_confirmed_at TEXT NULLABLE, registered_by_user_id INTEGER NOT NULL, 
-                refunded_at TEXT NULLABLE, refunded_by_user_id INTEGER NULLABLE, 
-                created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
-                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT,
-                FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE SET NULL, FOREIGN KEY (registered_by_user_id) REFERENCES users(id) ON DELETE RESTRICT,
-                FOREIGN KEY (refunded_by_user_id) REFERENCES users(id) ON DELETE SET NULL )");
+                payment_confirmed_at TEXT NULLABLE, 
+                registration_fee_at_order REAL DEFAULT 0.00, -- 新增挂号时费用
+                registered_by_user_id INTEGER NOT NULL, 
+                refunded_at TEXT NULLABLE, 
+                refunded_by_user_id INTEGER NULLABLE, 
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, 
+                FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE SET NULL, 
+                FOREIGN KEY (registered_by_user_id) REFERENCES users(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (refunded_by_user_id) REFERENCES users(id) ON DELETE SET NULL 
+            )
+        ");
+
         // 6. medical_records
         $pdo->exec("
             CREATE TABLE medical_records ( 

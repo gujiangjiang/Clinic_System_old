@@ -1,9 +1,6 @@
 <?php
 // 文件路径: app/views/admin/departments_list_view.php
-// 描述: 显示科室列表的视图 (版本3 - 添加显示科室类型)
-
-// 由 AdminController 中的 admin_departments_list 函数加载
-// 控制器会准备好 $page_title 和 $departments (包含科室列表的数组)
+// 描述: 显示科室列表的视图 (版本4 - 添加显示挂号费)
 
 $department_type_map = [
     'outpatient' => '门诊',
@@ -31,7 +28,8 @@ $department_type_map = [
                 <tr>
                     <th>ID</th>
                     <th>科室名称</th>
-                    <th>科室类型</th> <th>描述</th>
+                    <th>科室类型</th>
+                    <th>挂号费 (元)</th> <th>描述</th>
                     <th>状态</th>
                     <th>创建时间</th>
                     <th>最后更新时间</th>
@@ -43,7 +41,8 @@ $department_type_map = [
                     <tr>
                         <td><?php echo htmlspecialchars($department['id']); ?></td>
                         <td><?php echo htmlspecialchars($department['name']); ?></td>
-                        <td><?php echo htmlspecialchars($department_type_map[$department['type']] ?? $department['type']); ?></td> <td><?php echo nl2br(htmlspecialchars($department['description'] ?? '')); ?></td>
+                        <td><?php echo htmlspecialchars($department_type_map[$department['type']] ?? $department['type']); ?></td>
+                        <td style="text-align: right;"><?php echo number_format((float)($department['registration_fee'] ?? 0), 2); ?></td> <td><?php echo nl2br(htmlspecialchars($department['description'] ?? '')); ?></td>
                         <td><?php echo (int)$department['is_active'] === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
                         <td><?php echo htmlspecialchars(format_datetime_for_display($department['created_at'])); ?></td>
                         <td><?php echo htmlspecialchars(format_datetime_for_display($department['updated_at'])); ?></td>

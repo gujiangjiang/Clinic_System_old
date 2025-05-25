@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Department.php
-// 描述: 科室模型 (版本4 - 添加科室类型字段处理)
+// 描述: 科室模型 (版本5 - 添加挂号费字段处理)
 
 /**
  * 获取所有科室信息。
@@ -10,8 +10,8 @@
  */
 function getAllDepartments(PDO $pdo, bool $only_active = false): array {
     try {
-        // 在SELECT语句中添加 type 字段
-        $sql = "SELECT id, name, description, type, is_active, created_at, updated_at FROM departments";
+        // 在SELECT语句中添加 registration_fee 字段
+        $sql = "SELECT id, name, description, type, registration_fee, is_active, created_at, updated_at FROM departments";
         if ($only_active) {
             $sql .= " WHERE is_active = 1";
         }
@@ -32,8 +32,8 @@ function getAllDepartments(PDO $pdo, bool $only_active = false): array {
  */
 function getDepartmentById(PDO $pdo, int $departmentId) {
     try {
-        // 在SELECT语句中添加 type 字段
-        $stmt = $pdo->prepare("SELECT id, name, description, type, is_active, created_at, updated_at FROM departments WHERE id = ?");
+        // 在SELECT语句中添加 registration_fee 字段
+        $stmt = $pdo->prepare("SELECT id, name, description, type, registration_fee, is_active, created_at, updated_at FROM departments WHERE id = ?");
         $stmt->execute([$departmentId]);
         $result = $stmt->fetch(PDO::FETCH_ASSOC);
         return $result === false ? false : $result;
@@ -45,30 +45,34 @@ function getDepartmentById(PDO $pdo, int $departmentId) {
 
 /**
  * 创建一个新的科室。
- * created_at 和 updated_at 由数据库 DEFAULT CURRENT_TIMESTAMP 和触发器处理。
  * @param PDO $pdo PDO数据库连接对象。
- * @param array $departmentData 包含科室数据的数组 (name, description, type, is_active)。
+ * @param array $departmentData 包含科室数据的数组 (name, description, type, registration_fee, is_active)。
  * @return string|false 成功则返回新创建科室的ID，失败则返回false。
  */
 function createDepartment(PDO $pdo, array $departmentData) {
-    if (empty($departmentData['name']) || empty($departmentData['type'])) {
-        error_log("创建科室失败：科室名称和类型不能为空。");
+    if (empty($departmentData['name']) || empty($departmentData['type']) || !isset($departmentData['registration_fee'])) {
+        error_log("创建科室失败：科室名称、类型和挂号费不能为空。");
         return false;
     }
     if (!in_array($departmentData['type'], ['outpatient', 'emergency'])) {
         error_log("创建科室失败：无效的科室类型。");
         return false;
     }
+    if (!is_numeric($departmentData['registration_fee']) || (float)$departmentData['registration_fee'] < 0) {
+        error_log("创建科室失败：挂号费必须为非负数字。");
+        return false;
+    }
 
-    // 在INSERT语句中添加 type 字段
-    $sql = "INSERT INTO departments (name, description, type, is_active) 
-            VALUES (:name, :description, :type, :is_active)";
+    // 在INSERT语句中添加 registration_fee 字段
+    $sql = "INSERT INTO departments (name, description, type, registration_fee, is_active) 
+            VALUES (:name, :description, :type, :registration_fee, :is_active)";
     try {
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':name' => trim($departmentData['name']),
             ':description' => trim($departmentData['description'] ?? ''),
-            ':type' => $departmentData['type'], // 保存科室类型
+            ':type' => $departmentData['type'], 
+            ':registration_fee' => (float)$departmentData['registration_fee'], // 保存挂号费
             ':is_active' => $departmentData['is_active'] ?? 1
         ]);
         $lastId = $pdo->lastInsertId();
@@ -85,7 +89,6 @@ function createDepartment(PDO $pdo, array $departmentData) {
 
 /**
  * 更新一个已存在的科室信息。
- * updated_at 将由数据库触发器自动更新。
  * @param PDO $pdo PDO数据库连接对象。
  * @param int $departmentId 要更新的科室ID。
  * @param array $departmentData 包含要更新的科室数据的数组。
@@ -103,10 +106,14 @@ function updateDepartment(PDO $pdo, int $departmentId, array $departmentData): b
         $fields[] = 'description = :description';
         $params[':description'] = trim($departmentData['description']);
     }
-    // 添加对 type 字段的更新
     if (isset($departmentData['type']) && in_array($departmentData['type'], ['outpatient', 'emergency'])) {
         $fields[] = 'type = :type';
         $params[':type'] = $departmentData['type'];
+    }
+    // 添加对 registration_fee 字段的更新
+    if (isset($departmentData['registration_fee']) && is_numeric($departmentData['registration_fee']) && (float)$departmentData['registration_fee'] >= 0) {
+        $fields[] = 'registration_fee = :registration_fee';
+        $params[':registration_fee'] = (float)$departmentData['registration_fee'];
     }
     if (isset($departmentData['is_active'])) {
         $fields[] = 'is_active = :is_active';
@@ -114,7 +121,7 @@ function updateDepartment(PDO $pdo, int $departmentId, array $departmentData): b
     }
 
     if (empty($fields)) {
-        return true; // 没有要更新的字段
+        return true; 
     }
 
     $sql = "UPDATE departments SET " . implode(', ', $fields) . " WHERE id = :id";

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费界面视图 (版本9 - 修正患者信息显示和搜索提示)
+// 描述: 患者收费界面视图 (版本10 - 确保待缴费列表中的挂号费正确)
 
 $current_search_term = $search_term ?? '';
 $patient_name_display = htmlspecialchars($patient_info_for_billing['name'] ?? '未查询到患者');

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/print_templates/registration_receipt_template.php
-// 描述: 挂号凭条打印模板 (版本3 - 修正挂号费显示)
+// 描述: 挂号凭条打印模板 (版本5 - 修正显示挂号费的变量名)
 
 $appointment = $data_for_template['appointment'] ?? null;
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
@@ -8,9 +8,8 @@ $current_print_time = $data_for_template['current_date_time_for_print'] ?? date(
 
 if (!$appointment) { echo "<p>错误：无法加载挂号信息用于打印。</p>"; return; }
 
-$patient_uid_for_qr = $appointment['patient_uid'] ?? null;
-$qr_code_data_uri = null; 
 // 二维码逻辑已移除
+$qr_code_data_uri = null; 
 
 // 获取并格式化出生日期
 $date_of_birth_display = '未提供';
@@ -23,16 +22,11 @@ if (!empty($appointment['date_of_birth']) && $appointment['date_of_birth'] !== '
     }
 }
 
-// 挂号费 - 假设在 config/app.php 中定义了 DEFAULT_REGISTRATION_FEE
-// 或者，如果挂号费是动态的，并且存储在 appointments 表的某个字段（例如 'registration_fee'），
-// 则需要确保 print_handler.php 传递了这个字段。
-$registration_fee_display = "N/A";
-if (defined('DEFAULT_REGISTRATION_FEE')) {
-    $registration_fee_display = number_format(DEFAULT_REGISTRATION_FEE, 2);
-} elseif (isset($appointment['registration_fee'])) { // 假设预约数据中包含挂号费
-    $registration_fee_display = number_format((float)$appointment['registration_fee'], 2);
-}
-
+// 从 $appointment 数组中获取挂号时的实际费用
+// 确保 print_handler.php 传递过来的 $data_for_template['appointment'] 中包含 registration_fee_at_order
+$registration_fee_to_display = isset($appointment['registration_fee_at_order']) ? 
+                                number_format((float)$appointment['registration_fee_at_order'], 2) : 
+                                'N/A';
 ?>
 <style>
     body { font-family: 'DejaVu Sans', "SimSun", sans-serif; font-size: 10px; line-height: 1.3; margin:0; padding:0; }
@@ -69,7 +63,7 @@ if (defined('DEFAULT_REGISTRATION_FEE')) {
     
     <hr class="separator">
     
-    <div class="receipt-item"><strong>挂号费:</strong> <span><?php echo $registration_fee_display; ?> 元</span></div>
+    <div class="receipt-item"><strong>挂号费:</strong> <span><?php echo $registration_fee_to_display; // 修正：使用正确的变量名 ?> 元</span></div>
     <div class="receipt-item"><strong>支付状态:</strong> <span><?php echo ($appointment['payment_status'] === 'paid') ? '已支付' : '待支付'; ?></span></div>
     
     <hr class="separator">

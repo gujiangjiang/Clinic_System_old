@@ -1,7 +1,8 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本22 - 实现挂号成功后自动打印凭条)
+// 描述: 挂号收费主界面 (版本24 - 确保显示后清除所有一次性会话消息)
 
+// 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
 $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
 $id_card_to_autofill_from_session = $_SESSION['id_card_to_autofill_on_new'] ?? null;
@@ -10,38 +11,24 @@ $appointment_success_message_from_session = $_SESSION['appointment_success_messa
 $appointment_error_message_from_session = $_SESSION['appointment_error_message'] ?? null;
 $appointment_for_payment_confirmation_from_session = $_SESSION['appointment_for_payment_confirmation'] ?? null;
 
-// 新增：检查是否有需要自动打印的挂号单ID
 $auto_print_receipt_id = $_SESSION['auto_print_receipt_id'] ?? null;
-if ($auto_print_receipt_id) {
-    unset($_SESSION['auto_print_receipt_id']); // 使用后立即清除
-}
+// 注意：auto_print_receipt_id 在JS中使用后才应该被JS通过AJAX或特定机制清除，
+// 或者在下一次非打印相关的页面加载时由PHP清除。
+// 这里暂时不在PHP中立即清除它，因为JS可能还需要它。
 
 // 初始化表单字段的变量
-$patient_id_val = '';
-$patient_uid_val = ''; 
-$id_card_val = ''; 
-$name_val = '';
-$date_of_birth_val = ''; // 新增：出生日期
-$age_display_val = '';   // 新增：用于显示计算出的年龄
-$gender_val = '';
-$ethnicity_val = ''; 
-$fee_category_val = ''; 
-$address_val = '';
-$marital_status_val = '';
-$phone_number_val = '';
-$occupation_val = ''; 
-$work_unit_val = '';
-$id_card_search_val = ''; 
-$selected_department_id = null;
+$patient_id_val = ''; $patient_uid_val = ''; $id_card_val = ''; $name_val = ''; $date_of_birth_val = ''; 
+$age_display_val = ''; $gender_val = ''; $ethnicity_val = ''; $fee_category_val = ''; $address_val = ''; 
+$marital_status_val = ''; $phone_number_val = ''; $occupation_val = ''; $work_unit_val = ''; 
+$id_card_search_val = ''; $selected_department_id = null;
 
-// 填充逻辑
+// 填充逻辑 (与v23版本相同)
 if ($patient_data_from_search) {
     $patient_id_val = $patient_data_from_search['id'] ?? '';
     $patient_uid_val = $patient_data_from_search['patient_uid'] ?? ''; 
     $id_card_val = $patient_data_from_search['id_card_number'] ?? '';
     $name_val = $patient_data_from_search['name'] ?? '';
-    $date_of_birth_val = $patient_data_from_search['date_of_birth'] ?? ''; // 获取出生日期
-    // 年龄将由JS根据出生日期或身份证计算
+    $date_of_birth_val = $patient_data_from_search['date_of_birth'] ?? ''; 
     $gender_val = $patient_data_from_search['gender'] ?? '';
     $ethnicity_val = $patient_data_from_search['ethnicity'] ?? ''; 
     $fee_category_val = $patient_data_from_search['fee_category'] ?? ''; 
@@ -55,9 +42,8 @@ if ($patient_data_from_search) {
     $patient_id_val = $form_input_from_session['patient_id'] ?? ''; 
     $id_card_val = $form_input_from_session['id_card_number'] ?? '';
     $name_val = $form_input_from_session['name'] ?? '';
-    $date_of_birth_val = $form_input_from_session['date_of_birth'] ?? ''; // 回填出生日期
-    // 年龄回填（如果之前有计算或输入）
-    $age_display_val = $form_input_from_session['age_display'] ?? ''; // 假设JS会把计算的年龄也放到这里
+    $date_of_birth_val = $form_input_from_session['date_of_birth'] ?? ''; 
+    $age_display_val = $form_input_from_session['age_display'] ?? ''; 
     $gender_val = $form_input_from_session['gender'] ?? '';
     $ethnicity_val = $form_input_from_session['ethnicity'] ?? ''; 
     $fee_category_val = $form_input_from_session['fee_category'] ?? ''; 
@@ -71,12 +57,16 @@ if ($patient_data_from_search) {
 } elseif ($id_card_to_autofill_from_session) { 
     $id_card_val = $id_card_to_autofill_from_session;
     $id_card_search_val = $id_card_to_autofill_from_session; 
-    // 如果有身份证号，JS会在DOMContentLoaded时自动填充出生日期和年龄
 } else {
     $id_card_search_val = $_GET['id_card_number_search'] ?? '';
 }
 
-unset($_SESSION['form_input_data'], $_SESSION['searched_patient_data'], $_SESSION['id_card_to_autofill_on_new']);
+// 清除一次性的表单回填和搜索相关会话数据
+unset($_SESSION['form_input_data']);
+// searched_patient_data 和 id_card_to_autofill_on_new 应该在它们被使用后（即上述填充逻辑后）清除
+if ($patient_data_from_search) unset($_SESSION['searched_patient_data']);
+if ($id_card_to_autofill_from_session) unset($_SESSION['id_card_to_autofill_on_new']);
+
 
 $departments_from_php = $departments ?? []; 
 $ethnicities = $ethnicities ?? [];
@@ -110,16 +100,17 @@ if (!empty($departments_from_php)) {
             <div class="message <?php echo $search_message_from_session['type'] === 'error' ? 'error-message' : ($search_message_from_session['type'] === 'success' ? 'success-message' : 'info-message'); ?>" style="margin-top:10px;">
                 <?php echo htmlspecialchars($search_message_from_session['text']); ?>
             </div>
-            <?php unset($_SESSION['patient_search_message']); ?>
+            <?php unset($_SESSION['patient_search_message']); // 显示后立即清除 ?>
         <?php endif; ?>
     </fieldset>
 
     <?php if (isset($appointment_success_message_from_session)): ?>
-        <div class="message success-message"><?php echo $appointment_success_message_from_session; ?></div>
-        <?php // unset($_SESSION['appointment_success_message']); // 成功消息在JS自动打印后可能仍需保留一会儿，或由JS清除 ?>
+        <div class="message success-message"><?php echo $appointment_success_message_from_session; // 成功消息可能包含HTML，所以不使用htmlspecialchars ?></div>
+        <?php unset($_SESSION['appointment_success_message']); // 关键修复：显示后立即清除 ?>
     <?php endif; ?>
     <?php if (isset($appointment_error_message_from_session)): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); unset($_SESSION['appointment_error_message']); ?></div>
+        <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); ?></div>
+        <?php unset($_SESSION['appointment_error_message']); // 关键修复：显示后立即清除 ?>
     <?php endif; ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form" id="patientRegistrationForm">
@@ -249,11 +240,12 @@ if (!empty($departments_from_php)) {
            (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['outpatient_id']); ?></strong>) 
            已提交挂号，状态：等待缴费。
         </p>
+        <p><strong>应缴挂号费: <?php echo isset($appointment_for_payment_confirmation_from_session['registration_fee']) ? number_format((float)$appointment_for_payment_confirmation_from_session['registration_fee'], 2) : 'N/A'; ?> 元</strong></p>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" class="form-inline">
             <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认挂号费已缴</button>
         </form>
-        <?php unset($_SESSION['appointment_for_payment_confirmation']); ?>
+        <?php unset($_SESSION['appointment_for_payment_confirmation']); // 缴费确认信息显示后也应清除 ?>
     </fieldset>
     <?php endif; ?>
 

@@ -1,19 +1,8 @@
 <?php
 // 文件路径: app/views/admin/department_form_view.php
-// 描述: 添加或编辑科室的表单视图 (版本4 - 修正编辑模式检测以确保正确的页面标题)
+// 描述: 添加或编辑科室的表单视图 (版本4 - 添加挂号费输入框)
 
-// 由 AdminController 加载
-// 控制器应传递: 
-// $page_title (控制器会明确设置这个标题)
-// $department (用于编辑模式，包含科室信息)
-// $is_edit_mode (布尔值，指示是否为编辑模式 - 视图将优先使用基于 $department 的判断)
-
-// 关键修复：更可靠地判断是否为编辑模式，基于 $department 是否被传递并包含ID
-// 即使控制器没有传递 $is_edit_mode，只要 $department['id'] 存在，就认为是编辑模式。
-// 如果控制器传递了 $is_edit_mode，下面的 ?? false 仍然会作为后备。
-$_is_edit_mode_from_controller = $is_edit_mode ?? false; // 先获取控制器可能传递的值
-$is_edit_mode = (isset($department['id']) && !empty($department['id'])) ? true : $_is_edit_mode_from_controller;
-
+$is_edit_mode = $is_edit_mode ?? false; 
 
 $form_action_url = $is_edit_mode ?
     APP_BASE_URL . 'index.php?page=admin_update_department_action&id=' . htmlspecialchars($department['id'] ?? '') :
@@ -22,14 +11,12 @@ $form_action_url = $is_edit_mode ?
 $form_data = $_SESSION['form_input_data'] ?? [];
 unset($_SESSION['form_input_data']); 
 
-// 页面标题逻辑：如果控制器设置了 $page_title，则使用它；
-// 否则，根据 $is_edit_mode（现在更可靠）来决定是“编辑科室”还是“添加新科室”。
 $final_page_title = $page_title ?? ($is_edit_mode ? ('编辑科室' . (isset($department['name']) ? ': ' . htmlspecialchars($department['name']) : '')) : '添加新科室');
-
 
 $current_name = htmlspecialchars($form_data['name'] ?? ($department['name'] ?? ''));
 $current_description = htmlspecialchars($form_data['description'] ?? ($department['description'] ?? ''));
 $current_type = $form_data['type'] ?? ($department['type'] ?? 'outpatient'); 
+$current_registration_fee = htmlspecialchars($form_data['registration_fee'] ?? (isset($department['registration_fee']) ? number_format($department['registration_fee'], 2, '.', '') : '0.00'));
 $current_is_active = isset($form_data['is_active_submitted']) ? 
                         (isset($form_data['is_active']) ? true : false) : 
                         ($is_edit_mode ? (bool)($department['is_active'] ?? true) : true);
@@ -63,6 +50,11 @@ $department_types = [
                     </option>
                 <?php endforeach; ?>
             </select>
+        </div>
+
+        <div class="form-group">
+            <label for="registration_fee">挂号费 (元) <span class="required">*</span></label>
+            <input type="number" id="registration_fee" name="registration_fee" value="<?php echo $current_registration_fee; ?>" required step="0.01" min="0" class="form-control">
         </div>
 
         <div class="form-group">
