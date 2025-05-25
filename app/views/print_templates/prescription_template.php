@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/print_templates/prescription_template.php
-// 描述: 处方单打印模板 (版本2 - 添加出生日期)
+// 描述: 处方单打印模板 (版本3 - 正确显示临床诊断)
 
 $prescription = $data_for_template['prescription'] ?? null;
 $appointment = $data_for_template['appointment'] ?? null; 
@@ -9,7 +9,6 @@ $current_print_time = $data_for_template['current_date_time_for_print'] ?? date(
 
 if (!$prescription || empty($prescription['details'])) { echo "<p>错误：无法加载处方信息或处方明细为空。</p>"; return; }
 
-// 患者信息优先从 $appointment 获取，如果 $appointment 不存在，再尝试从 $prescription 中获取
 $patient_name_display = htmlspecialchars($appointment['patient_name'] ?? ($prescription['patient_name'] ?? ''));
 $patient_gender_display_key = $appointment['patient_gender'] ?? ($prescription['patient_gender'] ?? '');
 $patient_age_display = htmlspecialchars($appointment['patient_age'] ?? ($prescription['patient_age'] ?? ''));
@@ -20,7 +19,7 @@ $department_type = $appointment['department_type'] ?? 'outpatient';
 
 // 获取并格式化出生日期
 $date_of_birth_display = '未提供';
-$dob_source = $appointment['date_of_birth'] ?? ($prescription['date_of_birth'] ?? null); // 优先用预约中的，其次用处方中可能有的
+$dob_source = $appointment['date_of_birth'] ?? ($prescription['date_of_birth'] ?? null); 
 $id_card_source = $appointment['id_card_number'] ?? ($prescription['id_card_number'] ?? null);
 
 if (!empty($dob_source) && $dob_source !== '0000-00-00') {
@@ -33,13 +32,13 @@ if (!empty($dob_source) && $dob_source !== '0000-00-00') {
 }
 
 $qr_code_data_uri = null; 
-// if ($patient_uid_display !== 'N/A' && function_exists('generateQrCodeDataUri')) {
-//    $qr_code_data_uri = generateQrCodeDataUri((string)$patient_uid_display, 70); 
-// }
 
 $prescription_title = ($department_type === 'emergency') ? '急诊处方' : '门诊处方';
 $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$patient_gender_display_key] ?? $patient_gender_display_key;
+
+// 临床诊断现在应该由 print_handler.php 正确填充到 $prescription['clinical_diagnosis']
+$clinical_diagnosis_display = htmlspecialchars($prescription['clinical_diagnosis'] ?? '见病历');
 
 ?>
 <style>
@@ -75,10 +74,11 @@ $patient_gender_display = $gender_map_display[$patient_gender_display_key] ?? $p
         <div><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
         <div><strong>年龄:</strong> <?php echo $patient_age_display; ?> 岁</div>
         <div><strong>患者ID:</strong> <?php echo $patient_uid_display; ?></div>
-        <div><strong>出生日期:</strong> <?php echo $date_of_birth_display; ?></div> <div><strong>门诊/住院号:</strong> <?php echo $outpatient_id_display; ?></div>
+        <div><strong>出生日期:</strong> <?php echo $date_of_birth_display; ?></div>
+        <div><strong>门诊/住院号:</strong> <?php echo $outpatient_id_display; ?></div>
         <div><strong>科别:</strong> <?php echo $department_name_display; ?></div>
         <div><strong>处方日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($prescription['created_at'], null, 'Y-m-d')); ?></div>
-        <div style="grid-column: span 2;"><strong>临床诊断:</strong> <?php echo htmlspecialchars($prescription['clinical_diagnosis'] ?? '见病历'); ?></div>
+        <div style="grid-column: span 2;"><strong>临床诊断:</strong> <?php echo $clinical_diagnosis_display; // 显示处理后的临床诊断 ?></div>
     </div>
 
     <div class="rp-header">R<sub>P</sub></div>

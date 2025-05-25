@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/print_handler.php
-// 描述: 统一的打印请求处理入口 (版本7 - 引入validation_helper.php)
+// 描述: 统一的打印请求处理入口 (版本8 - 修正处方单打印时的临床诊断获取)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -110,33 +110,38 @@ try {
             if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
                 die("处方打印功能所需组件 (getPrescriptionByIdWithDetailsAndPatient) 未找到。");
             }
-            $prescription_details = getPrescriptionByIdWithDetailsAndPatient($pdo, $record_id);
-            if (!$prescription_details) die("找不到处方记录 (ID: {$record_id})。");
+            $prescription_data = getPrescriptionByIdWithDetailsAndPatient($pdo, $record_id); // 函数名修正
+            if (!$prescription_data) die("找不到处方记录 (ID: {$record_id})。");
             
             // 确保患者信息和预约信息完整
-            if (isset($prescription_details['patient_id']) && function_exists('getPatientById')) {
-                 $patient_for_presc = getPatientById($pdo, $prescription_details['patient_id']);
-                 $prescription_details['patient_uid'] = $patient_for_presc['patient_uid'] ?? ($prescription_details['patient_uid'] ?? 'N/A');
-                 $prescription_details['patient_name'] = $prescription_details['patient_name'] ?? $patient_for_presc['name'];
-                 $prescription_details['patient_gender'] = $prescription_details['patient_gender'] ?? $patient_for_presc['gender'];
-                 $prescription_details['patient_age'] = $prescription_details['patient_age'] ?? $patient_for_presc['age'];
-                 // 确保从 patient 表获取最新的 date_of_birth
-                 $prescription_details['date_of_birth'] = $patient_for_presc['date_of_birth'] ?? ($prescription_details['date_of_birth'] ?? null);
-
+            if (isset($prescription_data['patient_id']) && function_exists('getPatientById')) {
+                 $patient_for_presc = getPatientById($pdo, $prescription_data['patient_id']);
+                 $prescription_data['patient_uid'] = $patient_for_presc['patient_uid'] ?? ($prescription_data['patient_uid'] ?? 'N/A');
+                 $prescription_data['patient_name'] = $prescription_data['patient_name'] ?? $patient_for_presc['name'];
+                 $prescription_data['patient_gender'] = $prescription_data['patient_gender'] ?? $patient_for_presc['gender'];
+                 $prescription_data['patient_age'] = $prescription_data['patient_age'] ?? $patient_for_presc['age'];
+                 $prescription_data['date_of_birth'] = $patient_for_presc['date_of_birth'] ?? ($prescription_data['date_of_birth'] ?? null);
             }
-
-            $data_for_template['prescription'] = $prescription_details;
             
-            if (isset($prescription_details['appointment_id'])) {
-                 $appt_for_presc = getAppointmentDetailsByIdWithPatient($pdo, $prescription_details['appointment_id']);
-                 if ($appt_for_presc && isset($appt_for_presc['department_id']) && function_exists('getDepartmentById')) {
-                     $dept_info_for_presc = getDepartmentById($pdo, $appt_for_presc['department_id']);
-                     $appt_for_presc['department_type'] = $dept_info_for_presc['type'] ?? 'outpatient';
-                 }
-                 $data_for_template['appointment'] = $appt_for_presc;
+            $data_for_template['prescription'] = $prescription_data; // 使用 $prescription_data
+            
+            if (isset($prescription_data['appointment_id'])) {
+                 $appt_for_presc = getAppointmentDetailsByIdWithPatient($pdo, $prescription_data['appointment_id']);
+                 if ($appt_for_presc) { // 确保 $appt_for_presc 获取成功
+                     if (isset($appt_for_presc['department_id']) && function_exists('getDepartmentById')) {
+                         $dept_info_for_presc = getDepartmentById($pdo, $appt_for_presc['department_id']);
+                         $appt_for_presc['department_type'] = $dept_info_for_presc['type'] ?? 'outpatient';
+                     }
+                     $data_for_template['appointment'] = $appt_for_presc; // 将预约信息存入data_for_template
 
-                 $mr_for_presc = getMedicalRecordByAppointmentId($pdo, $prescription_details['appointment_id']);
-                 $data_for_template['prescription']['clinical_diagnosis'] = $mr_for_presc['preliminary_diagnosis_text'] ?? ($prescription_details['clinical_diagnosis'] ?? '见病历');
+                     // 从关联的病历中获取临床诊断
+                     $mr_for_presc = getMedicalRecordByAppointmentId($pdo, $prescription_data['appointment_id']);
+                     if ($mr_for_presc && !empty($mr_for_presc['preliminary_diagnosis_text'])) {
+                        $data_for_template['prescription']['clinical_diagnosis'] = $mr_for_presc['preliminary_diagnosis_text'];
+                     } else {
+                        $data_for_template['prescription']['clinical_diagnosis'] = $prescription_data['clinical_diagnosis'] ?? '见病历';
+                     }
+                 }
             }
             $page_title_for_print = '处方单_' . $record_id;
             require __DIR__ . '/../app/views/print_templates/prescription_template.php';
