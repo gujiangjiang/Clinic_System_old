@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本24 - 确保显示后清除所有一次性会话消息)
+// 描述: 挂号收费主界面 (版本25 - 显示就诊序号)
 
 // 从会话中获取可能由控制器设置的数据
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
@@ -237,7 +237,11 @@ if (!empty($departments_from_php)) {
            <?php if (!empty($appointment_for_payment_confirmation_from_session['patient_uid'])): ?>
                (患者ID: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['patient_uid']); ?></strong>)
            <?php endif; ?>
-           (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['outpatient_id']); ?></strong>) 
+           (门诊号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['outpatient_id']); ?></strong>)
+           <?php // 新增：显示就诊序号
+           if (!empty($appointment_for_payment_confirmation_from_session['department_visit_sequence'])): ?>
+               (本科室就诊序号: <strong><?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['department_visit_sequence']); ?></strong>)
+           <?php endif; ?>
            已提交挂号，状态：等待缴费。
         </p>
         <p><strong>应缴挂号费: <?php echo isset($appointment_for_payment_confirmation_from_session['registration_fee']) ? number_format((float)$appointment_for_payment_confirmation_from_session['registration_fee'], 2) : 'N/A'; ?> 元</strong></p>
@@ -245,7 +249,7 @@ if (!empty($departments_from_php)) {
             <input type="hidden" name="appointment_id_for_payment" value="<?php echo htmlspecialchars($appointment_for_payment_confirmation_from_session['appointment_id']); ?>">
             <button type="submit" class="btn btn-primary">确认挂号费已缴</button>
         </form>
-        <?php unset($_SESSION['appointment_for_payment_confirmation']); // 缴费确认信息显示后也应清除 ?>
+        <?php unset($_SESSION['appointment_for_payment_confirmation']); ?>
     </fieldset>
     <?php endif; ?>
 

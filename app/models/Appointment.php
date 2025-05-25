@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本28 - 确保 getAppointmentDetailsByIdWithPatient 返回挂号费)
+// 描述: 挂号/就诊记录模型 (版本29 - 生成并存储科室当日就诊序号)
 
 /**
  * 生成新的门诊号。
@@ -60,6 +60,31 @@ function checkExistingAppointmentToday(PDO $pdo, string $idCardNumber, int $depa
     }
 }
 
+/**
+ * 为指定科室和日期生成下一个三位数的就诊序号。
+ * @param PDO $pdo
+ * @param int $departmentId 科室ID。
+ * @param string $date 日期，格式 'Y-m-d'。
+ * @return string 返回补零的三位数字符串，例如 "001", "012"。
+ */
+function getNextDepartmentDailySequence(PDO $pdo, int $departmentId, string $date): string {
+    try {
+        $stmt = $pdo->prepare("SELECT MAX(CAST(department_visit_sequence AS INTEGER)) 
+                               FROM appointments 
+                               WHERE department_id = :department_id 
+                                 AND appointment_date = :appointment_date");
+        $stmt->execute([':department_id' => $departmentId, ':appointment_date' => $date]);
+        $max_sequence = $stmt->fetchColumn();
+        
+        $new_sequence_num = ($max_sequence === null || $max_sequence === false) ? 1 : (int)$max_sequence + 1;
+        
+        return str_pad((string)$new_sequence_num, 3, '0', STR_PAD_LEFT);
+    } catch (PDOException $e) {
+        error_log("生成科室当日就诊序号失败 (科室ID: {$departmentId}, 日期: {$date}): " . $e->getMessage());
+        // 发生错误时，可以返回一个默认值或抛出异常，这里返回 "000" 以示错误
+        return "000"; 
+    }
+}
 
 /**
  * 创建新的挂号记录。
@@ -84,10 +109,22 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
         $appointment_date = date('Y-m-d'); 
 
+        // 生成科室当日就诊序号
+        $department_visit_sequence = getNextDepartmentDailySequence($pdo, (int)$appointmentData['department_id'], $appointment_date);
+        if ($department_visit_sequence === "000") { // 假设 "000" 表示生成失败
+            throw new Exception("无法生成科室就诊序号。");
+        }
+
         $sql = "INSERT INTO appointments 
-                    (patient_id, department_id, appointment_date, outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, registered_by_user_id, status, payment_status, registration_fee_at_order)
+                    (patient_id, department_id, appointment_date, 
+                     outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, 
+                     department_visit_sequence, -- 新增字段
+                     registered_by_user_id, status, payment_status, registration_fee_at_order)
                 VALUES 
-                    (:patient_id, :department_id, :appointment_date, :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, :registered_by_user_id, :status, :payment_status, :registration_fee_at_order)";
+                    (:patient_id, :department_id, :appointment_date, 
+                     :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, 
+                     :department_visit_sequence, -- 新增绑定
+                     :registered_by_user_id, :status, :payment_status, :registration_fee_at_order)";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
@@ -97,16 +134,18 @@ function createAppointment(PDO $pdo, array $appointmentData) {
             ':outpatient_id_prefix' => $outpatient_id_prefix,
             ':outpatient_id_sequence' => $outpatient_id_sequence,
             ':full_outpatient_id' => $full_outpatient_id,
+            ':department_visit_sequence' => $department_visit_sequence, // 保存序号
             ':registered_by_user_id' => (int)$appointmentData['registered_by_user_id'],
             ':status' => 'pending_payment', 
             ':payment_status' => 'pending',
-            ':registration_fee_at_order' => (float)$appointmentData['registration_fee'] // 保存挂号时的费用
+            ':registration_fee_at_order' => (float)$appointmentData['registration_fee']
         ]);
         $lastId = $pdo->lastInsertId();
         if ($lastId && $lastId !== "0") {
             return [
                 'id' => $lastId,
                 'full_outpatient_id' => $full_outpatient_id,
+                'department_visit_sequence' => $department_visit_sequence, // 返回序号
                 'patient_id' => $appointmentData['patient_id'],
                 'department_id' => $appointmentData['department_id'],
                 'status' => 'pending_payment',
@@ -976,10 +1015,10 @@ function getAppointmentByOutpatientId(PDO $pdo, string $outpatientId) {
 }
 
 /**
- * 获取指定科室下特定状态的当天患者列表。
+ * 获取指定科室和状态的当日患者列表。
  * @param PDO $pdo
  * @param int $departmentId
- * @param array $statuses 要查询的预约状态数组
+ * @param array $statuses
  * @return array
  */
 function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $statuses): array {
@@ -989,30 +1028,15 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
     try {
         $status_placeholders = implode(',', array_fill(0, count($statuses), '?'));
         $today_date = date('Y-m-d');
-
-        $sql = "SELECT 
-                    a.id as appointment_id, 
-                    a.full_outpatient_id,
-                    a.appointment_date,
-                    a.created_at as registration_time,
-                    a.status as appointment_status, 
-                    p.id as patient_id,
-                    p.name as patient_name,
-                    p.age as patient_age,
-                    p.gender as patient_gender,
-                    p.id_card_number as patient_id_card
-                FROM appointments a
-                JOIN patients p ON a.patient_id = p.id
-                WHERE a.department_id = ?
-                  AND a.appointment_date = ? 
-                  AND a.status IN ({$status_placeholders})
-                ORDER BY CASE a.status 
-                            WHEN 'in_consultation' THEN 1
-                            WHEN 'awaiting_consultation' THEN 2
-                            WHEN 'consultation_completed' THEN 3
-                            ELSE 4 
-                         END, a.created_at ASC"; 
-
+        $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.appointment_date, 
+                       a.created_at as registration_time, a.status as appointment_status, 
+                       a.department_visit_sequence, -- 新增查询 department_visit_sequence
+                       p.id as patient_id, p.patient_uid, p.name as patient_name, p.age as patient_age, 
+                       p.gender as patient_gender, p.id_card_number as patient_id_card 
+                FROM appointments a 
+                JOIN patients p ON a.patient_id = p.id 
+                WHERE a.department_id = ? AND a.appointment_date = ? AND a.status IN ({$status_placeholders}) 
+                ORDER BY CAST(a.department_visit_sequence AS INTEGER) ASC, a.created_at ASC"; // 按就诊序号排序
         $params = array_merge([$departmentId, $today_date], $statuses);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -1033,7 +1057,7 @@ function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
                        a.payment_status, a.appointment_date, a.department_id, a.patient_id,
-                       a.created_at, a.registration_fee_at_order, -- 确保查询挂号时的费用
+                       a.created_at, a.registration_fee_at_order, a.department_visit_sequence, -- 新增查询 department_visit_sequence
                        p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
                        p.id_card_number, p.phone_number, p.address, p.patient_uid, p.date_of_birth, p.ethnicity, p.fee_category, p.occupation, p.marital_status,
                        d.name as department_name, d.type as department_type 

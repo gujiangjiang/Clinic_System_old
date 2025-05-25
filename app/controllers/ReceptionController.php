@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本28 - 完整代码，中文注释)
+// 描述: 挂号收费模块的控制器 (版本29 - 在成功消息中添加就诊序号)
 
 require_once __DIR__ . '/../models/Patient.php';       // 患者模型
 require_once __DIR__ . '/../models/Department.php';    // 科室模型
@@ -295,16 +295,22 @@ function reception_process_registration(PDO $pdo): void {
             'registered_by_user_id' => get_current_user_id() ?? 0, // 获取当前操作员ID
             'registration_fee' => $department_registration_fee // 传入科室特定的挂号费
         ];
-        $new_appointment_details = createAppointment($pdo, $appointmentData); // 创建挂号记录
+        // createAppointment 现在会返回 department_visit_sequence
+        $new_appointment_details = createAppointment($pdo, $appointmentData); 
 
         if ($new_appointment_details && isset($new_appointment_details['id']) && isset($new_appointment_details['full_outpatient_id'])) {
-            $pdo->commit(); // 提交事务
-            // 设置成功消息和待缴费确认信息
+            $pdo->commit(); 
+            
             $success_msg = "患者 " . htmlspecialchars($name) . " 挂号成功！";
             if ($current_patient_uid) {
                 $success_msg .= " 患者ID: " . htmlspecialchars($current_patient_uid) . "。";
             }
-            $success_msg .= " 门诊号: " . htmlspecialchars($new_appointment_details['full_outpatient_id']) . "。请提示患者等待缴费。";
+            $success_msg .= " 门诊号: " . htmlspecialchars($new_appointment_details['full_outpatient_id']) . "。";
+            // 新增：在成功消息中添加就诊序号
+            if (isset($new_appointment_details['department_visit_sequence'])) {
+                $success_msg .= " 就诊序号: " . htmlspecialchars($new_appointment_details['department_visit_sequence']) . "。";
+            }
+            $success_msg .= " 请提示患者等待缴费。";
             $_SESSION['appointment_success_message'] = $success_msg;
             
             $_SESSION['appointment_for_payment_confirmation'] = [
@@ -312,9 +318,10 @@ function reception_process_registration(PDO $pdo): void {
                 'patient_name' => $name,
                 'outpatient_id' => $new_appointment_details['full_outpatient_id'],
                 'patient_uid' => $current_patient_uid, 
-                'registration_fee' => $department_registration_fee // 将挂号费也存入会话，供缴费确认部分显示
+                'registration_fee' => $department_registration_fee,
+                'department_visit_sequence' => $new_appointment_details['department_visit_sequence'] ?? null // 新增
             ];
-            unset($_SESSION['form_input_data']); // 清除表单回填数据
+            unset($_SESSION['form_input_data']); 
         } else {
             throw new Exception("创建挂号记录失败或未能返回必要的挂号信息。");
         }

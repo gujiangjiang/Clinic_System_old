@@ -24,9 +24,11 @@ if (!empty($appointment['date_of_birth']) && $appointment['date_of_birth'] !== '
 
 // 从 $appointment 数组中获取挂号时的实际费用
 // 确保 print_handler.php 传递过来的 $data_for_template['appointment'] 中包含 registration_fee_at_order
-$registration_fee_to_display = isset($appointment['registration_fee_at_order']) ? 
-                                number_format((float)$appointment['registration_fee_at_order'], 2) : 
-                                'N/A';
+$registration_fee_to_display = isset($appointment['registration_fee_at_order']) ? number_format((float)$appointment['registration_fee_at_order'], 2) : 'N/A';
+
+// 获取科室就诊序号
+$department_visit_sequence_display = htmlspecialchars($appointment['department_visit_sequence'] ?? 'N/A');
+
 ?>
 <style>
     body { font-family: 'DejaVu Sans', "SimSun", sans-serif; font-size: 10px; line-height: 1.3; margin:0; padding:0; }
@@ -49,7 +51,7 @@ $registration_fee_to_display = isset($appointment['registration_fee_at_order']) 
             <p><?php echo htmlspecialchars($hospital_settings['hospital_secondary_name']); ?></p>
         <?php endif; ?>
     </div>
-
+    <hr class="separator">
     <div class="receipt-item"><strong>患者姓名:</strong> <span><?php echo htmlspecialchars($appointment['patient_name']); ?></span></div>
     <div class="receipt-item"><strong>患者ID:</strong> <span><?php echo htmlspecialchars($appointment['patient_uid'] ?? 'N/A'); ?></span></div>
     <div class="receipt-item"><strong>门诊号:</strong> <span><?php echo htmlspecialchars($appointment['full_outpatient_id']); ?></span></div>
@@ -57,6 +59,7 @@ $registration_fee_to_display = isset($appointment['registration_fee_at_order']) 
     <div class="receipt-item"><strong>出生日期:</strong> <span><?php echo $date_of_birth_display; ?></span></div>
     <div class="receipt-item"><strong>年龄:</strong> <span><?php echo htmlspecialchars($appointment['patient_age']); ?> 岁</span></div>
     <div class="receipt-item"><strong>挂号科室:</strong> <span><?php echo htmlspecialchars($appointment['department_name']); ?></span></div>
+    <div class="receipt-item"><strong>就诊序号:</strong> <span><?php echo $department_visit_sequence_display; ?></span></div>
     <div class="receipt-item"><strong>就诊日期:</strong> <span><?php echo htmlspecialchars($appointment['appointment_date']); ?></span></div>
     <div class="receipt-item"><strong>挂号时间:</strong> <span><?php echo htmlspecialchars(format_datetime_for_display($appointment['created_at'] ?? '', null, 'Y-m-d H:i')); ?></span></div>
     <div class="receipt-item"><strong>费用类别:</strong> <span><?php echo htmlspecialchars($appointment['fee_category'] ?? '未指定'); ?></span></div>

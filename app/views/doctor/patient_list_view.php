@@ -1,11 +1,13 @@
 <?php
 // 文件路径: app/views/doctor/patient_list_view.php
 // 描述: 医生工作站 - 患者列表视图 (版本2 - 添加状态筛选)
+// 基于版本2，仅添加就诊序号列
 
 // 由 DoctorController 中的 doctor_patient_list 函数加载
 // $page_title, $patients_awaiting (或 $patients_for_doctor), 
 // $current_department_name, $current_department_id,
 // $status_filter_param (当前激活的筛选器) 由控制器传递
+// 确保 $patients_awaiting 数组中的每个元素都包含 'department_visit_sequence'
 
 $gender_map = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $current_filter = $status_filter_param ?? 'pending'; // 默认筛选 "未诊"
@@ -58,7 +60,7 @@ $status_filters = [
                 <thead>
                     <tr>
                         <th>序号</th>
-                        <th>门诊号</th>
+                        <th>就诊序号</th> <th>门诊号</th>
                         <th>姓名</th>
                         <th>性别</th>
                         <th>年龄</th>
@@ -71,7 +73,7 @@ $status_filters = [
                     <?php foreach ($patients_awaiting as $index => $patient_appt): ?>
                         <tr>
                             <td><?php echo $index + 1; ?></td>
-                            <td><?php echo htmlspecialchars($patient_appt['full_outpatient_id']); ?></td>
+                            <td><?php echo htmlspecialchars($patient_appt['department_visit_sequence'] ?? 'N/A'); ?></td> <td><?php echo htmlspecialchars($patient_appt['full_outpatient_id']); ?></td>
                             <td><?php echo htmlspecialchars($patient_appt['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map[$patient_appt['patient_gender']] ?? $patient_appt['patient_gender']); ?></td>
                             <td><?php echo htmlspecialchars($patient_appt['patient_age']); ?></td>
