@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/register_view.php
-// 描述: 挂号收费主界面 (版本21 - 修正科室列表初始显示逻辑)
+// 描述: 挂号收费主界面 (版本22 - 实现挂号成功后自动打印凭条)
 
 $form_input_from_session = $_SESSION['form_input_data'] ?? []; 
 $patient_data_from_search = $_SESSION['searched_patient_data'] ?? null;
@@ -9,6 +9,12 @@ $search_message_from_session = $_SESSION['patient_search_message'] ?? null;
 $appointment_success_message_from_session = $_SESSION['appointment_success_message'] ?? null;
 $appointment_error_message_from_session = $_SESSION['appointment_error_message'] ?? null;
 $appointment_for_payment_confirmation_from_session = $_SESSION['appointment_for_payment_confirmation'] ?? null;
+
+// 新增：检查是否有需要自动打印的挂号单ID
+$auto_print_receipt_id = $_SESSION['auto_print_receipt_id'] ?? null;
+if ($auto_print_receipt_id) {
+    unset($_SESSION['auto_print_receipt_id']); // 使用后立即清除
+}
 
 // 初始化表单字段的变量
 $patient_id_val = '';
@@ -110,11 +116,10 @@ if (!empty($departments_from_php)) {
 
     <?php if (isset($appointment_success_message_from_session)): ?>
         <div class="message success-message"><?php echo $appointment_success_message_from_session; ?></div>
-        <?php unset($_SESSION['appointment_success_message']); ?>
+        <?php // unset($_SESSION['appointment_success_message']); // 成功消息在JS自动打印后可能仍需保留一会儿，或由JS清除 ?>
     <?php endif; ?>
     <?php if (isset($appointment_error_message_from_session)): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); ?></div>
-        <?php unset($_SESSION['appointment_error_message']); ?>
+        <div class="message error-message"><?php echo htmlspecialchars($appointment_error_message_from_session); unset($_SESSION['appointment_error_message']); ?></div>
     <?php endif; ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_registration_action" method="POST" class="form-styled patient-registration-form" id="patientRegistrationForm">
@@ -566,6 +571,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 feeCategorySelect.disabled = false;
             }
         });
+    }
+    // 自动打印挂号凭条逻辑
+    const autoPrintReceiptId = <?php echo json_encode($auto_print_receipt_id); ?>;
+    if (autoPrintReceiptId) {
+        console.log('Attempting to auto-print receipt for appointment ID:', autoPrintReceiptId);
+        const printUrl = `<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=${autoPrintReceiptId}`;
+        // 延迟一点打开，确保会话消息已显示
+        setTimeout(() => {
+            const printWindow = window.open(printUrl, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
+            if (!printWindow) {
+                alert('无法打开打印窗口，请检查浏览器是否阻止了弹出窗口。您可以稍后在挂号列表中补打。');
+            }
+             // 自动打印后，可以考虑移除成功消息，避免用户误以为又操作了一次
+             const successMsgElement = document.querySelector('.message.success-message');
+             if (successMsgElement && successMsgElement.textContent.includes(autoPrintReceiptId)) { // 简单判断是否是相关的成功消息
+                 // successMsgElement.remove(); // 或者只是隐藏
+             }
+        }, 500); // 500毫秒延迟
     }
 });
 </script>

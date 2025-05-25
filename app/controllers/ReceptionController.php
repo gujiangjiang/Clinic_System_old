@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本25 - 实现出生日期输入、年龄自动计算及相关校验)
+// 描述: 挂号收费模块的控制器 (版本26 - 缴费成功后触发打印)
 
 require_once __DIR__ . '/../models/Patient.php';
 require_once __DIR__ . '/../models/Department.php'; 
@@ -309,11 +309,16 @@ function reception_confirm_payment(PDO $pdo): void {
         $appointment_id = (int)$_POST['appointment_id_for_payment'];
         if (function_exists('confirmAppointmentPayment') && confirmAppointmentPayment($pdo, $appointment_id)) {
             $_SESSION['appointment_success_message'] = "挂号单 (ID: " . htmlspecialchars($appointment_id) . ") 缴费已确认！患者可以就诊。";
-            unset($_SESSION['appointment_for_payment_confirmation']); // 缴费成功后，清除这个一次性数据
+            unset($_SESSION['appointment_for_payment_confirmation']); // 清除待确认信息
+            
+            // 新增：设置会话变量以触发打印
+            $_SESSION['auto_print_receipt_id'] = $appointment_id;
+
         } else {
             $_SESSION['appointment_error_message'] = "确认缴费失败。可能已缴费或预约不存在。";
         }
     }
+    // 重定向回挂号页面，JS将检查会话变量并触发打印
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
 }

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/appointment_list_view.php
-// 描述: 挂号记录查询与管理视图 (版本4 - 添加显示患者唯一ID)
+// 描述: 挂号记录查询与管理视图 (版本5 - 添加补打挂号凭条按钮)
 
 // 由 ReceptionController 中的 reception_appointment_list 函数加载
 // 控制器应传递:
@@ -76,7 +76,7 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                     <?php foreach ($appointments as $index => $appt): ?>
                         <tr>
                             <td><?php echo $index + 1; ?></td>
-                            <td><?php echo htmlspecialchars($appt['patient_uid'] ?? 'N/A'); // 显示患者唯一ID ?></td>
+                            <td><?php echo htmlspecialchars($appt['patient_uid'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($appt['full_outpatient_id']); ?></td>
                             <td><?php echo htmlspecialchars($appt['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map_display[$appt['patient_gender']] ?? $appt['patient_gender']); ?></td>
@@ -85,23 +85,30 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                             <td><?php echo htmlspecialchars(format_datetime_for_display($appt['created_at'])); ?></td>
                             <td><span class="status-<?php echo htmlspecialchars($appt['status']); ?>"><?php echo htmlspecialchars($status_map[$appt['status']] ?? $appt['status']); ?></span></td>
                             <td><span class="payment-status-<?php echo htmlspecialchars($appt['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$appt['payment_status']] ?? $appt['payment_status']); ?></span></td>
-                            <td>
+                            <td class="actions-cell">
+                                <?php if ($appt['payment_status'] === 'paid'): // 只有已支付的才允许补打 ?>
+                                    <a href="<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=<?php echo $appt['id']; ?>" 
+                                       target="_blank" 
+                                       class="btn btn-xs btn-outline-info" 
+                                       title="补打挂号凭条">补打凭条</a>
+                                <?php endif; ?>
+
                                 <?php if ($appt['status'] === 'pending_payment' && $appt['payment_status'] === 'pending'): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" style="display:inline;">
+                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" style="display:inline; margin-top: 5px;">
                                         <input type="hidden" name="appointment_id_for_payment" value="<?php echo $appt['id']; ?>">
                                         <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
                                         <button type="submit" class="btn btn-xs btn-success">确认缴费</button>
                                     </form>
                                 <?php endif; ?>
                                 <?php if (in_array($appt['status'], ['pending_payment', 'awaiting_consultation'])): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_cancel_appointment_action" method="POST" style="display:inline;" onsubmit="return confirm('确定取消此挂号吗？');">
+                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_cancel_appointment_action" method="POST" style="display:inline; margin-top: 5px;" onsubmit="return confirm('确定取消此挂号吗？');">
                                         <input type="hidden" name="appointment_id_to_cancel" value="<?php echo $appt['id']; ?>">
                                         <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
                                         <button type="submit" class="btn btn-xs btn-danger">取消挂号</button>
                                     </form>
                                 <?php endif; ?>
                                  <?php if ($appt['payment_status'] === 'paid' && ($appt['status'] === 'cancelled' || $appt['status'] === 'awaiting_consultation') ): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_refund_action" method="POST" style="display:inline; margin-left:5px;" onsubmit="return confirm('确定为此挂号办理退费吗？');">
+                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_refund_action" method="POST" style="display:inline; margin-top: 5px;" onsubmit="return confirm('确定为此挂号办理退费吗？');">
                                         <input type="hidden" name="appointment_id_for_refund" value="<?php echo $appt['id']; ?>">
                                         <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
                                         <button type="submit" class="btn btn-xs btn-warning">退费</button>
@@ -111,7 +118,6 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                                 <?php elseif ($appt['payment_status'] === 'refunded'): ?>
                                      <span class="text-success btn-xs">已退费</span>
                                 <?php endif; ?>
-                                
                             </td>
                         </tr>
                     <?php endforeach; ?>
