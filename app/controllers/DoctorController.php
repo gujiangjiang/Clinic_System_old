@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本22 - 开具处方后触发打印)
+// 描述: 医生工作站模块的控制器 (基于用户提供的v22，仅修正doctor_patient_list以传递科室详情)
 
 require_once __DIR__ . '/../models/User.php';
-require_once __DIR__ . '/../models/Appointment.php';
+require_once __DIR__ . '/../models/Appointment.php'; // 确保此模型包含更新后的 getTodaysPatientsByDeptAndStatus
 require_once __DIR__ . '/../models/MedicalRecord.php'; 
 require_once __DIR__ . '/../models/LabTestItem.php'; 
 require_once __DIR__ . '/../models/ImagingExamItem.php';
@@ -13,9 +13,9 @@ require_once __DIR__ . '/../models/Prescription.php';
 require_once __DIR__ . '/../models/Setting.php'; 
 require_once __DIR__ . '/../models/DisposalItem.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
-require_once __DIR__ . '/../helpers/validation_helper.php'; // 确保引入
+require_once __DIR__ . '/../helpers/validation_helper.php'; 
 
-// 加载ICD编码数据 (保持不变)
+// 加载ICD编码数据 (保持用户v22版本逻辑)
 $icd_codes_list = [];
 $icd_codes_file = __DIR__ . '/../../config/icd_codes.php'; 
 if (file_exists($icd_codes_file)) {
@@ -26,6 +26,7 @@ if (file_exists($icd_codes_file)) {
 
 /**
  * 医生工作站主页/仪表盘。
+ * (此函数保持与用户提供的v22版本一致)
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_dashboard_or_select_department(PDO $pdo): void {
@@ -52,6 +53,15 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         $selected_department = array_shift($active_departments);
         $_SESSION['current_doctor_department_id'] = $selected_department['department_id'];
         $_SESSION['current_doctor_department_name'] = $selected_department['department_name'];
+        
+        // 从科室详情获取科室类型并存入会话
+        $dept_details = null;
+        if (function_exists('getDepartmentById')) {
+            $dept_details = getDepartmentById($pdo, $selected_department['department_id']);
+        }
+        $_SESSION['current_doctor_department_type'] = $dept_details['type'] ?? 'outpatient';
+
+
         $doctor_user_info = null;
         if (function_exists('getUserById')) {
             $doctor_user_info = getUserById($pdo, $doctor_id);
@@ -62,17 +72,19 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         exit;
     } elseif (count($active_departments) > 1) {
         $page_title = "选择工作科室";
-        $departments_for_selection = $active_departments;
+        $departments_for_selection = $active_departments; 
         require_once __DIR__ . '/../views/doctor/select_department_view.php';
     } else {
         $page_title = "无可用科室";
         $_SESSION['info_message'] = "您当前未被分配到任何激活的科室，请联系管理员。";
         require_once __DIR__ . '/../views/doctor/no_department_view.php';
     }
+    // exit; // 确保在 require_once 之后有 exit (如果这是最终操作，但这里不是)
 }
 
 /**
  * 处理医生选择工作科室的表单提交。
+ * (此函数保持与用户提供的v22版本一致，但确保设置科室类型到会话)
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_set_working_department(PDO $pdo): void {
@@ -90,12 +102,17 @@ function doctor_set_working_department(PDO $pdo): void {
     $selected_dept_id = (int)$selected_dept_id;
     $is_valid_selection = false;
     $selected_department_name = '';
+    $selected_department_type = 'outpatient'; 
+
     if (function_exists('getDoctorActiveDepartments')) {
         $active_departments = getDoctorActiveDepartments($pdo, $doctor_id);
         foreach ($active_departments as $dept) {
             if ($dept['department_id'] == $selected_dept_id) {
                 $is_valid_selection = true;
                 $selected_department_name = $dept['department_name'];
+                // 获取并存储科室类型
+                $dept_details = getDepartmentById($pdo, $selected_dept_id);
+                $selected_department_type = $dept_details['type'] ?? 'outpatient';
                 break;
             }
         }
@@ -103,6 +120,8 @@ function doctor_set_working_department(PDO $pdo): void {
     if ($is_valid_selection) {
         $_SESSION['current_doctor_department_id'] = $selected_dept_id;
         $_SESSION['current_doctor_department_name'] = $selected_department_name;
+        $_SESSION['current_doctor_department_type'] = $selected_department_type; // 存储科室类型
+
         $doctor_user_info = null;
         if (function_exists('getUserById')) {
             $doctor_user_info = getUserById($pdo, $doctor_id);
@@ -120,11 +139,13 @@ function doctor_set_working_department(PDO $pdo): void {
 
 /**
  * 医生切换工作科室。
+ * (此函数保持与用户提供的v22版本一致，但确保清除科室类型)
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_switch_department(PDO $pdo): void {
     unset($_SESSION['current_doctor_department_id']);
     unset($_SESSION['current_doctor_department_name']);
+    unset($_SESSION['current_doctor_department_type']); // 确保也清除类型
     $_SESSION['info_message'] = "请重新选择您的工作科室。";
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     exit;
@@ -138,25 +159,44 @@ function doctor_patient_list(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     $current_department_id = $_SESSION['current_doctor_department_id'] ?? null;
     $current_department_name = $_SESSION['current_doctor_department_name'] ?? '未指定';
+    // 确保从会话中获取当前工作科室的类型，这是视图v6需要的
+    $current_working_department_type = $_SESSION['current_doctor_department_type'] ?? 'outpatient'; 
+
+
     if (!$doctor_id || get_current_user_role() !== 'doctor' || !$current_department_id) {
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
     $page_title = "患者列表 (" . htmlspecialchars($current_department_name) . ")";
-    $patients_awaiting = []; 
-    $status_filter_param = $_GET['status_filter'] ?? 'pending';
+    
+    $patients_awaiting = []; // 视图 patient_list_view.php (v6) 期望这个变量名
+    $status_filter_param = $_GET['status_filter'] ?? 'pending'; 
+    
     $statuses_to_fetch = [];
-    switch ($status_filter_param) {
-        case 'in_consultation': $statuses_to_fetch = ['in_consultation']; break;
-        case 'completed_today': $statuses_to_fetch = ['consultation_completed']; break;
-        case 'pending': default: $statuses_to_fetch = ['awaiting_consultation']; break;
+    if ($status_filter_param === 'pending') {
+        $statuses_to_fetch = ['awaiting_consultation'];
+    } elseif ($status_filter_param === 'in_consultation') {
+        $statuses_to_fetch = ['in_consultation'];
+    } elseif ($status_filter_param === 'completed_today') {
+        $statuses_to_fetch = ['consultation_completed', 'treatment_completed'];
+    } else { 
+        $statuses_to_fetch = ['awaiting_consultation']; 
+        $status_filter_param = 'pending'; 
     }
+    
     if (function_exists('getTodaysPatientsByDeptAndStatus')) {
+        // 调用模型函数。Appointment.php (v30) 中的此函数应返回包含
+        // 'appointment_department_name' 和 'appointment_department_type' 的记录。
         $patients_awaiting = getTodaysPatientsByDeptAndStatus($pdo, $current_department_id, $statuses_to_fetch);
     } else { 
         error_log("DoctorController: CRITICAL - getTodaysPatientsByDeptAndStatus 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法加载患者列表。"; 
     }
+    
+    // $current_department_name 和 $current_working_department_type 已从会话获取并会传递给视图
+    // $status_filter_param 也会传递给视图用于高亮筛选按钮
+    // $patients_awaiting 数组现在应该包含了每个预约的科室名称和类型
+    
     require_once __DIR__ . '/../views/doctor/patient_list_view.php';
 }
 

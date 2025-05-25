@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本29 - 在成功消息中添加就诊序号)
+// 描述: 挂号收费模块的控制器 (版本30 - 挂号时传递初始科室信息)
 
 require_once __DIR__ . '/../models/Patient.php';       // 患者模型
 require_once __DIR__ . '/../models/Department.php';    // 科室模型
@@ -204,6 +204,8 @@ function reception_process_registration(PDO $pdo): void {
     
     $selected_department_type = $selected_department_info['type'];
     $department_registration_fee = (float)$selected_department_info['registration_fee'];
+    $initial_department_name_for_appt = $selected_department_info['name']; // 获取首次挂号的科室名称
+    $initial_department_type_for_appt = $selected_department_info['type']; // 获取首次挂号的科室类型
 
     // 门诊科室身份证号必填校验
     if ($selected_department_type === 'outpatient' && empty($id_card_number_input)) {
@@ -293,7 +295,9 @@ function reception_process_registration(PDO $pdo): void {
             'patient_id' => $patient_id,
             'department_id' => $department_id_to_register,
             'registered_by_user_id' => get_current_user_id() ?? 0, // 获取当前操作员ID
-            'registration_fee' => $department_registration_fee // 传入科室特定的挂号费
+            'registration_fee' => $department_registration_fee, // 传入科室特定的挂号费
+            'initial_department_name' => $initial_department_name_for_appt,   // 传递首次挂号科室名称
+            'initial_department_type' => $initial_department_type_for_appt    // 传递首次挂号科室类型
         ];
         // createAppointment 现在会返回 department_visit_sequence
         $new_appointment_details = createAppointment($pdo, $appointmentData); 

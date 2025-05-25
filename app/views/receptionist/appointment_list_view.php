@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/appointment_list_view.php
-// 描述: 挂号记录查询与管理视图 (版本5 - 添加补打挂号凭条按钮)
+// 描述: 挂号记录查询与管理视图 (版本6 - 显示首次挂号的科室信息)
 
 // 由 ReceptionController 中的 reception_appointment_list 函数加载
 // 控制器应传递:
@@ -81,7 +81,15 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                             <td><?php echo htmlspecialchars($appt['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map_display[$appt['patient_gender']] ?? $appt['patient_gender']); ?></td>
                             <td><?php echo htmlspecialchars($appt['patient_age']); ?></td>
-                            <td><?php echo htmlspecialchars($appt['department_name']); ?></td>
+                            <td>
+                                <?php 
+                                // 显示首次挂号的科室名称和类型
+                                $initial_dept_name = htmlspecialchars($appt['initial_department_name'] ?? '未知科室');
+                                $initial_dept_type_key = $appt['initial_department_type'] ?? '';
+                                $initial_dept_type_text = $department_type_display_map_for_list[$initial_dept_type_key] ?? '';
+                                echo $initial_dept_name . ($initial_dept_type_text ? ' (' . $initial_dept_type_text . ')' : '');
+                                ?>
+                            </td>
                             <td><?php echo htmlspecialchars(format_datetime_for_display($appt['created_at'])); ?></td>
                             <td><span class="status-<?php echo htmlspecialchars($appt['status']); ?>"><?php echo htmlspecialchars($status_map[$appt['status']] ?? $appt['status']); ?></span></td>
                             <td><span class="payment-status-<?php echo htmlspecialchars($appt['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$appt['payment_status']] ?? $appt['payment_status']); ?></span></td>

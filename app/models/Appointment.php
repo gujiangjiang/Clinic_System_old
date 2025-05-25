@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本29 - 生成并存储科室当日就诊序号)
+// 描述: 挂号/就诊记录模型 (版本32 - searchAppointments查询首次挂号科室信息)
 
 /**
  * 生成新的门诊号。
@@ -108,33 +108,35 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $outpatient_id_prefix = substr($full_outpatient_id, 0, 6);
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
         $appointment_date = date('Y-m-d'); 
-
-        // 生成科室当日就诊序号
         $department_visit_sequence = getNextDepartmentDailySequence($pdo, (int)$appointmentData['department_id'], $appointment_date);
-        if ($department_visit_sequence === "000") { // 假设 "000" 表示生成失败
+        if ($department_visit_sequence === "000") { 
             throw new Exception("无法生成科室就诊序号。");
         }
 
         $sql = "INSERT INTO appointments 
                     (patient_id, department_id, appointment_date, 
                      outpatient_id_prefix, outpatient_id_sequence, full_outpatient_id, 
-                     department_visit_sequence, -- 新增字段
+                     department_visit_sequence, 
+                     initial_department_name, initial_department_type, -- 新增字段
                      registered_by_user_id, status, payment_status, registration_fee_at_order)
                 VALUES 
                     (:patient_id, :department_id, :appointment_date, 
                      :outpatient_id_prefix, :outpatient_id_sequence, :full_outpatient_id, 
-                     :department_visit_sequence, -- 新增绑定
+                     :department_visit_sequence, 
+                     :initial_department_name, :initial_department_type, -- 新增绑定
                      :registered_by_user_id, :status, :payment_status, :registration_fee_at_order)";
         
         $stmt = $pdo->prepare($sql);
         $stmt->execute([
             ':patient_id' => (int)$appointmentData['patient_id'],
-            ':department_id' => (int)$appointmentData['department_id'],
+            ':department_id' => (int)$appointmentData['department_id'], // 当前科室ID
             ':appointment_date' => $appointment_date,
             ':outpatient_id_prefix' => $outpatient_id_prefix,
             ':outpatient_id_sequence' => $outpatient_id_sequence,
             ':full_outpatient_id' => $full_outpatient_id,
-            ':department_visit_sequence' => $department_visit_sequence, // 保存序号
+            ':department_visit_sequence' => $department_visit_sequence, 
+            ':initial_department_name' => $appointmentData['initial_department_name'], // 保存首次挂号科室名称
+            ':initial_department_type' => $appointmentData['initial_department_type'], // 保存首次挂号科室类型
             ':registered_by_user_id' => (int)$appointmentData['registered_by_user_id'],
             ':status' => 'pending_payment', 
             ':payment_status' => 'pending',
@@ -145,7 +147,9 @@ function createAppointment(PDO $pdo, array $appointmentData) {
             return [
                 'id' => $lastId,
                 'full_outpatient_id' => $full_outpatient_id,
-                'department_visit_sequence' => $department_visit_sequence, // 返回序号
+                'department_visit_sequence' => $department_visit_sequence, 
+                'initial_department_name' => $appointmentData['initial_department_name'], // 返回这些信息
+                'initial_department_type' => $appointmentData['initial_department_type'], // 返回这些信息
                 'patient_id' => $appointmentData['patient_id'],
                 'department_id' => $appointmentData['department_id'],
                 'status' => 'pending_payment',
@@ -1016,9 +1020,10 @@ function getAppointmentByOutpatientId(PDO $pdo, string $outpatientId) {
 
 /**
  * 获取指定科室和状态的当日患者列表。
+ * 现在 SELECT initial_department_name 和 initial_department_type 用于显示原始挂号科室
  * @param PDO $pdo
- * @param int $departmentId
- * @param array $statuses
+ * @param int $departmentId 当前医生选择的工作科室ID (用于筛选患者当前所在的科室)
+ * @param array $statuses 要筛选的预约状态
  * @return array
  */
 function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $statuses): array {
@@ -1030,13 +1035,17 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
         $today_date = date('Y-m-d');
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.appointment_date, 
                        a.created_at as registration_time, a.status as appointment_status, 
-                       a.department_visit_sequence, -- 新增查询 department_visit_sequence
+                       a.department_visit_sequence, 
+                       a.initial_department_name, a.initial_department_type, -- 新增查询
                        p.id as patient_id, p.patient_uid, p.name as patient_name, p.age as patient_age, 
-                       p.gender as patient_gender, p.id_card_number as patient_id_card 
+                       p.gender as patient_gender, p.id_card_number as patient_id_card
+                       -- d.name AS current_department_name, -- 如果需要显示患者当前科室，可以加回来
+                       -- d.type AS current_department_type
                 FROM appointments a 
                 JOIN patients p ON a.patient_id = p.id 
+                -- JOIN departments d ON a.department_id = d.id -- 这个JOIN获取的是当前科室信息
                 WHERE a.department_id = ? AND a.appointment_date = ? AND a.status IN ({$status_placeholders}) 
-                ORDER BY CAST(a.department_visit_sequence AS INTEGER) ASC, a.created_at ASC"; // 按就诊序号排序
+                ORDER BY CAST(a.department_visit_sequence AS INTEGER) ASC, a.created_at ASC";
         $params = array_merge([$departmentId, $today_date], $statuses);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
@@ -1049,6 +1058,7 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
 
 /**
  * 获取指定预约ID的详细信息，并关联患者和科室信息。
+ * 现在也获取 initial_department_name 和 initial_department_type
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array|false
@@ -1057,7 +1067,8 @@ function getAppointmentDetailsByIdWithPatient(PDO $pdo, int $appointmentId) {
     try {
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.status as appointment_status, 
                        a.payment_status, a.appointment_date, a.department_id, a.patient_id,
-                       a.created_at, a.registration_fee_at_order, a.department_visit_sequence, -- 新增查询 department_visit_sequence
+                       a.created_at, a.registration_fee_at_order, a.department_visit_sequence, 
+                       a.initial_department_name, a.initial_department_type, -- 新增查询
                        p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
                        p.id_card_number, p.phone_number, p.address, p.patient_uid, p.date_of_birth, p.ethnicity, p.fee_category, p.occupation, p.marital_status,
                        d.name as department_name, d.type as department_type 
@@ -1165,6 +1176,7 @@ function transferAppointmentDepartment(PDO $pdo, int $appointmentId, int $newDep
 
 /**
  * 搜索挂号记录。
+ * 现在会返回 initial_department_name 和 initial_department_type。
  * @param PDO $pdo
  * @param string $date
  * @param string $query
@@ -1173,15 +1185,15 @@ function transferAppointmentDepartment(PDO $pdo, int $appointmentId, int $newDep
 function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
     try {
         $sql = "SELECT a.id, a.full_outpatient_id, a.status, a.payment_status, a.created_at, 
-                       p.id as patient_id, p.patient_uid, p.name as patient_name, p.gender as patient_gender, p.age as patient_age, 
-                       d.name as department_name 
+                       a.initial_department_name, a.initial_department_type, -- 新增查询首次挂号科室信息
+                       p.id as patient_id, p.patient_uid, p.name as patient_name, p.gender as patient_gender, p.age as patient_age
+                       -- d.name as current_department_name -- 如果需要当前科室名称，可以取消注释这个JOIN
                 FROM appointments a 
                 JOIN patients p ON a.patient_id = p.id 
-                JOIN departments d ON a.department_id = d.id 
+                -- LEFT JOIN departments d ON a.department_id = d.id -- 获取当前科室信息（如果需要）
                 WHERE a.appointment_date = :app_date";
         $params = [':app_date' => $date];
         if (!empty($query)) {
-            // 允许通过患者姓名、门诊号、身份证号或患者UID进行搜索
             $sql .= " AND (p.name LIKE :query OR a.full_outpatient_id LIKE :query OR p.id_card_number LIKE :query OR p.patient_uid LIKE :query)";
             $params[':query'] = '%' . $query . '%';
         }
@@ -1193,7 +1205,7 @@ function searchAppointments(PDO $pdo, string $date, string $query = ''): array {
         error_log("搜索挂号记录失败 (日期: {$date}, 查询: {$query}): " . $e->getMessage());
         return [];
     }
-}
+} 
 
 function cancelAppointment(PDO $pdo, int $appointmentId): bool {
     try {
