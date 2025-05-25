@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/DoctorController.php
-// 描述: 医生工作站模块的控制器 (版本21 - 保存病历时包含ICD编码动作)
+// 描述: 医生工作站模块的控制器 (版本22 - 开具处方后触发打印)
 
 require_once __DIR__ . '/../models/User.php';
 require_once __DIR__ . '/../models/Appointment.php';
@@ -13,6 +13,7 @@ require_once __DIR__ . '/../models/Prescription.php';
 require_once __DIR__ . '/../models/Setting.php'; 
 require_once __DIR__ . '/../models/DisposalItem.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+require_once __DIR__ . '/../helpers/validation_helper.php'; // 确保引入
 
 // 加载ICD编码数据 (保持不变)
 $icd_codes_list = [];
@@ -631,6 +632,8 @@ function doctor_order_prescription_action(PDO $pdo): void {
         $prescriptionId = createPrescriptionWithDetails($pdo, $prescriptionData, $validDetailsData);
         if ($prescriptionId) {
             $_SESSION['success_message'] = "处方 (ID: {$prescriptionId}) 开具成功！药品库存已更新。";
+            // 新增：设置会话变量以触发打印
+            $_SESSION['auto_print_prescription_id'] = $prescriptionId;
         } else {
             if (isset($_SESSION['prescription_error_specific'])) {
                 $_SESSION['error_message'] = $_SESSION['prescription_error_specific'];

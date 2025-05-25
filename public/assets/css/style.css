@@ -1,5 +1,5 @@
 /* public/assets/css/style.css */
-/* 版本11 - 修正 Safari 主题选择下拉框样式 */
+/* 版本12 - 添加 .btn-outline-info 样式 */
 
 /* 1. 重置和基础设置 */
 body {
@@ -281,6 +281,19 @@ footer { text-align: center; padding: 15px; background-color: var(--bg-color-con
 .btn-danger:hover, .btn-danger:focus, .btn-danger:active { color: var(--text-color-button-danger) !important; background-color: var(--bg-color-button-danger-hover); border-color: var(--border-color-button-danger-hover); text-decoration: none !important;}
 .btn-light { color: var(--text-color-button-light) !important; background-color: var(--bg-color-button-light); border-color: var(--border-color-button-light); }
 .btn-light:hover, .btn-light:focus, .btn-light:active { color: var(--text-color-button-light) !important; background-color: var(--bg-color-button-light-hover); border-color: var(--border-color-button-light-hover); text-decoration: none !important;}
+
+/* 新增 .btn-outline-info 样式 */
+.btn-outline-info {
+    color: var(--text-color-button-outline-info) !important;
+    border-color: var(--border-color-button-info) !important;
+    background-color: transparent;
+}
+.btn-outline-info:hover, .btn-outline-info:focus, .btn-outline-info:active {
+    color: var(--text-color-button-outline-info-hover) !important; /* 悬停时文字颜色 */
+    background-color: var(--bg-color-button-info) !important; /* 悬停时背景颜色 */
+    border-color: var(--border-color-button-info) !important;
+    text-decoration: none !important;
+}
 
 .btn-sm { padding: 0.25rem 0.5rem; font-size: .875rem; border-radius: 0.2rem; }
 .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }

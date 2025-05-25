@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/doctor/consultation_view.php
-// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本29 - 显示患者唯一ID)
+// 描述: 医生工作站 - 患者就诊/病历书写页面 (版本30 - 实现处方自动打印和补打按钮)
 
 // 由 DoctorController 中的 doctor_consultation_page 函数加载
 // 控制器应传递:
@@ -61,6 +61,12 @@ $can_transfer_department = in_array(($appointment_details['appointment_status'] 
 
 // 将PHP的ICD编码列表转换为JS对象，以便在JS中使用
 $js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_view) : '{}';
+
+// 新增：检查是否有需要自动打印的处方ID
+$auto_print_prescription_id = $_SESSION['auto_print_prescription_id'] ?? null;
+if ($auto_print_prescription_id) {
+    unset($_SESSION['auto_print_prescription_id']); // 使用后立即清除
+}
 
 ?>
 <div class="doctor-consultation-page">
@@ -250,7 +256,26 @@ $js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_vi
                 <?php if (!empty($ordered_prescriptions)): ?> 
                     <h5 style="margin-top:15px;">已开处方:</h5> 
                     <?php foreach($ordered_prescriptions as $prescription): ?> 
-                        <div class="prescription-summary"> <p> <strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> (总价: <?php echo number_format($prescription['total_price'], 2); ?>元) - 状态: <span class="status-<?php echo htmlspecialchars($prescription['status']); ?>"><?php echo htmlspecialchars($status_map[$prescription['status']] ?? $prescription['status']); ?></span> (支付: <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription['payment_status']] ?? $prescription['payment_status']); ?></span>) <?php if ($prescription['payment_status'] === 'pending' && !$is_record_finalized): ?> <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_delete_prescription_action&appointment_id=<?php echo $appointment_id_val; ?>" method="POST" style="display: inline; margin-left: 10px;" onsubmit="return confirm('确定删除此待支付处方吗？');"> <input type="hidden" name="prescription_id" value="<?php echo $prescription['id']; ?>"> <button type="submit" class="btn btn-danger btn-xs">删除处方</button> </form> <?php endif; ?> </p> <?php if(!empty($prescription['prescription_text'])): ?><p><em>备注: <?php echo nl2br(htmlspecialchars($prescription['prescription_text'])); ?></em></p><?php endif; ?> <ul class="ordered-items-list drug-details-list"> <?php foreach($prescription['details'] as $detail): ?> <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) - 数量: <?php echo htmlspecialchars($detail['quantity']); ?> <?php echo htmlspecialchars($detail['unit_at_order']); ?>, 单价: <?php echo number_format($detail['price_at_order'], 2); ?>元<br> 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?> <?php if(!empty($detail['notes'])): ?><i>备注: <?php echo htmlspecialchars($detail['notes']); ?></i><?php endif; ?> </li> <?php endforeach; ?> </ul> </div> 
+                        <div class="prescription-summary"> 
+                            <p> 
+                                <strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> 
+                                (总价: <?php echo number_format($prescription['total_price'], 2); ?>元) - 
+                                状态: <span class="status-<?php echo htmlspecialchars($prescription['status']); ?>"><?php echo htmlspecialchars($status_map[$prescription['status']] ?? $prescription['status']); ?></span> 
+                                (支付: <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription['payment_status']] ?? $prescription['payment_status']); ?></span>)
+                                
+                                <a href="<?php echo APP_BASE_URL; ?>print_handler.php?type=prescription&id=<?php echo $prescription['id']; ?>" 
+                                   target="_blank" 
+                                   class="btn btn-xs btn-outline-info" 
+                                   style="margin-left: 10px;"
+                                   title="打印此处方">打印处方</a>
+
+                                <?php if ($prescription['payment_status'] === 'pending' && !$is_record_finalized): ?> 
+                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_delete_prescription_action&appointment_id=<?php echo $appointment_id_val; ?>" method="POST" style="display: inline; margin-left: 10px;" onsubmit="return confirm('确定删除此待支付处方吗？');"> <input type="hidden" name="prescription_id" value="<?php echo $prescription['id']; ?>"> <button type="submit" class="btn btn-danger btn-xs">删除处方</button> </form> 
+                                <?php endif; ?> 
+                            </p> 
+                            <?php if(!empty($prescription['prescription_text'])): ?><p><em>备注: <?php echo nl2br(htmlspecialchars($prescription['prescription_text'])); ?></em></p><?php endif; ?> 
+                            <ul class="ordered-items-list drug-details-list"> <?php foreach($prescription['details'] as $detail): ?> <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) - 数量: <?php echo htmlspecialchars($detail['quantity']); ?> <?php echo htmlspecialchars($detail['unit_at_order']); ?>, 单价: <?php echo number_format($detail['price_at_order'], 2); ?>元<br> 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?> <?php if(!empty($detail['notes'])): ?><i>备注: <?php echo htmlspecialchars($detail['notes']); ?></i><?php endif; ?> </li> <?php endforeach; ?> </ul> 
+                        </div> 
                     <?php endforeach; ?> 
                 <?php endif; ?>
 
@@ -690,5 +715,19 @@ $js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_vi
         } else {
             if(selectedIcdCodeDisplayEl) selectedIcdCodeDisplayEl.textContent = 'ICD';
         }
+
+        // 新增：自动打印处方逻辑
+        const autoPrintPrescriptionId = <?php echo json_encode($auto_print_prescription_id); ?>;
+        if (autoPrintPrescriptionId) {
+            console.log('Attempting to auto-print prescription for ID:', autoPrintPrescriptionId);
+            const printUrl = `<?php echo APP_BASE_URL; ?>print_handler.php?type=prescription&id=${autoPrintPrescriptionId}`;
+            setTimeout(() => {
+                const printWindow = window.open(printUrl, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
+                if (!printWindow) {
+                    alert('无法打开打印窗口，请检查浏览器是否阻止了弹出窗口。您可以稍后在已开具项目列表中补打。');
+                }
+            }, 500);
+        }
+
     });
 </script>
