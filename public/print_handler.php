@@ -1,11 +1,14 @@
 <?php
 // 文件路径: public/print_handler.php
-// 描述: 统一的打印请求处理入口 (版本6 - 修正打印时间的时区处理)
+// 描述: 统一的打印请求处理入口 (版本7 - 引入validation_helper.php)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php'; 
-require_once __DIR__ . '/../app/helpers/datetime_helper.php'; // 包含 get_utc_now_string() 和 format_datetime_for_display()
+require_once __DIR__ . '/../app/helpers/datetime_helper.php'; 
+require_once __DIR__ . '/../app/helpers/validation_helper.php'; // 新增：确保引入身份证校验等辅助函数
+// 不再引入 pdf_helper.php (因为PDF和二维码功能已移除)
+// require_once __DIR__ . '/../app/helpers/pdf_helper.php'; 
 
 require_once __DIR__ . '/../app/models/Setting.php';
 require_once __DIR__ . '/../app/models/Patient.php';
@@ -42,10 +45,7 @@ $data_for_template = [];
 $hospital_settings = getSystemSettings($pdo);
 $data_for_template['hospital_settings'] = $hospital_settings;
 
-// 修正打印时间的获取和格式化
-// 1. 获取当前的UTC时间字符串
 $current_utc_time_str = get_utc_now_string(); 
-// 2. 将UTC时间字符串格式化为系统设置的显示时区
 $data_for_template['current_date_time_for_print'] = format_datetime_for_display($current_utc_time_str, null, 'Y-m-d H:i:s');
 
 
@@ -62,6 +62,8 @@ try {
                 $patient_for_receipt = getPatientById($pdo, $appointment_details['patient_id']);
                 $appointment_details['fee_category'] = $patient_for_receipt['fee_category'] ?? '未指定';
                 $appointment_details['patient_uid'] = $patient_for_receipt['patient_uid'] ?? ($appointment_details['patient_uid'] ?? 'N/A');
+                 // 确保从 patient 表获取最新的 date_of_birth
+                $appointment_details['date_of_birth'] = $patient_for_receipt['date_of_birth'] ?? ($appointment_details['date_of_birth'] ?? null);
             }
             $data_for_template['appointment'] = $appointment_details;
             $page_title_for_print = '挂号凭条_' . ($appointment_details['full_outpatient_id'] ?? $record_id);
@@ -75,19 +77,13 @@ try {
             $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $current_appointment_id);
             if (!$appointment_details) die("找不到预约记录 (ID: {$current_appointment_id})。");
             
+            // 确保从 $appointment_details 中获取科室类型和患者的详细信息
             if (isset($appointment_details['department_id']) && function_exists('getDepartmentById')) {
                 $dept_info_for_print = getDepartmentById($pdo, $appointment_details['department_id']);
                 $appointment_details['department_type'] = $dept_info_for_print['type'] ?? 'outpatient';
             }
-            if (isset($appointment_details['patient_id']) && function_exists('getPatientById')) {
-                $patient_for_mr_print = getPatientById($pdo, $appointment_details['patient_id']);
-                $appointment_details['ethnicity'] = $patient_for_mr_print['ethnicity'] ?? null;
-                $appointment_details['occupation'] = $patient_for_mr_print['occupation'] ?? null;
-                $appointment_details['marital_status'] = $patient_for_mr_print['marital_status'] ?? null;
-                $appointment_details['patient_uid'] = $patient_for_mr_print['patient_uid'] ?? ($appointment_details['patient_uid'] ?? 'N/A');
-                $appointment_details['phone_number'] = $patient_for_mr_print['phone_number'] ?? ($appointment_details['phone_number'] ?? 'N/A');
-                $appointment_details['address'] = $patient_for_mr_print['address'] ?? ($appointment_details['address'] ?? 'N/A');
-            }
+            // $appointment_details 已经通过 getAppointmentDetailsByIdWithPatient 获取了患者信息
+            // 包括 date_of_birth, id_card_number, patient_uid, ethnicity, occupation, marital_status, phone_number, address
 
             $medical_record = getMedicalRecordByAppointmentId($pdo, $current_appointment_id);
             
@@ -117,12 +113,16 @@ try {
             $prescription_details = getPrescriptionByIdWithDetailsAndPatient($pdo, $record_id);
             if (!$prescription_details) die("找不到处方记录 (ID: {$record_id})。");
             
+            // 确保患者信息和预约信息完整
             if (isset($prescription_details['patient_id']) && function_exists('getPatientById')) {
                  $patient_for_presc = getPatientById($pdo, $prescription_details['patient_id']);
                  $prescription_details['patient_uid'] = $patient_for_presc['patient_uid'] ?? ($prescription_details['patient_uid'] ?? 'N/A');
                  $prescription_details['patient_name'] = $prescription_details['patient_name'] ?? $patient_for_presc['name'];
                  $prescription_details['patient_gender'] = $prescription_details['patient_gender'] ?? $patient_for_presc['gender'];
                  $prescription_details['patient_age'] = $prescription_details['patient_age'] ?? $patient_for_presc['age'];
+                 // 确保从 patient 表获取最新的 date_of_birth
+                 $prescription_details['date_of_birth'] = $patient_for_presc['date_of_birth'] ?? ($prescription_details['date_of_birth'] ?? null);
+
             }
 
             $data_for_template['prescription'] = $prescription_details;

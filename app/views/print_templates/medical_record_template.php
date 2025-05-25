@@ -1,40 +1,66 @@
 <?php
 // 文件路径: app/views/print_templates/medical_record_template.php
-// 描述: 门急诊病历打印模板
+// 描述: 门急诊病历打印模板 (版本4 - 修正婚姻状况和出生日期的显示)
 
 $appointment = $data_for_template['appointment'] ?? null;
 $medical_record = $data_for_template['medical_record'] ?? null;
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
 $current_print_time = $data_for_template['current_date_time_for_print'] ?? date('Y-m-d H:i:s');
+$doctor_info = $data_for_template['doctor_info'] ?? null; 
 
-if (!$appointment) { echo "<p>错误：无法加载预约信息用于打印病历。</p>"; return; }
+if (!$appointment) { 
+    echo "<p>错误：无法加载预约信息用于打印病历。</p>"; 
+    return; 
+}
 
 $patient_uid_for_qr = $appointment['patient_uid'] ?? null;
 $qr_code_data_uri = null;
 if ($patient_uid_for_qr && function_exists('generateQrCodeDataUri')) {
-    $qr_code_data_uri = generateQrCodeDataUri((string)$patient_uid_for_qr, 80); // 二维码尺寸80px
+    $qr_code_data_uri = generateQrCodeDataUri((string)$patient_uid_for_qr, 80); 
 }
 
-$department_type = $appointment['department_type'] ?? 'outpatient'; // 假设预约信息中包含科室类型
+$department_type = $appointment['department_type'] ?? 'outpatient'; 
 $record_title = ($department_type === 'emergency') ? '急诊病历记录' : '门诊病历记录';
 
-// 从患者信息中获取出生日期
-$birth_date_from_id = '';
-if (!empty($appointment['id_card_number']) && strlen($appointment['id_card_number']) == 18 && function_exists('getBirthDateFromIdCard')) {
-    $birth_date_from_id = getBirthDateFromIdCard($appointment['id_card_number']);
+// 获取并格式化出生日期
+$date_of_birth_display = '未提供';
+// 优先使用 $appointment 数组中已有的 date_of_birth (应由 print_handler.php 从数据库获取并传递)
+if (!empty($appointment['date_of_birth']) && $appointment['date_of_birth'] !== '0000-00-00') {
+    $date_of_birth_display = htmlspecialchars($appointment['date_of_birth']);
+} elseif (!empty($appointment['id_card_number']) && strlen($appointment['id_card_number']) == 18) {
+    // 只有当数据库中 date_of_birth 为空时，才尝试从身份证号提取
+    if (function_exists('getBirthDateFromIdCard')) { // 确保 validation_helper.php 已被引入
+        $dob_from_id = getBirthDateFromIdCard($appointment['id_card_number']);
+        if ($dob_from_id) {
+            $date_of_birth_display = htmlspecialchars($dob_from_id);
+        }
+    }
 }
-$birth_date_display = $birth_date_from_id ?: '未提供';
+
+$age_display = htmlspecialchars($appointment['patient_age'] ?? '未知');
+
+// 婚姻状况中文映射
+$marital_status_map = [
+    'single' => '未婚', 
+    'married' => '已婚', 
+    'divorced' => '离异', 
+    'widowed' => '丧偶', 
+    'unknown' => '未知'
+];
+$marital_status_key = $appointment['marital_status'] ?? 'unknown'; // 从 $appointment 获取键名
+$marital_status_display = htmlspecialchars($marital_status_map[$marital_status_key] ?? $marital_status_key);
+
 
 ?>
 <style>
-    body { font-family: 'DejaVu Sans', sans-serif; font-size: 12px; line-height: 1.6; margin: 15mm; }
+    body { font-family: 'DejaVu Sans', "SimSun", "Microsoft YaHei", sans-serif; font-size: 12px; line-height: 1.6; margin: 15mm; }
     .print-header { text-align: center; margin-bottom: 8mm; position: relative;}
     .print-header h1 { margin: 0 0 3mm 0; font-size: 20px; font-weight: bold; }
     .print-header h2 { margin: 0 0 5mm 0; font-size: 16px; font-weight: normal; }
     .qr-code-print { position: absolute; top: 0; left: 0; }
     .qr-code-print img { width: 20mm; height: 20mm; }
     .patient-info-table { width: 100%; border-collapse: collapse; margin-bottom: 6mm; font-size:11px; }
-    .patient-info-table td { border: 1px solid #666; padding: 2mm; }
+    .patient-info-table td { border: 1px solid #333; padding: 2mm; }
     .patient-info-table td.label { font-weight: bold; width: 20%; background-color: #f0f0f0; }
     .patient-info-table td.value { width: 30%; }
     .record-section { margin-bottom: 5mm; }
@@ -63,28 +89,28 @@ $birth_date_display = $birth_date_from_id ?: '未提供';
             <td class="label">性别</td><td class="value"><?php echo htmlspecialchars(($appointment['patient_gender'] === 'male' ? '男' : ($appointment['patient_gender'] === 'female' ? '女' : '其他'))); ?></td>
         </tr>
         <tr>
-            <td class="label">年龄</td><td class="value"><?php echo htmlspecialchars($appointment['patient_age']); ?> 岁</td>
-            <td class="label">出生日期</td><td class="value"><?php echo htmlspecialchars($birth_date_display); ?></td>
+            <td class="label">年龄</td><td class="value"><?php echo $age_display; ?> 岁</td>
+            <td class="label">出生日期</td><td class="value"><?php echo $date_of_birth_display; ?></td>
         </tr>
         <tr>
             <td class="label">患者ID</td><td class="value"><?php echo htmlspecialchars($appointment['patient_uid'] ?? 'N/A'); ?></td>
-            <?php if ($department_type === 'outpatient'): // 门诊病历显示更多信息 ?>
+            <?php if ($department_type === 'outpatient'): ?>
                 <td class="label">身份证号</td><td class="value"><?php echo htmlspecialchars($appointment['id_card_number'] ?? 'N/A'); ?></td>
-            <?php else: // 急诊病历的ID号通常指门诊号或患者ID ?>
+            <?php else: ?>
                 <td class="label">门诊/急诊号</td><td class="value"><?php echo htmlspecialchars($appointment['full_outpatient_id']); ?></td>
             <?php endif; ?>
         </tr>
         <tr>
             <td class="label">就诊科室</td><td class="value"><?php echo htmlspecialchars($appointment['department_name']); ?></td>
-            <td class="label">就诊时间</td><td class="value"><?php echo htmlspecialchars(format_datetime_for_display($appointment['created_at'], null, 'Y-m-d H:i')); ?></td>
+            <td class="label">就诊时间</td><td class="value"><?php echo htmlspecialchars(format_datetime_for_display($appointment['created_at'] ?? '', null, 'Y-m-d H:i')); ?></td>
         </tr>
         <?php if ($department_type === 'outpatient'): ?>
              <tr>
-                <td class="label">民族</td><td class="value"><?php echo htmlspecialchars($appointment['ethnicity'] ?? 'N/A'); // 假设appointment数据包含 ?></td>
-                <td class="label">职业</td><td class="value"><?php echo htmlspecialchars($appointment['occupation'] ?? 'N/A'); // 假设appointment数据包含 ?></td>
+                <td class="label">民族</td><td class="value"><?php echo htmlspecialchars($appointment['ethnicity'] ?? 'N/A'); ?></td>
+                <td class="label">职业</td><td class="value"><?php echo htmlspecialchars($appointment['occupation'] ?? 'N/A'); ?></td>
             </tr>
              <tr>
-                <td class="label">婚姻状况</td><td class="value"><?php echo htmlspecialchars($appointment['marital_status'] ?? 'N/A'); // 假设appointment数据包含 ?></td>
+                <td class="label">婚姻状况</td><td class="value"><?php echo $marital_status_display; // 显示处理后的婚姻状况 ?></td>
                 <td class="label">联系电话</td><td class="value"><?php echo htmlspecialchars($appointment['phone_number'] ?? 'N/A'); ?></td>
             </tr>
             <tr>
