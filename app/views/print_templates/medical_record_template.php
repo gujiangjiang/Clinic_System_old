@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/print_templates/medical_record_template.php
-// 描述: 门急诊病历打印模板 (版本4 - 修正婚姻状况和出生日期的显示)
+// 描述: 门急诊病历打印模板 (版本5 - 显示医院第二名称)
 
 $appointment = $data_for_template['appointment'] ?? null;
 $medical_record = $data_for_template['medical_record'] ?? null;
@@ -20,7 +20,7 @@ if ($patient_uid_for_qr && function_exists('generateQrCodeDataUri')) {
 }
 
 $department_type = $appointment['department_type'] ?? 'outpatient'; 
-$record_title = ($department_type === 'emergency') ? '急诊病历记录' : '门诊病历记录';
+$record_title = ($department_type === 'emergency') ? '急诊电子病历' : '门诊电子病历';
 
 // 获取并格式化出生日期
 $date_of_birth_display = '未提供';
@@ -55,7 +55,8 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
 <style>
     body { font-family: 'DejaVu Sans', "SimSun", "Microsoft YaHei", sans-serif; font-size: 12px; line-height: 1.6; margin: 15mm; }
     .print-header { text-align: center; margin-bottom: 8mm; position: relative;}
-    .print-header h1 { margin: 0 0 3mm 0; font-size: 20px; font-weight: bold; }
+    .print-header h1 { margin: 0 0 1mm 0; font-size: 20px; font-weight: bold; } /* 调整主标题边距 */
+    .print-header p.secondary-name { margin: 0 0 2mm 0; font-size: 14px; color: #333; } /* 医院第二名称样式 */
     .print-header h2 { margin: 0 0 5mm 0; font-size: 16px; font-weight: normal; }
     .qr-code-print { position: absolute; top: 0; left: 0; }
     .qr-code-print img { width: 20mm; height: 20mm; }
@@ -72,14 +73,13 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
     .print-footer { text-align: right; font-size: 10px; margin-top: 10mm; border-top: 1px solid #ccc; padding-top: 2mm;}
 </style>
 <div>
-    <?php if ($qr_code_data_uri): ?>
-        <div class="qr-code-print">
-            <img src="<?php echo $qr_code_data_uri; ?>" alt="Patient UID QR Code">
-        </div>
-    <?php endif; ?>
+    <?php /* 二维码区域已移除 */ ?>
 
-    <div class="print-header" style="padding-left: <?php echo $qr_code_data_uri ? '22mm' : '0'; ?>;">
+    <div class="print-header">
         <h1><?php echo htmlspecialchars($hospital_settings['hospital_name'] ?? '医院'); ?></h1>
+        <?php if(!empty($hospital_settings['hospital_secondary_name'])): ?>
+            <p class="secondary-name"><?php echo htmlspecialchars($hospital_settings['hospital_secondary_name']); ?></p>
+        <?php endif; ?>
         <h2><?php echo htmlspecialchars($record_title); ?></h2>
     </div>
 
@@ -110,7 +110,7 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
                 <td class="label">职业</td><td class="value"><?php echo htmlspecialchars($appointment['occupation'] ?? 'N/A'); ?></td>
             </tr>
              <tr>
-                <td class="label">婚姻状况</td><td class="value"><?php echo $marital_status_display; // 显示处理后的婚姻状况 ?></td>
+                <td class="label">婚姻状况</td><td class="value"><?php echo $marital_status_display; ?></td>
                 <td class="label">联系电话</td><td class="value"><?php echo htmlspecialchars($appointment['phone_number'] ?? 'N/A'); ?></td>
             </tr>
             <tr>
@@ -118,6 +118,9 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
             </tr>
         <?php endif; ?>
     </table>
+
+    </div>
+
 
     <?php if ($medical_record): ?>
         <div class="record-section">

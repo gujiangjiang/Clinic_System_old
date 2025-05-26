@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/print_templates/prescription_template.php
-// 描述: 处方单打印模板 (版本3 - 正确显示临床诊断)
+// 描述: 处方单打印模板 (版本4 - 添加显示医院第二名称)
 
 $prescription = $data_for_template['prescription'] ?? null;
 $appointment = $data_for_template['appointment'] ?? null; 
@@ -42,13 +42,15 @@ $clinical_diagnosis_display = htmlspecialchars($prescription['clinical_diagnosis
 
 ?>
 <style>
-    body { font-family: 'DejaVu Sans', "SimSun", sans-serif; font-size: 11px; line-height: 1.5; margin: 10mm; }
+    body { font-family: 'DejaVu Sans', "SimSun", "Microsoft YaHei", sans-serif; font-size: 11px; line-height: 1.5; margin: 10mm; }
     .prescription-container { border: 1px solid #000; padding: 5mm; }
     .print-header { text-align: center; margin-bottom: 6mm; position: relative; }
-    .print-header h1 { margin: 0 0 2mm 0; font-size: 18px; font-weight: bold; }
-    .print-header h2 { margin: 0 0 4mm 0; font-size: 15px; font-weight: bold; }
-    .qr-code-print { position: absolute; top: -2mm; left: -2mm; }
-    .qr-code-print img { width: 18mm; height: 18mm; }
+    .print-header h1 { margin: 0 0 1mm 0; font-size: 18px; font-weight: bold; } /* 主标题 */
+    .print-header p.secondary-name { margin: 0 0 2mm 0; font-size: 13px; color: #333; } /* 医院第二名称样式 */
+    .print-header h2 { margin: 0 0 4mm 0; font-size: 15px; font-weight: bold; } /* 处方类型标题 */
+    /* 二维码样式 (如果将来恢复) */
+    /* .qr-code-print { position: absolute; top: -2mm; left: -2mm; } */
+    /* .qr-code-print img { width: 18mm; height: 18mm; } */
     .info-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 1mm 3mm; margin-bottom: 4mm; font-size:10px; }
     .info-grid div { padding-bottom: 1mm; }
     .info-grid strong { font-weight: bold; }
@@ -66,6 +68,9 @@ $clinical_diagnosis_display = htmlspecialchars($prescription['clinical_diagnosis
 
     <div class="print-header">
         <h1><?php echo htmlspecialchars($hospital_settings['hospital_name'] ?? '医院'); ?></h1>
+        <?php if(!empty($hospital_settings['hospital_secondary_name'])): ?>
+            <p class="secondary-name"><?php echo htmlspecialchars($hospital_settings['hospital_secondary_name']); ?></p>
+        <?php endif; ?>
         <h2><?php echo htmlspecialchars($prescription_title); ?></h2>
     </div>
 
@@ -78,7 +83,7 @@ $clinical_diagnosis_display = htmlspecialchars($prescription['clinical_diagnosis
         <div><strong>门诊/住院号:</strong> <?php echo $outpatient_id_display; ?></div>
         <div><strong>科别:</strong> <?php echo $department_name_display; ?></div>
         <div><strong>处方日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($prescription['created_at'], null, 'Y-m-d')); ?></div>
-        <div style="grid-column: span 2;"><strong>临床诊断:</strong> <?php echo $clinical_diagnosis_display; // 显示处理后的临床诊断 ?></div>
+        <div style="grid-column: span 2;"><strong>临床诊断:</strong> <?php echo $clinical_diagnosis_display; ?></div>
     </div>
 
     <div class="rp-header">R<sub>P</sub></div>
