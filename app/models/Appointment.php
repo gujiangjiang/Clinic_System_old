@@ -408,51 +408,53 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
 }
 
 /**
- * 请求处方退费。
+ * 请求处方退费，并在成功时恢复药品库存。
  * @param PDO $pdo
- * @param int $prescriptionId
+ * @param int $prescriptionId 处方ID
  * @param int $refundedByUserId 操作退费的用户ID
- * @return bool
+ * @return bool 成功返回true，失败返回false。
  */
 function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): bool {
+    // 确保 Prescription.php 和 Drug.php 中的必要函数已加载
+    // 通常这些依赖应该在文件顶部通过 require_once 处理，或者使用自动加载机制
     $prescription_model_path = __DIR__ . '/Prescription.php';
     if (file_exists($prescription_model_path)) {
-        // 只有在函数尚未定义时才引入，避免重复引入错误
-        if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) { 
+        if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
             require_once $prescription_model_path;
         }
     } else {
-        error_log("requestRefundPrescription: Prescription.php model file NOT FOUND at " . $prescription_model_path);
+        error_log("Appointment.php -> requestRefundPrescription: Prescription.php model file NOT FOUND at " . $prescription_model_path);
         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P0组件缺失）。";
         return false;
     }
 
-    // 确保函数已定义
-    if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
-         error_log("requestRefundPrescription: FATAL - getPrescriptionByIdWithDetailsAndPatient function is STILL NOT DEFINED after attempting to include Prescription.php. Please check Prescription.php for syntax errors or correct function definition: getPrescriptionByIdWithDetailsAndPatient.");
-         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P1组件严重缺失）。";
-         return false; 
-    }
-    
     $drug_model_path = __DIR__ . '/Drug.php';
-    $update_stock_function_exists = false;
     if (file_exists($drug_model_path)) {
-        if (!function_exists('updateDrugStock')) { 
+        if (!function_exists('increaseDrugStock')) { // 我们需要 increaseDrugStock
             require_once $drug_model_path;
         }
-        if (function_exists('updateDrugStock')) {
-            $update_stock_function_exists = true;
-        } else {
-            error_log("requestRefundPrescription: updateDrugStock 函数在引入 Drug.php 后仍未找到。");
-        }
     } else {
-        error_log("requestRefundPrescription: Drug.php model file not found at " . $drug_model_path);
+        error_log("Appointment.php -> requestRefundPrescription: Drug.php model file NOT FOUND at " . $drug_model_path);
+        $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（D0组件缺失）。";
+        return false;
     }
 
-    $pdo->beginTransaction();
+    // 再次确认关键函数是否存在
+    if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
+         error_log("Appointment.php -> requestRefundPrescription: FATAL - getPrescriptionByIdWithDetailsAndPatient function is STILL NOT DEFINED. Check Prescription.php.");
+         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P1组件严重缺失）。";
+         return false;
+    }
+    if (!function_exists('increaseDrugStock')) {
+         error_log("Appointment.php -> requestRefundPrescription: FATAL - increaseDrugStock function is STILL NOT DEFINED. Check Drug.php.");
+         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（D1组件严重缺失）。";
+         return false;
+    }
+
+    $pdo->beginTransaction(); // 开始数据库事务
     try {
-        // 调用正确的函数名
-        $prescription = getPrescriptionByIdWithDetailsAndPatient($pdo, $prescriptionId); 
+        // 1. 获取处方及其明细
+        $prescription = getPrescriptionByIdWithDetailsAndPatient($pdo, $prescriptionId);
         if (!$prescription) {
             error_log("请求处方退费失败 (ID: {$prescriptionId}): 处方未找到。");
             $_SESSION['error_message'] = "退费失败：未找到该处方记录。";
@@ -460,45 +462,74 @@ function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedB
             return false;
         }
 
-        if ($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy') {
-            $stmt_update_presc = $pdo->prepare("UPDATE prescriptions 
-                                               SET status = 'cancelled', 
-                                                   payment_status = 'refunded', 
-                                                   refunded_at = CURRENT_TIMESTAMP,
-                                                   refunded_by_user_id = :refunded_by_user_id,
-                                                   updated_at = CURRENT_TIMESTAMP
-                                               WHERE id = :id");
-            $update_presc_success = $stmt_update_presc->execute([
-                ':refunded_by_user_id' => $refundedByUserId,
-                ':id' => $prescriptionId
-            ]);
-
-            if (!$update_presc_success) {
-                throw new Exception("更新处方状态为已退费失败。");
-            }
-
-            if ($update_stock_function_exists) {
-                foreach ($prescription['details'] as $detail) {
-                    if (!updateDrugStock($pdo, (int)$detail['drug_id'], (int)$detail['quantity'])) { 
-                        throw new Exception("回退药品ID " . $detail['drug_id'] . " (名称: ".htmlspecialchars($detail['drug_name_at_order']).") 库存失败。");
-                    }
-                }
-            } else {
-                 error_log("requestRefundPrescription: updateDrugStock 函数不存在，无法回退处方ID {$prescriptionId} 的药品库存。");
-                 // 根据业务需求，如果无法回退库存，是否应该阻止退费？
-                 // throw new Exception("库存回退功能缺失，退费操作中止。");
-            }
-            $pdo->commit();
-            return true;
+        // 2. 检查处方是否符合退费条件
+        // 通常是：已支付 ('paid') 且 状态为等待药房发药 ('pending_pharmacy')
+        // 或者根据您的业务逻辑，可能已发药 ('dispensed') 但在特定条件下允许退货退费
+        if (!($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy')) {
+            // 如果您的业务允许对已发药的处方退费，您需要调整这里的条件
+            // 例如: if (!(($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy') || ($prescription['payment_status'] === 'paid' && $prescription['status'] === 'dispensed' && CAN_REFUND_DISPENSED_PRESCRIPTIONS)))
+            $_SESSION['error_message'] = "处方 (ID: {$prescriptionId}) 当前状态不符合退费条件。要求：已支付且待发药。实际支付状态: {$prescription['payment_status']}, 工作流状态: {$prescription['status']}";
+            error_log("请求处方退费失败 (ID: {$prescriptionId}): 当前支付状态为 {$prescription['payment_status']}，工作流状态为 {$prescription['status']}。不满足 'paid' 和 'pending_pharmacy'。");
+            $pdo->rollBack();
+            return false;
         }
-        $_SESSION['error_message'] = "处方 (ID: {$prescriptionId}) 当前状态不符合退费条件。要求：已支付且待发药。实际支付状态: {$prescription['payment_status']}, 工作流状态: {$prescription['status']}";
-        error_log("请求处方退费失败 (ID: {$prescriptionId}): 当前支付状态为 {$prescription['payment_status']}，工作流状态为 {$prescription['status']}。");
-        $pdo->rollBack();
-        return false;
+
+        // 3. 更新处方状态为已退费
+        // 注意：Prescription.php 中的 updatePrescriptionPaymentStatus 可能也需要调整或不在此处直接调用，
+        // 而是直接更新 prescriptions 表的 status 和 payment_status。
+        // 这里我们直接更新主表。
+        $stmt_update_presc = $pdo->prepare("UPDATE prescriptions
+                                           SET status = 'cancelled',             -- 或者 'refunded_pending_stock_return' 等更细致的状态
+                                               payment_status = 'refunded',
+                                               refunded_at = CURRENT_TIMESTAMP,
+                                               refunded_by_user_id = :refunded_by_user_id,
+                                               updated_at = CURRENT_TIMESTAMP
+                                           WHERE id = :id");
+        $update_presc_success = $stmt_update_presc->execute([
+            ':refunded_by_user_id' => $refundedByUserId,
+            ':id' => $prescriptionId
+        ]);
+
+        if (!$update_presc_success || $stmt_update_presc->rowCount() === 0) {
+            // 如果更新失败或没有行被影响（例如处方ID不存在或状态已改变）
+            throw new Exception("更新处方ID {$prescriptionId} 状态为已退费失败或处方状态不匹配。");
+        }
+
+        // 4. 遍历处方明细，恢复药品库存
+        if (empty($prescription['details'])) {
+            // 如果处方没有明细（理论上不应该发生），也认为操作成功，因为没有库存需要恢复
+            error_log("信息：处方ID {$prescriptionId} 在退费时没有找到药品明细，无需恢复库存。");
+        } else {
+            foreach ($prescription['details'] as $detail) {
+                if (empty($detail['drug_id']) || empty($detail['quantity']) || (int)$detail['quantity'] <= 0) {
+                    // 理论上，在开处方时已经校验过这些，但再次检查是好的习惯
+                    error_log("警告：处方ID {$prescriptionId} 的明细中发现无效药品ID或数量 (DrugID: {$detail['drug_id']}, Qty: {$detail['quantity']})，跳过此明细的库存恢复。");
+                    continue;
+                }
+                $drug_id_to_restore = (int)$detail['drug_id'];
+                $quantity_to_restore = (int)$detail['quantity'];
+
+                // 调用 Drug.php 中的 increaseDrugStock 函数
+                if (!increaseDrugStock($pdo, $drug_id_to_restore, $quantity_to_restore)) {
+                    // increaseDrugStock 内部如果失败会抛出异常，这里捕获并处理
+                    // 或者如果它返回false，我们也抛出异常以回滚事务
+                    throw new Exception("恢复药品ID " . $drug_id_to_restore . " (来自处方明细) 库存 " . $quantity_to_restore . " 失败。");
+                }
+                error_log("信息：处方ID {$prescriptionId} 退费，药品ID {$drug_id_to_restore} 库存已成功恢复 {$quantity_to_restore}。");
+            }
+        }
+
+        $pdo->commit(); // 所有操作成功，提交事务
+        return true;
+
     } catch (Exception $e) {
-        $pdo->rollBack();
-        error_log("请求处方退费数据库操作失败 (ID: {$prescriptionId}): " . $e->getMessage());
-        if(!isset($_SESSION['error_message'])) $_SESSION['error_message'] = "处方退费操作失败：" . htmlspecialchars($e->getMessage());
+        $pdo->rollBack(); // 发生任何错误，回滚事务
+        error_log("请求处方退费并恢复库存操作失败 (处方ID: {$prescriptionId}): " . $e->getMessage());
+        // 将具体的错误信息传递给用户，或者一个通用的错误提示
+        // 如果 $e->getMessage() 包含敏感信息，不要直接显示给用户
+        if (!isset($_SESSION['error_message'])) { // 避免覆盖模型内部可能已设置的更具体的错误
+             $_SESSION['error_message'] = "处方退费操作失败：" . htmlspecialchars($e->getMessage());
+        }
         return false;
     }
 }
