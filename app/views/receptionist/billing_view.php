@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本25 - 为缴费操作添加确认对话框)
+// 描述: 患者收费与退费界面视图 (版本26 - 优化缴费按钮禁用样式和默认不勾选项目)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -277,6 +277,22 @@ $independent_refund_forms_html = '';
         padding: 3px 6px;
         font-size: 0.85em;
     }
+
+    /* 优化1：为禁用的确认收费按钮添加灰色样式 */
+    #confirmPaymentBtnTrigger:disabled {
+        background-color: #ccc; /* 浅灰色背景 */
+        border-color: #bbb;   /* 稍深的灰色边框 */
+        color: #888;         /* 深灰色文字 */
+        cursor: not-allowed;  /* 鼠标指针变为禁止状态 */
+        opacity: 0.7;         /* 轻微透明，增加禁用感 */
+    }
+    /* 如果您的按钮有 :hover 效果，也为 :disabled 状态下的 :hover 设置一下 */
+    #confirmPaymentBtnTrigger:disabled:hover {
+        background-color: #ccc;
+        border-color: #bbb;
+        color: #888;
+    }
+
 </style>
 
 <script>
