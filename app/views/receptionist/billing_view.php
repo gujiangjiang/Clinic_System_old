@@ -1,73 +1,79 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本19 - 完整且最终修复版)
+// 描述: 患者收费与退费界面视图 (版本24 - 退费表单外置，采纳Deepseek建议)
 
 // --- PHP变量初始化和数据准备 ---
-// 从控制器传递过来的变量，或从会话中获取，并提供默认值以避免未定义错误
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
 $patient_info_for_billing = $patient_info_for_billing ?? null; // 查询到的患者基本信息
 $pending_items_flat_list = $pending_items ?? []; // 从控制器接收扁平的项目列表
 $page_title = $page_title ?? '患者缴费与退费'; // 页面标题
 
-// 从患者信息中提取用于显示的字段，并进行HTML转义
 $current_search_term_display = htmlspecialchars($search_term);
 $patient_name_display = htmlspecialchars($patient_info_for_billing['name'] ?? '未查询到患者');
-$patient_uid_display = htmlspecialchars($patient_info_for_billing['patient_uid'] ?? 'N/A'); 
-$id_card_to_show = trim($patient_info_for_billing['id_card_number'] ?? ''); 
+$patient_uid_display = htmlspecialchars($patient_info_for_billing['patient_uid'] ?? 'N/A');
+$id_card_to_show = trim($patient_info_for_billing['id_card_number'] ?? '');
 $patient_id_card_display = !empty($id_card_to_show) ? htmlspecialchars($id_card_to_show) : 'N/A';
-// 患者当前的门诊号（主要在通过门诊号直接搜索时有明确意义）
 $current_outpatient_id_display = htmlspecialchars($patient_info_for_billing['current_appointment_for_search']['full_outpatient_id'] ?? ($patient_info_for_billing['full_outpatient_id'] ?? ''));
 
-
-// 项目类型中文映射，用于在表格中显示
 $type_map = [
-    'registration' => '挂号费', 
-    'lab_test' => '检验费', 
-    'imaging_exam' => '检查费', 
+    'registration' => '挂号费',
+    'lab_test' => '检验费',
+    'imaging_exam' => '检查费',
     'prescription' => '药品费',
     'disposal' => '处置费'
 ];
 
-// 定义哪些工作流状态允许退费 (对于已支付的项目)
 $refundable_workflow_statuses = [
-    'registration' => ['awaiting_consultation', 'pending_payment'], 
+    'registration' => ['awaiting_consultation', 'pending_payment'],
     'lab_test' => ['awaiting_sample'],
     'imaging_exam' => ['awaiting_exam'],
     'prescription' => ['pending_pharmacy'],
     'disposal' => ['awaiting_execution']
 ];
 
-// 将扁平的项目列表按 appointment_id_assoc 分组
 $items_grouped_by_appointment = [];
 if (!empty($pending_items_flat_list)) {
     foreach ($pending_items_flat_list as $item) {
-        $appointment_id_key = $item['appointment_id_assoc'] ?? 'unknown_appointment_' . uniqid(); // 为没有关联预约ID的项目生成唯一键
+        $appointment_id_key = $item['appointment_id_assoc'] ?? 'unknown_appointment_' . uniqid();
         if (!isset($items_grouped_by_appointment[$appointment_id_key])) {
             $items_grouped_by_appointment[$appointment_id_key] = [
                 'full_outpatient_id' => $item['full_outpatient_id_assoc'] ?? 'N/A',
                 'appointment_date' => $item['appointment_date_assoc'] ?? 'N/A',
-                'appointment_id_for_group' => $item['appointment_id_assoc'] ?? null, // 存储组的预约ID
+                'appointment_id_for_group' => $item['appointment_id_assoc'] ?? null,
                 'items' => []
             ];
         }
         $items_grouped_by_appointment[$appointment_id_key]['items'][] = $item;
     }
-    // 按就诊日期降序，门诊号降序排列这些分组
     uasort($items_grouped_by_appointment, function($a, $b) {
         $date_a = $a['appointment_date'];
         $date_b = $b['appointment_date'];
         if ($date_a === $date_b) {
-            return strcmp($b['full_outpatient_id'], $a['full_outpatient_id']); // 门诊号降序
+            return strcmp($b['full_outpatient_id'], $a['full_outpatient_id']);
         }
-        return strcmp($date_b, $date_a); // 日期降序
+        return strcmp($date_b, $date_a);
     });
 }
+
+$overall_has_payable_items = false;
+if ($patient_info_for_billing && !empty($items_grouped_by_appointment)) {
+    foreach ($items_grouped_by_appointment as $group) {
+        foreach ($group['items'] as $item_check) {
+            if (isset($item_check['payment_status']) && $item_check['payment_status'] === 'pending') {
+                $overall_has_payable_items = true;
+                break 2;
+            }
+        }
+    }
+}
+
+// 用于存储所有需要独立生成的退费表单的HTML
+$independent_refund_forms_html = '';
 
 ?>
 <div class="reception-content billing-container">
     <h2><?php echo htmlspecialchars($page_title); ?></h2>
 
-    <?php // 显示来自会话的一次性消息 (成功、错误、提示) ?>
     <?php if (isset($_SESSION['success_message'])): ?>
         <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
     <?php endif; ?>
@@ -109,27 +115,20 @@ if (!empty($pending_items_flat_list)) {
         <?php if (!empty($items_grouped_by_appointment)): ?>
             <form id="billingForm" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_bill_payment_action" method="POST" class="form-styled">
                 <input type="hidden" name="original_search_term" value="<?php echo $current_search_term_display; ?>">
-                
-                <?php 
-                $overall_has_payable_items = false; // 标记整个患者是否有可支付项目
-                $first_payable_appointment_id_for_main_form = null; // 用于主支付表单的隐藏字段
 
-                foreach ($items_grouped_by_appointment as $appointment_id_key => $appointment_group): 
+                <?php
+                foreach ($items_grouped_by_appointment as $appointment_id_key => $appointment_group):
                     $group_has_payable_items_for_header_checkbox = false;
                     foreach ($appointment_group['items'] as $item_check_payable) {
                         if (isset($item_check_payable['payment_status']) && $item_check_payable['payment_status'] === 'pending') {
                             $group_has_payable_items_for_header_checkbox = true;
-                            $overall_has_payable_items = true; // 更新全局标记
-                            if ($first_payable_appointment_id_for_main_form === null && isset($item_check_payable['appointment_id_assoc'])) {
-                                $first_payable_appointment_id_for_main_form = $item_check_payable['appointment_id_assoc'];
-                            }
-                            break; 
+                            break;
                         }
                     }
                 ?>
                     <fieldset class="form-fieldset appointment-item-group" data-group-appointment-id="<?php echo htmlspecialchars($appointment_group['appointment_id_for_group'] ?? $appointment_id_key); ?>">
                         <legend>
-                            就诊记录：<?php echo htmlspecialchars($appointment_group['full_outpatient_id']); ?> 
+                            就诊记录：<?php echo htmlspecialchars($appointment_group['full_outpatient_id']); ?>
                             (日期: <?php echo htmlspecialchars($appointment_group['appointment_date']); ?>)
                             <?php if ($group_has_payable_items_for_header_checkbox): ?>
                                 <label style="font-weight:normal; font-size:0.9em; margin-left:15px;">
@@ -141,8 +140,8 @@ if (!empty($pending_items_flat_list)) {
                             <table class="table-styled bill-items-table">
                                 <colgroup>
                                     <col style="width: 5%;"> <col style="width: 20%;"> <col style="width: 10%;">
-                                    <col style="width: 15%;"> <col style="width: 13%;"> <col style="width: 8%;"> 
-                                    <col style="width: 10%;"> <col style="width: 8%;"> <col style="width: 14%;"> 
+                                    <col style="width: 15%;"> <col style="width: 13%;"> <col style="width: 8%;">
+                                    <col style="width: 10%;"> <col style="width: 8%;"> <col style="width: 14%;">
                                 </colgroup>
                                 <thead>
                                     <tr>
@@ -152,26 +151,26 @@ if (!empty($pending_items_flat_list)) {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($appointment_group['items'] as $item): 
+                                    <?php foreach ($appointment_group['items'] as $item_index => $item):
                                         $item_price = (float)($item['price'] ?? 0);
                                         $item_quantity = (int)($item['quantity'] ?? 1);
                                         $subtotal = $item_price * $item_quantity;
-                                        $itemIdValue = htmlspecialchars($item['item_type'] . '_' . ($item['appointment_id_assoc'] ?? '0') . '_' . $item['item_ordered_id']); 
-                                        
+                                        $payableItemIdValue = htmlspecialchars($item['item_type'] . '_' . ($item['appointment_id_assoc'] ?? '0') . '_' . $item['item_ordered_id']);
                                         $is_payable = (isset($item['payment_status']) && $item['payment_status'] === 'pending');
-                                        
                                         $can_refund = false;
-                                        if (isset($item['payment_status']) && $item['payment_status'] === 'paid' && 
+                                        if (isset($item['payment_status']) && $item['payment_status'] === 'paid' &&
                                             isset($item['workflow_status']) && isset($refundable_workflow_statuses[$item['item_type']])) {
                                             if (in_array($item['workflow_status'], $refundable_workflow_statuses[$item['item_type']])) {
                                                 $can_refund = true;
                                             }
                                         }
+                                        // 为退费表单和按钮生成唯一ID
+                                        $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
                                     ?>
                                     <tr>
                                         <td style="text-align:center;">
                                             <?php if ($is_payable): ?>
-                                            <input type="checkbox" name="selected_items[]" value="<?php echo $itemIdValue; ?>" 
+                                            <input type="checkbox" name="selected_items[]" value="<?php echo $payableItemIdValue; ?>"
                                                    class="bill-item-checkbox" data-price="<?php echo $subtotal; ?>"
                                                    data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>" checked>
                                             <?php endif; ?>
@@ -192,30 +191,38 @@ if (!empty($pending_items_flat_list)) {
                                             <?php if ($is_payable): ?>
                                                 <span class="text-warning">待支付</span>
                                             <?php elseif ($can_refund): ?>
-                                                <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:inline;" class="refund-item-form">
+                                                <!-- 退费按钮，通过 data-form-id 关联外部表单 -->
+                                                <button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="<?php echo $refund_form_id; ?>">申请退费</button>
+                                                <?php
+                                                // 收集这个退费表单的HTML，稍后在表格外部输出
+                                                ob_start(); // 开始捕获输出
+                                                ?>
+                                                <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
                                                     <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
                                                     <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
                                                     <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
                                                     <input type="hidden" name="original_search_term_for_refund" value="<?php echo $current_search_term_display; ?>">
-                                                    <button type="submit" class="btn btn-xs btn-danger refund-button">申请退费</button>
+                                                    <!-- 这个表单不需要自己的提交按钮，因为它是由上面的按钮通过JS触发提交的 -->
                                                 </form>
+                                                <?php
+                                                $independent_refund_forms_html .= ob_get_clean(); // 获取捕获的HTML并添加到变量中
+                                                ?>
                                             <?php else: ?>
                                                 <span class="text-success">已支付</span>
-                                                <small>(<?php echo htmlspecialchars($item['workflow_status'] ?? ''); ?>)</small>
+                                                <?php if(!empty($item['workflow_status'])): ?>
+                                                <small>(<?php echo htmlspecialchars($item['workflow_status']); ?>)</small>
+                                                <?php endif; ?>
                                             <?php endif; ?>
                                         </td>
                                     </tr>
-                                    <?php endforeach; // 结束 items 循环 ?>
+                                    <?php endforeach; // 结束 $appointment_group['items'] 的循环 ?>
                                 </tbody>
                             </table>
                         </div>
                     </fieldset>
-                <?php endforeach; // 结束 appointment_group 循环 ?>
+                <?php endforeach; // 结束 $items_grouped_by_appointment 的循环 ?>
 
                 <?php if ($overall_has_payable_items): ?>
-                    <?php // 主支付表单仍然需要一个 appointment_id_for_billing，如果JS判断可以支付，会填充这个值
-                          // 如果只选择了一个预约下的项目，JS会动态添加这个隐藏字段并填充值
-                    ?>
                     <div class="form-fieldset" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--border-color-light);">
                         <div style="text-align: right; font-weight: bold; margin-bottom:15px;">
                             选中待支付项目总计: <span id="selectedTotalAmount" style="color: var(--text-color-button-danger); font-size: 1.2em;">0.00</span> 元
@@ -226,7 +233,13 @@ if (!empty($pending_items_flat_list)) {
                         </div>
                     </div>
                 <?php endif; ?>
-            </form>
+            </form> <!-- 主缴费表单 billingForm 结束 -->
+
+            <!-- 在这里输出所有收集到的独立退费表单 -->
+            <div id="independent-refund-forms-container" style="display: none;">
+                <?php echo $independent_refund_forms_html; ?>
+            </div>
+
         <?php elseif(!isset($_SESSION['info_message']) && !isset($_SESSION['error_message'])): ?>
             <div class="message info-message">该患者当前没有待处理的项目。</div>
         <?php endif; ?>
@@ -234,52 +247,64 @@ if (!empty($pending_items_flat_list)) {
         <div class="message info-message">未找到与 “<?php echo $current_search_term_display; ?>” 相关的患者信息。</div>
     <?php endif; ?>
 </div>
-<style> 
+
+<style>
+    /* ... (CSS styles remain the same as version 23) ... */
     .billing-container .search-form { margin-bottom: 25px; }
     .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
     .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
     .patient-summary-for-billing p { margin: 5px 0; font-size: 1em; }
-    .appointment-item-group { margin-bottom: 25px; } /* 每个就诊分组的间距 */
+    .appointment-item-group { margin-bottom: 25px; }
     .appointment-item-group legend { font-size: 1.05em; color: var(--text-color-primary); }
     .table-responsive { width: 100%; overflow-x: auto; }
-    .bill-items-table { width: 100%; table-layout: fixed; } 
-    .bill-items-table th, .bill-items-table td { 
-        font-size: 0.9em; 
-        padding: 8px 10px; 
-        vertical-align: middle; 
-        word-break: break-word; 
+    .bill-items-table { width: 100%; table-layout: fixed; }
+    .bill-items-table th, .bill-items-table td {
+        font-size: 0.9em;
+        padding: 8px 10px;
+        vertical-align: middle;
+        word-break: break-word;
     }
-    .bill-items-table th:first-child, .bill-items-table td:first-child { text-align: center;} 
-    .bill-items-table td:nth-child(6), 
-    .bill-items-table td:nth-child(7), 
-    .bill-items-table td:nth-child(8) { 
-        text-align: right; 
+    .bill-items-table th:first-child, .bill-items-table td:first-child { text-align: center;}
+    .bill-items-table td:nth-child(6),
+    .bill-items-table td:nth-child(7),
+    .bill-items-table td:nth-child(8) {
+        text-align: right;
     }
-    /* .bill-items-table tfoot td { background-color: var(--bg-color-table-header); } */ /* 总计行的背景色可以不要 */
     .form-actions { text-align: center; margin-top: 25px; }
-    .text-warning { color: #ffc107; font-weight: bold; } 
-    .text-success { color: #28a745; font-weight: bold; } 
+    .text-warning { color: #ffc107; font-weight: bold; }
+    .text-success { color: #28a745; font-weight: bold; }
+    .refund-button {
+        padding: 3px 6px;
+        font-size: 0.85em;
+    }
 </style>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    console.log('DOM fully loaded and parsed. Version 24 Script.'); // 调试信息：脚本版本
+
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
-    const allItemCheckboxes = document.querySelectorAll('.bill-item-checkbox'); 
+    const billingForm = document.getElementById('billingForm'); // 主缴费表单
+    const confirmPaymentBtn = document.getElementById('confirmPaymentBtn'); // 主缴费按钮
     const selectedTotalAmountDisplay = document.getElementById('selectedTotalAmount');
-    const confirmPaymentBtn = document.getElementById('confirmPaymentBtn');
-    const billingForm = document.getElementById('billingForm'); 
     const multiApptPaymentWarning = document.getElementById('multiApptPaymentWarning');
 
+    // --- 主缴费表单相关逻辑 START ---
     function updateTotalAndPaymentButtonState() {
+        if (!billingForm) {
+            return;
+        }
         let currentSelectedTotal = 0;
         let hasSelection = false;
         let selectedAppointmentIds = new Set();
+        const itemCheckboxesInBillingForm = billingForm.querySelectorAll('.bill-item-checkbox');
 
-        allItemCheckboxes.forEach(checkbox => {
-            if (checkbox.checked && checkbox.offsetParent !== null) { 
-                currentSelectedTotal += parseFloat(checkbox.dataset.price);
+        itemCheckboxesInBillingForm.forEach(checkbox => {
+            if (checkbox.checked && checkbox.offsetParent !== null) {
+                currentSelectedTotal += parseFloat(checkbox.dataset.price || 0);
                 hasSelection = true;
                 const apptId = checkbox.dataset.appointmentId;
-                if (apptId && apptId !== '0' && apptId !== '') { 
+                if (apptId && apptId !== '0' && apptId !== '') {
                     selectedAppointmentIds.add(apptId);
                 }
             }
@@ -289,7 +314,6 @@ document.addEventListener('DOMContentLoaded', function() {
             selectedTotalAmountDisplay.textContent = currentSelectedTotal.toFixed(2);
         }
 
-        // 动态添加或移除 appointment_id_for_billing 隐藏字段
         let hiddenApptIdInput = billingForm.querySelector('input[name="appointment_id_for_billing"]');
         if (selectedAppointmentIds.size === 1 && hasSelection) {
             if (!hiddenApptIdInput) {
@@ -299,14 +323,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 billingForm.appendChild(hiddenApptIdInput);
             }
             hiddenApptIdInput.value = selectedAppointmentIds.values().next().value;
-        } else if (hiddenApptIdInput) { // 如果选中多个预约或没有选中，则移除此字段
+        } else if (hiddenApptIdInput) {
             hiddenApptIdInput.remove();
         }
 
-
         if (confirmPaymentBtn) {
-            const warningElement = multiApptPaymentWarning || document.getElementById('multiApptPaymentWarning'); 
-            
+            const warningElement = multiApptPaymentWarning;
             if (!hasSelection) {
                 confirmPaymentBtn.disabled = true;
                 confirmPaymentBtn.title = '请至少选择一个待支付项目。';
@@ -315,7 +337,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 confirmPaymentBtn.disabled = true;
                 confirmPaymentBtn.title = '您选中的项目来自不同的就诊记录，请一次处理一个就诊的账单。';
                 if(warningElement) warningElement.style.display = 'block';
-            } else { // 选中了项目，且所有选中项目属于同一个预约 (或没有明确预约ID的项目)
+            } else {
                 confirmPaymentBtn.disabled = false;
                 confirmPaymentBtn.title = '';
                 if(warningElement) warningElement.style.display = 'none';
@@ -326,87 +348,152 @@ document.addEventListener('DOMContentLoaded', function() {
     allSelectAllInGroupCheckboxes.forEach(headerCheckbox => {
         headerCheckbox.addEventListener('change', function() {
             const parentFieldset = this.closest('fieldset.appointment-item-group');
-            if (parentFieldset) {
-                const checkboxesInThisGroup = parentFieldset.querySelectorAll('.bill-item-checkbox');
-                checkboxesInThisGroup.forEach(cb => {
-                    cb.checked = this.checked;
+            if (parentFieldset && billingForm) {
+                parentFieldset.querySelectorAll('.bill-item-checkbox').forEach(cb => {
+                    if (billingForm.contains(cb)) {
+                         cb.checked = this.checked;
+                    }
                 });
             }
             updateTotalAndPaymentButtonState();
         });
     });
 
-    allItemCheckboxes.forEach(checkbox => {
-        checkbox.addEventListener('change', function() {
-            updateTotalAndPaymentButtonState();
-            const parentFieldset = this.closest('fieldset.appointment-item-group');
-            if (parentFieldset) {
-                const headerCheckbox = parentFieldset.querySelector('.select-all-in-group');
-                if (headerCheckbox) {
-                    const checkboxesInThisGroup = parentFieldset.querySelectorAll('.bill-item-checkbox');
-                    let allCheckedInGroup = true;
-                    if (checkboxesInThisGroup.length > 0) {
-                        checkboxesInThisGroup.forEach(cb => { if (!cb.checked) allCheckedInGroup = false; });
-                    } else {
-                        allCheckedInGroup = false; 
+    if (billingForm) {
+        billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
+            checkbox.addEventListener('change', function() {
+                updateTotalAndPaymentButtonState();
+                const parentFieldset = this.closest('fieldset.appointment-item-group');
+                if (parentFieldset) {
+                    const headerCheckbox = parentFieldset.querySelector('.select-all-in-group');
+                    if (headerCheckbox) {
+                        const checkboxesInThisGroup = parentFieldset.querySelectorAll('.bill-item-checkbox');
+                        let allCheckedInGroup = true;
+                        let hasPayableInGroup = false;
+                        checkboxesInThisGroup.forEach(cb => {
+                            if (billingForm.contains(cb)) {
+                                hasPayableInGroup = true;
+                                if (!cb.checked) allCheckedInGroup = false;
+                            }
+                        });
+                        headerCheckbox.checked = hasPayableInGroup && allCheckedInGroup;
                     }
-                    headerCheckbox.checked = allCheckedInGroup;
                 }
-            }
+            });
         });
-    });
+    }
 
-    if (billingForm && confirmPaymentBtn) { 
+    if (billingForm && confirmPaymentBtn) {
         billingForm.addEventListener('submit', function(event){
             const submitter = event.submitter || document.activeElement;
             if (submitter && submitter.id === 'confirmPaymentBtn') {
-                if (confirmPaymentBtn.disabled) { 
-                    const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ? 
-                                       multiApptPaymentWarning.textContent : 
+                if (confirmPaymentBtn.disabled) {
+                    const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
+                                       multiApptPaymentWarning.textContent :
                                        (confirmPaymentBtn.title || '请检查您的选择后再提交支付。');
                     alert(warningMsg);
                     event.preventDefault();
                     return;
                 }
                 let selectedCount = 0;
-                allItemCheckboxes.forEach(checkbox => {
+                billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
                     if (checkbox.checked && checkbox.offsetParent !== null) selectedCount++;
                 });
-                if (selectedCount === 0 && allItemCheckboxes.length > 0) { 
+                if (selectedCount === 0 && billingForm.querySelectorAll('.bill-item-checkbox').length > 0) {
                     alert('请至少选择一个项目进行缴费。');
-                    event.preventDefault(); 
+                    event.preventDefault();
                 }
+            } else {
+                console.warn('billingForm submit event triggered by unexpected element. Preventing billingForm submission. Submitter:', submitter);
+                event.preventDefault();
             }
         });
     }
-    
-    // 退费按钮的确认对话框
-    const refundForms = document.querySelectorAll('.refund-item-form');
-    refundForms.forEach(form => {
-        form.addEventListener('submit', function(event) { // 改为监听 submit 事件
-            // const button = this.querySelector('.refund-button'); // 不再需要，因为 submit 事件是针对 form 的
-            const tr = this.closest('tr');
-            if (!tr) return; // 防御性编程
+    // --- 主缴费表单相关逻辑 END ---
+
+
+    // --- 退费按钮点击处理逻辑 START ---
+    const refundButtons = document.querySelectorAll('.refund-button');
+    console.log(`调试：找到 ${refundButtons.length} 个退费按钮 (class="refund-button")。`);
+
+    refundButtons.forEach((button, index) => {
+        console.log(`调试：为索引为 ${index} 的退费按钮添加 CLICK 监听器:`, button);
+        button.addEventListener('click', function(event) {
+            console.log(`调试：CLICK 事件发生在索引为 ${index} 的退费按钮上。按钮详情:`, this);
+
+            event.preventDefault();
+            event.stopPropagation();
+
+            const formId = this.dataset.formId; // 从按钮的 data-form-id 属性获取表单ID
+            if (!formId) {
+                console.error(`错误 RF00：索引为 ${index} 的退费按钮缺少 data-form-id 属性。按钮:`, this);
+                alert('退费操作时发生内部错误 (RF00)，请联系管理员。');
+                return;
+            }
+            console.log(`调试：索引为 ${index} 的退费按钮将尝试查找ID为 "${formId}" 的表单。`);
+
+            const refundForm = document.getElementById(formId); // 通过ID查找对应的外部表单
+
+            if (!refundForm) {
+                console.error(`错误 RF01：索引为 ${index} 的退费按钮无法通过ID "${formId}" 找到其对应的外部退费表单。按钮:`, this);
+                // 尝试输出更详细的DOM结构，帮助定位问题
+                const formsContainer = document.getElementById('independent-refund-forms-container');
+                if(formsContainer){
+                    console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
+                } else {
+                    console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
+                }
+                alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
+                return;
+            }
+            console.log(`调试：索引为 ${index} 的退费按钮成功找到其外部表单:`, refundForm);
+
+            const tr = this.closest('tr'); // 找到按钮所在的表格行 (用于获取项目名称等信息)
+            if (!tr) {
+                console.error(`错误 RF02：索引为 ${index} 的退费按钮无法找到其父 <tr>。按钮:`, this);
+                alert('退费操作时发生内部错误 (RF02)，请联系管理员。');
+                return;
+            }
 
             const itemNameElement = tr.querySelector('td:nth-child(2)');
             const outpatientIdElement = tr.querySelector('td:nth-child(4)');
-            
-            const itemName = itemNameElement ? itemNameElement.textContent.trim() : '该项目';
+
+            if (!itemNameElement || !outpatientIdElement) {
+                console.error(`错误 RF03：索引为 ${index} 的退费按钮无法在 <tr> 中找到项目名称或门诊号元素。`);
+                alert('退费操作时发生内部错误 (RF03)，请联系管理员。');
+                return;
+            }
+
+            const itemName = itemNameElement.textContent ? itemNameElement.textContent.trim() : '该项目';
             let outpatientIdText = '';
-            if (outpatientIdElement) {
-                // 尝试从 "门诊号 (日期)" 中提取门诊号
+            if (outpatientIdElement.textContent) {
                 const textContent = outpatientIdElement.textContent.trim();
-                const match = textContent.match(/^([^\s(]+)/); // 获取第一个空格或左括号之前的部分
-                if (match && match[1] !== 'N/A') outpatientIdText = `(属于门诊号 ${match[1]})`;
+                const match = textContent.match(/^([^\s(]+)/);
+                if (match && match[1] !== 'N/A') {
+                    outpatientIdText = `(属于门诊号 ${match[1]})`;
+                }
             }
 
             const confirmMessage = `确定要为【${itemName}】${outpatientIdText}申请退费吗？此操作可能不可逆。`;
-            if (!confirm(confirmMessage)) {
-                event.preventDefault(); 
+            console.log(`调试：为索引为 ${index} 的退费按钮显示确认对话框: "${confirmMessage}"`);
+
+            if (confirm(confirmMessage)) {
+                console.log(`调试：用户已确认索引为 ${index} 的退费操作。手动提交其对应的外部退费表单:`, refundForm);
+                refundForm.submit(); // 用户确认后，手动提交找到的外部退费表单
+            } else {
+                console.log(`调试：用户取消了索引为 ${index} 的退费操作。`);
             }
         });
     });
-    
-    updateTotalAndPaymentButtonState(); // 初始加载时更新总金额和支付按钮状态
+    // --- 退费按钮点击处理逻辑 END ---
+
+
+    // 初始加载时更新主缴费表单状态
+    if (billingForm && billingForm.querySelectorAll('.bill-item-checkbox').length > 0) {
+         updateTotalAndPaymentButtonState();
+    } else if(selectedTotalAmountDisplay) {
+        selectedTotalAmountDisplay.textContent = "0.00";
+        if(confirmPaymentBtn) confirmPaymentBtn.disabled = true;
+    }
 });
 </script>
