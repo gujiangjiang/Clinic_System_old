@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本37 - 修正转科后的就诊序号生成逻辑)
+// 描述: 挂号/就诊记录模型 (版本42 - 修正处方退费时调用的函数名及依赖引入)
 
 /**
  * 生成新的门诊号。
@@ -209,42 +209,42 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 }
 
 /**
- * 获取指定预约ID下的所有待缴费项目。
+ * 获取指定预约ID下的所有待缴费或符合退费条件的项目。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
-    // 查询预约时，也获取 registration_fee_at_order
-    $apptStmt = $pdo->prepare("SELECT a.payment_status, a.full_outpatient_id, a.registration_fee_at_order, u.full_name as registered_by_name 
+    $apptStmt = $pdo->prepare("SELECT a.id as appointment_id, a.payment_status, a.status as appointment_workflow_status, a.full_outpatient_id, a.registration_fee_at_order, u.full_name as registered_by_name 
                                 FROM appointments a
                                 JOIN users u ON a.registered_by_user_id = u.id
                                 WHERE a.id = ?");
     $apptStmt->execute([$appointmentId]);
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
 
-    if ($appointment && $appointment['payment_status'] === 'pending') {
-        // 使用 appointments 表中记录的挂号费
-        $registration_fee_to_bill = isset($appointment['registration_fee_at_order']) ? (float)$appointment['registration_fee_at_order'] : 0.00;
-        
+    // 1. 挂号费
+    if ($appointment) {
+        $registration_fee_to_bill = (float)($appointment['registration_fee_at_order'] ?? 0.00);
         $billableItems[] = [
             'item_type' => 'registration',
             'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($appointment['full_outpatient_id']) . ')',
             'quantity' => 1,
-            'price' => $registration_fee_to_bill, // 使用记录的挂号费
-            'item_ordered_id' => $appointmentId, 
+            'price' => $registration_fee_to_bill, 
+            'item_ordered_id' => $appointment['appointment_id'], 
             'item_table_pk_name' => 'id', 
-            'status' => 'pending_payment',
+            'payment_status' => $appointment['payment_status'], // 'pending' 或 'paid'
+            'workflow_status' => $appointment['appointment_workflow_status'], // 例如 'awaiting_consultation'
             'ordered_by_doctor_name' => $appointment['registered_by_name'] 
         ];
     }
 
-    $labSql = "SELECT olt.id, olt.price_at_order, olt.status, lti.name, u.full_name as ordered_by_doctor_name
+    // 2. 检验项目: 待支付('pending') 或 已支付但等待采样('awaiting_sample')
+    $labSql = "SELECT olt.id, olt.price_at_order, olt.status as workflow_status, 'paid' as payment_status, lti.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
                JOIN users u ON olt.ordered_by_doctor_id = u.id
-               WHERE olt.appointment_id = ? AND olt.status = 'pending'";
+               WHERE olt.appointment_id = ? AND olt.status IN ('pending', 'awaiting_sample')";
     $labStmt = $pdo->prepare($labSql);
     $labStmt->execute([$appointmentId]);
     while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -252,32 +252,37 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'item_type' => 'lab_test', 'item_name' => htmlspecialchars($labItem['name']),
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
             'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
-            'status' => $labItem['status'],
+            'payment_status' => ($labItem['workflow_status'] === 'pending') ? 'pending' : 'paid', // 如果是pending状态，则支付状态也是pending
+            'workflow_status' => $labItem['workflow_status'],
             'ordered_by_doctor_name' => $labItem['ordered_by_doctor_name']
         ];
     }
 
-    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status, iei.name, u.full_name as ordered_by_doctor_name
+    // 3. 检查项目: 待支付('pending') 或 已支付但等待检查('awaiting_exam')
+    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status as workflow_status, 'paid' as payment_status, iei.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
                JOIN users u ON oie.ordered_by_doctor_id = u.id
-               WHERE oie.appointment_id = ? AND oie.status = 'pending'";
+               WHERE oie.appointment_id = ? AND oie.status IN ('pending', 'awaiting_exam')";
     $imgStmt = $pdo->prepare($imgSql);
     $imgStmt->execute([$appointmentId]);
     while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
-        $billableItems[] = [
+         $billableItems[] = [
             'item_type' => 'imaging_exam', 'item_name' => htmlspecialchars($imgItem['name']),
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
             'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
-            'status' => $imgItem['status'],
+            'payment_status' => ($imgItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
+            'workflow_status' => $imgItem['workflow_status'],
             'ordered_by_doctor_name' => $imgItem['ordered_by_doctor_name']
         ];
     }
 
-    $prescSql = "SELECT pr.id, pr.total_price, pr.created_at, pr.payment_status, u.full_name as ordered_by_doctor_name
+    // 4. 处方: 待支付('pending') 或 已支付但等待药房发药('pending_pharmacy')
+    $prescSql = "SELECT pr.id, pr.total_price, pr.created_at, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
                  FROM prescriptions pr
                  JOIN users u ON pr.doctor_id = u.id
-                 WHERE pr.appointment_id = ? AND pr.payment_status = 'pending'";
+                 WHERE pr.appointment_id = ? AND 
+                       (pr.payment_status = 'pending' OR (pr.payment_status = 'paid' AND pr.status = 'pending_pharmacy'))";
     $prescStmt = $pdo->prepare($prescSql);
     $prescStmt->execute([$appointmentId]);
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -288,16 +293,18 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
             'item_table_pk_name' => 'id',
-            'status' => $prescItem['payment_status'],
+            'payment_status' => $prescItem['payment_status'],
+            'workflow_status' => $prescItem['workflow_status'],
             'ordered_by_doctor_name' => $prescItem['ordered_by_doctor_name']
         ];
     }
 
-    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status, di.name, u.full_name as ordered_by_doctor_name
+    // 5. 处置项目: 待支付('pending') 或 已支付但等待执行('awaiting_execution')
+    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status as workflow_status, 'paid' as payment_status, di.name, u.full_name as ordered_by_doctor_name 
                     FROM ordered_disposal_items odi
                     JOIN disposal_items di ON odi.disposal_item_id = di.id
                     JOIN users u ON odi.ordered_by_doctor_id = u.id
-                    WHERE odi.appointment_id = ? AND odi.status = 'pending'";
+                    WHERE odi.appointment_id = ? AND odi.status IN ('pending', 'awaiting_execution')";
     $disposalStmt = $pdo->prepare($disposalSql);
     $disposalStmt->execute([$appointmentId]);
     while ($dispItem = $disposalStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -308,12 +315,192 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$dispItem['price_at_order'],
             'item_ordered_id' => $dispItem['id'], 
             'item_table_pk_name' => 'id',
-            'status' => $dispItem['status'],
+            'payment_status' => ($dispItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
+            'workflow_status' => $dispItem['workflow_status'],
             'ordered_by_doctor_name' => $dispItem['ordered_by_doctor_name']
         ];
     }
-
     return $billableItems;
+}
+
+/**
+ * 请求检验项目退费。
+ * 只能在状态为 'awaiting_sample' (等待采样) 时退费。
+ * @param PDO $pdo
+ * @param int $orderedLabTestId
+ * @param int $refundedByUserId
+ * @return bool
+ */
+function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUserId): bool {
+    try {
+        $stmt_check = $pdo->prepare("SELECT status FROM ordered_lab_tests WHERE id = ?");
+        $stmt_check->execute([$orderedLabTestId]);
+        $current_status = $stmt_check->fetchColumn();
+
+        if ($current_status === 'awaiting_sample') {
+            $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+            // 理论上，退费也应该记录退费操作员和时间，但 ordered_lab_tests 表目前没有这些字段
+            // 如果需要，可以考虑为这些表也添加 refunded_by_user_id 和 refunded_at 字段
+            return $stmt_update->execute([$orderedLabTestId]);
+        }
+        error_log("请求检验项目退费失败 (ID: {$orderedLabTestId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_sample)。");
+        return false;
+    } catch (PDOException $e) {
+        error_log("请求检验项目退费数据库操作失败 (ID: {$orderedLabTestId}): " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 请求检查项目退费。
+ * 只能在状态为 'awaiting_exam' (等待检查) 时退费。
+ * @param PDO $pdo
+ * @param int $orderedImagingExamId
+ * @param int $refundedByUserId 操作退费的用户ID
+ * @return bool
+ */
+function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refundedByUserId): bool {
+    try {
+        $stmt_check = $pdo->prepare("SELECT status FROM ordered_imaging_exams WHERE id = ?");
+        $stmt_check->execute([$orderedImagingExamId]);
+        $current_status = $stmt_check->fetchColumn();
+
+        if ($current_status === 'awaiting_exam') {
+            $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+            return $stmt_update->execute([$orderedImagingExamId]);
+        }
+        error_log("请求检查项目退费失败 (ID: {$orderedImagingExamId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_exam)。");
+        return false;
+    } catch (PDOException $e) {
+        error_log("请求检查项目退费数据库操作失败 (ID: {$orderedImagingExamId}): " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 请求处置项目退费。
+ * 只能在状态为 'awaiting_execution' (等待执行) 时退费。
+ * @param PDO $pdo
+ * @param int $orderedDisposalItemId
+ * @param int $refundedByUserId 操作退费的用户ID
+ * @return bool
+ */
+function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $refundedByUserId): bool {
+    try {
+        $stmt_check = $pdo->prepare("SELECT status FROM ordered_disposal_items WHERE id = ?");
+        $stmt_check->execute([$orderedDisposalItemId]);
+        $current_status = $stmt_check->fetchColumn();
+
+        if ($current_status === 'awaiting_execution') {
+            $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items 
+                                         SET status = 'cancelled', 
+                                             updated_at = CURRENT_TIMESTAMP 
+                                             -- 如果需要记录退费人，也需要在此表添加 refunded_by_user_id 和 refunded_at
+                                         WHERE id = ?");
+            return $stmt_update->execute([$orderedDisposalItemId]);
+        }
+        error_log("请求处置项目退费失败 (ID: {$orderedDisposalItemId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_execution)。");
+        return false;
+    } catch (PDOException $e) {
+        error_log("请求处置项目退费数据库操作失败 (ID: {$orderedDisposalItemId}): " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * 请求处方退费。
+ * @param PDO $pdo
+ * @param int $prescriptionId
+ * @param int $refundedByUserId 操作退费的用户ID
+ * @return bool
+ */
+function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): bool {
+    $prescription_model_path = __DIR__ . '/Prescription.php';
+    if (file_exists($prescription_model_path)) {
+        // 只有在函数尚未定义时才引入，避免重复引入错误
+        if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) { 
+            require_once $prescription_model_path;
+        }
+    } else {
+        error_log("requestRefundPrescription: Prescription.php model file NOT FOUND at " . $prescription_model_path);
+        $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P0组件缺失）。";
+        return false;
+    }
+
+    // 确保函数已定义
+    if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
+         error_log("requestRefundPrescription: FATAL - getPrescriptionByIdWithDetailsAndPatient function is STILL NOT DEFINED after attempting to include Prescription.php. Please check Prescription.php for syntax errors or correct function definition: getPrescriptionByIdWithDetailsAndPatient.");
+         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P1组件严重缺失）。";
+         return false; 
+    }
+    
+    $drug_model_path = __DIR__ . '/Drug.php';
+    $update_stock_function_exists = false;
+    if (file_exists($drug_model_path)) {
+        if (!function_exists('updateDrugStock')) { 
+            require_once $drug_model_path;
+        }
+        if (function_exists('updateDrugStock')) {
+            $update_stock_function_exists = true;
+        } else {
+            error_log("requestRefundPrescription: updateDrugStock 函数在引入 Drug.php 后仍未找到。");
+        }
+    } else {
+        error_log("requestRefundPrescription: Drug.php model file not found at " . $drug_model_path);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        // 调用正确的函数名
+        $prescription = getPrescriptionByIdWithDetailsAndPatient($pdo, $prescriptionId); 
+        if (!$prescription) {
+            error_log("请求处方退费失败 (ID: {$prescriptionId}): 处方未找到。");
+            $_SESSION['error_message'] = "退费失败：未找到该处方记录。";
+            $pdo->rollBack();
+            return false;
+        }
+
+        if ($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy') {
+            $stmt_update_presc = $pdo->prepare("UPDATE prescriptions 
+                                               SET status = 'cancelled', 
+                                                   payment_status = 'refunded', 
+                                                   refunded_at = CURRENT_TIMESTAMP,
+                                                   refunded_by_user_id = :refunded_by_user_id,
+                                                   updated_at = CURRENT_TIMESTAMP
+                                               WHERE id = :id");
+            $update_presc_success = $stmt_update_presc->execute([
+                ':refunded_by_user_id' => $refundedByUserId,
+                ':id' => $prescriptionId
+            ]);
+
+            if (!$update_presc_success) {
+                throw new Exception("更新处方状态为已退费失败。");
+            }
+
+            if ($update_stock_function_exists) {
+                foreach ($prescription['details'] as $detail) {
+                    if (!updateDrugStock($pdo, (int)$detail['drug_id'], (int)$detail['quantity'])) { 
+                        throw new Exception("回退药品ID " . $detail['drug_id'] . " (名称: ".htmlspecialchars($detail['drug_name_at_order']).") 库存失败。");
+                    }
+                }
+            } else {
+                 error_log("requestRefundPrescription: updateDrugStock 函数不存在，无法回退处方ID {$prescriptionId} 的药品库存。");
+                 // 根据业务需求，如果无法回退库存，是否应该阻止退费？
+                 // throw new Exception("库存回退功能缺失，退费操作中止。");
+            }
+            $pdo->commit();
+            return true;
+        }
+        $_SESSION['error_message'] = "处方 (ID: {$prescriptionId}) 当前状态不符合退费条件。要求：已支付且待发药。实际支付状态: {$prescription['payment_status']}, 工作流状态: {$prescription['status']}";
+        error_log("请求处方退费失败 (ID: {$prescriptionId}): 当前支付状态为 {$prescription['payment_status']}，工作流状态为 {$prescription['status']}。");
+        $pdo->rollBack();
+        return false;
+    } catch (Exception $e) {
+        $pdo->rollBack();
+        error_log("请求处方退费数据库操作失败 (ID: {$prescriptionId}): " . $e->getMessage());
+        if(!isset($_SESSION['error_message'])) $_SESSION['error_message'] = "处方退费操作失败：" . htmlspecialchars($e->getMessage());
+        return false;
+    }
 }
 
 /**

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/index.php
-// 描述: 应用程序主入口文件 (版本41 - 修正系统设置更新动作的路由调用)
+// 描述: 应用程序主入口文件 (版本43 - 为挂号员添加项目退费路由)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -256,39 +256,49 @@ if (user_has_role('admin')) {
                             break;
                     }
                 } elseif (user_has_role('receptionist')) {
-                    switch ($page) {
-                        case 'dashboard': 
-                        case 'reception_register':
-                            reception_register_form($pdo);
-                            break;
-                        case 'reception_search_patient_action': 
-                            reception_search_patient($pdo); 
-                            break;
-                        case 'reception_process_registration_action': 
-                            reception_process_registration($pdo); 
-                            break;
-                        case 'reception_confirm_payment_action': 
-                            reception_confirm_payment($pdo); 
-                            break;
-                        case 'reception_appointments': 
-                            reception_appointment_list($pdo);
-                            break;
-                        case 'reception_cancel_appointment_action': 
-                            reception_cancel_appointment_action($pdo);
-                            break;
-                        case 'reception_process_refund_action': 
-                            reception_process_refund_action($pdo);
-                            break;
-                        case 'reception_billing': 
-                            reception_billing_form($pdo);
-                            break;
-                        case 'reception_process_bill_payment_action': 
-                            reception_process_bill_payment_action($pdo);
-                            break;
-                        default: 
-                            reception_register_form($pdo); 
-                            break;
-                    }
+    switch ($page) {
+        case 'dashboard':
+        case 'reception_register':
+            reception_register_form($pdo); $view_rendered_by_controller = true;
+            break;
+        case 'reception_search_patient_action':
+            reception_search_patient($pdo); // Action, typically redirects
+            break;
+        case 'reception_process_registration_action':
+            reception_process_registration($pdo); // Action, typically redirects
+            break;
+        case 'reception_confirm_payment_action':
+            reception_confirm_payment($pdo); // Action, typically redirects
+            break;
+        case 'reception_appointments':
+            reception_appointment_list($pdo); $view_rendered_by_controller = true;
+            break;
+        case 'reception_cancel_appointment_action':
+            reception_cancel_appointment_action($pdo); // Action, typically redirects
+            break;
+        case 'reception_process_refund_action': // 挂号单整体退费
+            reception_process_refund_action($pdo); // Action, typically redirects
+            break;
+        case 'reception_billing':
+            reception_billing_form($pdo); $view_rendered_by_controller = true;
+            break;
+        case 'reception_process_bill_payment_action':
+            reception_process_bill_payment_action($pdo); // Action, typically redirects
+            break;
+        case 'reception_process_item_refund_action': // 新增的退费项目路由
+            if (function_exists('reception_process_item_refund_action')) {
+                reception_process_item_refund_action($pdo); // Action, typically redirects
+            } else {
+                error_log("CRITICAL: reception_process_item_refund_action function not found in ReceptionController.");
+                $_SESSION['error_message'] = "退费功能当前不可用，请联系管理员。";
+                header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing');
+                exit;
+            }
+            break; 
+        default:
+            reception_register_form($pdo); $view_rendered_by_controller = true;
+            break;
+    }
                 } elseif (user_has_role('doctor')) {
                      switch ($page) {
                         case 'dashboard': 
