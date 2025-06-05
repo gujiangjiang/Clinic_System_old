@@ -170,9 +170,10 @@ $independent_refund_forms_html = '';
                                     <tr>
                                         <td style="text-align:center;">
                                             <?php if ($is_payable): ?>
+                                            <!-- 优化2：默认不勾选 -->
                                             <input type="checkbox" name="selected_items[]" value="<?php echo $payableItemIdValue; ?>"
                                                    class="bill-item-checkbox" data-price="<?php echo $subtotal; ?>"
-                                                   data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>" checked>
+                                                   data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>" >
                                             <?php endif; ?>
                                         </td>
                                         <td><?php echo htmlspecialchars($item['item_name']); ?></td>
@@ -191,11 +192,9 @@ $independent_refund_forms_html = '';
                                             <?php if ($is_payable): ?>
                                                 <span class="text-warning">待支付</span>
                                             <?php elseif ($can_refund): ?>
-                                                <!-- 退费按钮，通过 data-form-id 关联外部表单 -->
                                                 <button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="<?php echo $refund_form_id; ?>">申请退费</button>
                                                 <?php
-                                                // 收集这个退费表单的HTML，稍后在表格外部输出
-                                                ob_start(); // 开始捕获输出
+                                                ob_start();
                                                 ?>
                                                 <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
                                                     <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
@@ -204,7 +203,7 @@ $independent_refund_forms_html = '';
                                                     <input type="hidden" name="original_search_term_for_refund" value="<?php echo $current_search_term_display; ?>">
                                                 </form>
                                                 <?php
-                                                $independent_refund_forms_html .= ob_get_clean(); // 获取捕获的HTML并添加到变量中
+                                                $independent_refund_forms_html .= ob_get_clean();
                                                 ?>
                                             <?php else: ?>
                                                 <span class="text-success">已支付</span>
@@ -214,12 +213,12 @@ $independent_refund_forms_html = '';
                                             <?php endif; ?>
                                         </td>
                                     </tr>
-                                    <?php endforeach; // 结束 $appointment_group['items'] 的循环 ?>
+                                    <?php endforeach; ?>
                                 </tbody>
                             </table>
                         </div>
                     </fieldset>
-                <?php endforeach; // 结束 $items_grouped_by_appointment 的循环 ?>
+                <?php endforeach; ?>
 
                 <?php if ($overall_has_payable_items): ?>
                     <div class="form-fieldset" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--border-color-light);">
@@ -227,15 +226,13 @@ $independent_refund_forms_html = '';
                             选中待支付项目总计: <span id="selectedTotalAmount" style="color: var(--text-color-button-danger); font-size: 1.2em;">0.00</span> 元
                         </div>
                         <div class="form-actions">
-                            <!-- 缴费按钮现在是 type="button" 以便JS控制提交 -->
                             <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
                             <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin-top:10px;">您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。</p>
                         </div>
                     </div>
                 <?php endif; ?>
-            </form> <!-- 主缴费表单 billingForm 结束 -->
+            </form>
 
-            <!-- 在这里输出所有收集到的独立退费表单 -->
             <div id="independent-refund-forms-container" style="display: none;">
                 <?php echo $independent_refund_forms_html; ?>
             </div>
@@ -249,7 +246,7 @@ $independent_refund_forms_html = '';
 </div>
 
 <style>
-    /* ... (CSS styles与版本24相同) ... */
+    /* ... (其他CSS样式保持不变) ... */
     .billing-container .search-form { margin-bottom: 25px; }
     .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
     .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
@@ -300,9 +297,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // console.log('DOM fully loaded and parsed. Version 26 Script.'); // 调试信息：脚本版本
 
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
-    const billingForm = document.getElementById('billingForm'); // 主缴费表单
-    // 注意：缴费按钮的ID已更改，原有的 submit 按钮被替换为 type="button"
-    const confirmPaymentBtnTrigger = document.getElementById('confirmPaymentBtnTrigger'); // 新的触发按钮ID
+    const billingForm = document.getElementById('billingForm');
+    const confirmPaymentBtnTrigger = document.getElementById('confirmPaymentBtnTrigger');
     const selectedTotalAmountDisplay = document.getElementById('selectedTotalAmount');
     const multiApptPaymentWarning = document.getElementById('multiApptPaymentWarning');
 
@@ -344,7 +340,7 @@ document.addEventListener('DOMContentLoaded', function() {
             hiddenApptIdInput.remove();
         }
 
-        if (confirmPaymentBtnTrigger) { // 现在检查新的触发按钮
+        if (confirmPaymentBtnTrigger) {
             const warningElement = multiApptPaymentWarning;
             if (!hasSelection) {
                 confirmPaymentBtnTrigger.disabled = true;
@@ -363,6 +359,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     allSelectAllInGroupCheckboxes.forEach(headerCheckbox => {
+        // 优化2：页面加载后，“全选此单待支付项”默认不勾选
+        headerCheckbox.checked = false; 
         headerCheckbox.addEventListener('change', function() {
             const parentFieldset = this.closest('fieldset.appointment-item-group');
             if (parentFieldset && billingForm) {
@@ -378,6 +376,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (billingForm) {
         billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
+            // 优化2：项目复选框默认已经是未勾选状态（PHP中移除 checked），这里无需再改
             checkbox.addEventListener('change', function() {
                 updateTotalAndPaymentButtonState();
                 const parentFieldset = this.closest('fieldset.appointment-item-group');
@@ -393,6 +392,7 @@ document.addEventListener('DOMContentLoaded', function() {
                                 if (!cb.checked) allCheckedInGroup = false;
                             }
                         });
+                        // 只有当分组内有可选项目且所有项目都被选中时，才勾选“全选”框
                         headerCheckbox.checked = hasPayableInGroup && allCheckedInGroup;
                     }
                 }
@@ -400,13 +400,12 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    // 为新的缴费触发按钮添加 CLICK 事件监听器
     if (billingForm && confirmPaymentBtnTrigger) {
         confirmPaymentBtnTrigger.addEventListener('click', function(event) {
             // console.log('调试：缴费触发按钮被点击。');
             event.preventDefault();
 
-            if (this.disabled) { // "this" 指向 confirmPaymentBtnTrigger
+            if (this.disabled) {
                 const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
                                    multiApptPaymentWarning.textContent :
                                    (this.title || '请检查您的选择后再提交支付。');
@@ -428,8 +427,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
 
-            // 构建确认信息
-            const patientName = "<?php echo addslashes($patient_name_display); ?>"; // 获取患者姓名，确保PHP变量在JS中安全使用
+            const patientName = "<?php echo addslashes($patient_name_display); ?>";
             const confirmPaymentMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount.toFixed(2)} 元。`;
             
             // console.log(`调试：显示缴费确认对话框: "${confirmPaymentMessage}"`);
@@ -520,11 +518,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 
     // 初始加载时更新主缴费表单状态
-    if (billingForm && billingForm.querySelectorAll('.bill-item-checkbox').length > 0) {
-         updateTotalAndPaymentButtonState();
-    } else if(selectedTotalAmountDisplay) {
-        selectedTotalAmountDisplay.textContent = "0.00";
-        if(confirmPaymentBtnTrigger) confirmPaymentBtnTrigger.disabled = true; // 对应新的按钮ID
-    }
+    // 因为项目默认不再勾选，所以 updateTotalAndPaymentButtonState 会正确处理初始状态
+    updateTotalAndPaymentButtonState();
 });
 </script>
