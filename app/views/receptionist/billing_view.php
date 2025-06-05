@@ -281,7 +281,7 @@ $independent_refund_forms_html = '';
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('DOM fully loaded and parsed. Version 25 Script.'); // 调试信息：脚本版本
+    // console.log('DOM fully loaded and parsed. Version 26 Script.'); // 调试信息：脚本版本
 
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
     const billingForm = document.getElementById('billingForm'); // 主缴费表单
@@ -387,8 +387,8 @@ document.addEventListener('DOMContentLoaded', function() {
     // 为新的缴费触发按钮添加 CLICK 事件监听器
     if (billingForm && confirmPaymentBtnTrigger) {
         confirmPaymentBtnTrigger.addEventListener('click', function(event) {
-            console.log('调试：缴费触发按钮被点击。');
-            event.preventDefault(); // 阻止按钮的默认行为（如果有的话，虽然type="button"通常没有）
+            // console.log('调试：缴费触发按钮被点击。');
+            event.preventDefault();
 
             if (this.disabled) { // "this" 指向 confirmPaymentBtnTrigger
                 const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
@@ -416,12 +416,12 @@ document.addEventListener('DOMContentLoaded', function() {
             const patientName = "<?php echo addslashes($patient_name_display); ?>"; // 获取患者姓名，确保PHP变量在JS中安全使用
             const confirmPaymentMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount.toFixed(2)} 元。`;
             
-            console.log(`调试：显示缴费确认对话框: "${confirmPaymentMessage}"`);
+            // console.log(`调试：显示缴费确认对话框: "${confirmPaymentMessage}"`);
             if (confirm(confirmPaymentMessage)) {
-                console.log('调试：用户确认缴费，提交主缴费表单。');
-                billingForm.submit(); // 用户确认后，提交主缴费表单
+                // console.log('调试：用户确认缴费，提交主缴费表单。');
+                billingForm.submit();
             } else {
-                console.log('调试：用户取消缴费。');
+                // console.log('调试：用户取消缴费。');
             }
         });
     }
@@ -430,12 +430,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // --- 退费按钮点击处理逻辑 START ---
     const refundButtons = document.querySelectorAll('.refund-button');
-    console.log(`调试：找到 ${refundButtons.length} 个退费按钮 (class="refund-button")。`);
+    // console.log(`调试：找到 ${refundButtons.length} 个退费按钮 (class="refund-button")。`);
 
     refundButtons.forEach((button, index) => {
-        console.log(`调试：为索引为 ${index} 的退费按钮添加 CLICK 监听器:`, button);
+        // console.log(`调试：为索引为 ${index} 的退费按钮添加 CLICK 监听器:`, button);
         button.addEventListener('click', function(event) {
-            console.log(`调试：CLICK 事件发生在索引为 ${index} 的退费按钮上。按钮详情:`, this);
+            // console.log(`调试：CLICK 事件发生在索引为 ${index} 的退费按钮上。按钮详情:`, this);
 
             event.preventDefault();
             event.stopPropagation();
@@ -446,7 +446,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 alert('退费操作时发生内部错误 (RF00)，请联系管理员。');
                 return;
             }
-            console.log(`调试：索引为 ${index} 的退费按钮将尝试查找ID为 "${formId}" 的表单。`);
+            // console.log(`调试：索引为 ${index} 的退费按钮将尝试查找ID为 "${formId}" 的表单。`);
 
             const refundForm = document.getElementById(formId);
 
@@ -454,14 +454,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 console.error(`错误 RF01：索引为 ${index} 的退费按钮无法通过ID "${formId}" 找到其对应的外部退费表单。按钮:`, this);
                 const formsContainer = document.getElementById('independent-refund-forms-container');
                 if(formsContainer){
-                    console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
+                    // console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
                 } else {
-                    console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
+                    // console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
                 }
                 alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
                 return;
             }
-            console.log(`调试：索引为 ${index} 的退费按钮成功找到其外部表单:`, refundForm);
+            // console.log(`调试：索引为 ${index} 的退费按钮成功找到其外部表单:`, refundForm);
 
             const tr = this.closest('tr');
             if (!tr) {
@@ -490,13 +490,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             const confirmMessage = `确定要为【${itemName}】${outpatientIdText}申请退费吗？此操作可能不可逆。`;
-            console.log(`调试：为索引为 ${index} 的退费按钮显示确认对话框: "${confirmMessage}"`);
+            // console.log(`调试：为索引为 ${index} 的退费按钮显示确认对话框: "${confirmMessage}"`);
 
             if (confirm(confirmMessage)) {
-                console.log(`调试：用户已确认索引为 ${index} 的退费操作。手动提交其对应的外部退费表单:`, refundForm);
+                // console.log(`调试：用户已确认索引为 ${index} 的退费操作。手动提交其对应的外部退费表单:`, refundForm);
                 refundForm.submit();
             } else {
-                console.log(`调试：用户取消了索引为 ${index} 的退费操作。`);
+                // console.log(`调试：用户取消了索引为 ${index} 的退费操作。`);
             }
         });
     });
