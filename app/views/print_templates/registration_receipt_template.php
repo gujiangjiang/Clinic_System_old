@@ -73,7 +73,7 @@ $department_display_on_receipt = $initial_dept_name_display . ($initial_dept_typ
     <div class="receipt-item"><strong>出生日期:</strong> <span><?php echo $date_of_birth_display; ?></span></div>
     <div class="receipt-item"><strong>年龄:</strong> <span><?php echo htmlspecialchars($appointment['patient_age']); ?> 岁</span></div>
     <div class="receipt-item"><strong>挂号科室:</strong> <span><?php echo $department_display_on_receipt; ?></span></div>
-    <div class="receipt-item"><strong>就诊序号:</strong> <span><?php echo $department_visit_sequence_display; ?></span></div>
+    <div class="receipt-item"><strong>就诊序号:</strong> <span><?php echo $department_display_on_receipt; // 显示首次挂号科室和序号 ?> <?php echo $department_visit_sequence_display !== 'N/A' ? $department_visit_sequence_display . '号' : ''; ?></span></div> 
     <div class="receipt-item"><strong>就诊日期:</strong> <span><?php echo htmlspecialchars($appointment['appointment_date']); ?></span></div>
     <div class="receipt-item"><strong>挂号时间:</strong> <span><?php echo htmlspecialchars(format_datetime_for_display($appointment['created_at'] ?? '', null, 'Y-m-d H:i')); ?></span></div>
     <div class="receipt-item"><strong>费用类别:</strong> <span><?php echo htmlspecialchars($appointment['fee_category'] ?? '未指定'); ?></span></div>
