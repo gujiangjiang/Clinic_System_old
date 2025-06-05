@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本24 - 退费表单外置，采纳Deepseek建议)
+// 描述: 患者收费与退费界面视图 (版本25 - 为缴费操作添加确认对话框)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -202,7 +202,6 @@ $independent_refund_forms_html = '';
                                                     <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
                                                     <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
                                                     <input type="hidden" name="original_search_term_for_refund" value="<?php echo $current_search_term_display; ?>">
-                                                    <!-- 这个表单不需要自己的提交按钮，因为它是由上面的按钮通过JS触发提交的 -->
                                                 </form>
                                                 <?php
                                                 $independent_refund_forms_html .= ob_get_clean(); // 获取捕获的HTML并添加到变量中
@@ -228,7 +227,8 @@ $independent_refund_forms_html = '';
                             选中待支付项目总计: <span id="selectedTotalAmount" style="color: var(--text-color-button-danger); font-size: 1.2em;">0.00</span> 元
                         </div>
                         <div class="form-actions">
-                            <button type="submit" class="btn btn-success btn-lg" id="confirmPaymentBtn">确认收费 (选中项目)</button>
+                            <!-- 缴费按钮现在是 type="button" 以便JS控制提交 -->
+                            <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
                             <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin-top:10px;">您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。</p>
                         </div>
                     </div>
@@ -249,7 +249,7 @@ $independent_refund_forms_html = '';
 </div>
 
 <style>
-    /* ... (CSS styles remain the same as version 23) ... */
+    /* ... (CSS styles与版本24相同) ... */
     .billing-container .search-form { margin-bottom: 25px; }
     .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
     .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
@@ -281,11 +281,12 @@ $independent_refund_forms_html = '';
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('DOM fully loaded and parsed. Version 24 Script.'); // 调试信息：脚本版本
+    console.log('DOM fully loaded and parsed. Version 25 Script.'); // 调试信息：脚本版本
 
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
     const billingForm = document.getElementById('billingForm'); // 主缴费表单
-    const confirmPaymentBtn = document.getElementById('confirmPaymentBtn'); // 主缴费按钮
+    // 注意：缴费按钮的ID已更改，原有的 submit 按钮被替换为 type="button"
+    const confirmPaymentBtnTrigger = document.getElementById('confirmPaymentBtnTrigger'); // 新的触发按钮ID
     const selectedTotalAmountDisplay = document.getElementById('selectedTotalAmount');
     const multiApptPaymentWarning = document.getElementById('multiApptPaymentWarning');
 
@@ -327,19 +328,19 @@ document.addEventListener('DOMContentLoaded', function() {
             hiddenApptIdInput.remove();
         }
 
-        if (confirmPaymentBtn) {
+        if (confirmPaymentBtnTrigger) { // 现在检查新的触发按钮
             const warningElement = multiApptPaymentWarning;
             if (!hasSelection) {
-                confirmPaymentBtn.disabled = true;
-                confirmPaymentBtn.title = '请至少选择一个待支付项目。';
+                confirmPaymentBtnTrigger.disabled = true;
+                confirmPaymentBtnTrigger.title = '请至少选择一个待支付项目。';
                 if(warningElement) warningElement.style.display = 'none';
             } else if (selectedAppointmentIds.size > 1) {
-                confirmPaymentBtn.disabled = true;
-                confirmPaymentBtn.title = '您选中的项目来自不同的就诊记录，请一次处理一个就诊的账单。';
+                confirmPaymentBtnTrigger.disabled = true;
+                confirmPaymentBtnTrigger.title = '您选中的项目来自不同的就诊记录，请一次处理一个就诊的账单。';
                 if(warningElement) warningElement.style.display = 'block';
             } else {
-                confirmPaymentBtn.disabled = false;
-                confirmPaymentBtn.title = '';
+                confirmPaymentBtnTrigger.disabled = false;
+                confirmPaymentBtnTrigger.title = '';
                 if(warningElement) warningElement.style.display = 'none';
             }
         }
@@ -383,29 +384,44 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    if (billingForm && confirmPaymentBtn) {
-        billingForm.addEventListener('submit', function(event){
-            const submitter = event.submitter || document.activeElement;
-            if (submitter && submitter.id === 'confirmPaymentBtn') {
-                if (confirmPaymentBtn.disabled) {
-                    const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
-                                       multiApptPaymentWarning.textContent :
-                                       (confirmPaymentBtn.title || '请检查您的选择后再提交支付。');
-                    alert(warningMsg);
-                    event.preventDefault();
-                    return;
+    // 为新的缴费触发按钮添加 CLICK 事件监听器
+    if (billingForm && confirmPaymentBtnTrigger) {
+        confirmPaymentBtnTrigger.addEventListener('click', function(event) {
+            console.log('调试：缴费触发按钮被点击。');
+            event.preventDefault(); // 阻止按钮的默认行为（如果有的话，虽然type="button"通常没有）
+
+            if (this.disabled) { // "this" 指向 confirmPaymentBtnTrigger
+                const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
+                                   multiApptPaymentWarning.textContent :
+                                   (this.title || '请检查您的选择后再提交支付。');
+                alert(warningMsg);
+                return;
+            }
+
+            let selectedCount = 0;
+            let totalAmount = 0;
+            billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
+                if (checkbox.checked && checkbox.offsetParent !== null) {
+                    selectedCount++;
+                    totalAmount += parseFloat(checkbox.dataset.price || 0);
                 }
-                let selectedCount = 0;
-                billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
-                    if (checkbox.checked && checkbox.offsetParent !== null) selectedCount++;
-                });
-                if (selectedCount === 0 && billingForm.querySelectorAll('.bill-item-checkbox').length > 0) {
-                    alert('请至少选择一个项目进行缴费。');
-                    event.preventDefault();
-                }
+            });
+
+            if (selectedCount === 0) {
+                alert('请至少选择一个项目进行缴费。');
+                return;
+            }
+
+            // 构建确认信息
+            const patientName = "<?php echo addslashes($patient_name_display); ?>"; // 获取患者姓名，确保PHP变量在JS中安全使用
+            const confirmPaymentMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount.toFixed(2)} 元。`;
+            
+            console.log(`调试：显示缴费确认对话框: "${confirmPaymentMessage}"`);
+            if (confirm(confirmPaymentMessage)) {
+                console.log('调试：用户确认缴费，提交主缴费表单。');
+                billingForm.submit(); // 用户确认后，提交主缴费表单
             } else {
-                console.warn('billingForm submit event triggered by unexpected element. Preventing billingForm submission. Submitter:', submitter);
-                event.preventDefault();
+                console.log('调试：用户取消缴费。');
             }
         });
     }
@@ -424,7 +440,7 @@ document.addEventListener('DOMContentLoaded', function() {
             event.preventDefault();
             event.stopPropagation();
 
-            const formId = this.dataset.formId; // 从按钮的 data-form-id 属性获取表单ID
+            const formId = this.dataset.formId;
             if (!formId) {
                 console.error(`错误 RF00：索引为 ${index} 的退费按钮缺少 data-form-id 属性。按钮:`, this);
                 alert('退费操作时发生内部错误 (RF00)，请联系管理员。');
@@ -432,11 +448,10 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             console.log(`调试：索引为 ${index} 的退费按钮将尝试查找ID为 "${formId}" 的表单。`);
 
-            const refundForm = document.getElementById(formId); // 通过ID查找对应的外部表单
+            const refundForm = document.getElementById(formId);
 
             if (!refundForm) {
                 console.error(`错误 RF01：索引为 ${index} 的退费按钮无法通过ID "${formId}" 找到其对应的外部退费表单。按钮:`, this);
-                // 尝试输出更详细的DOM结构，帮助定位问题
                 const formsContainer = document.getElementById('independent-refund-forms-container');
                 if(formsContainer){
                     console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
@@ -448,7 +463,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             console.log(`调试：索引为 ${index} 的退费按钮成功找到其外部表单:`, refundForm);
 
-            const tr = this.closest('tr'); // 找到按钮所在的表格行 (用于获取项目名称等信息)
+            const tr = this.closest('tr');
             if (!tr) {
                 console.error(`错误 RF02：索引为 ${index} 的退费按钮无法找到其父 <tr>。按钮:`, this);
                 alert('退费操作时发生内部错误 (RF02)，请联系管理员。');
@@ -479,7 +494,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             if (confirm(confirmMessage)) {
                 console.log(`调试：用户已确认索引为 ${index} 的退费操作。手动提交其对应的外部退费表单:`, refundForm);
-                refundForm.submit(); // 用户确认后，手动提交找到的外部退费表单
+                refundForm.submit();
             } else {
                 console.log(`调试：用户取消了索引为 ${index} 的退费操作。`);
             }
@@ -493,7 +508,7 @@ document.addEventListener('DOMContentLoaded', function() {
          updateTotalAndPaymentButtonState();
     } else if(selectedTotalAmountDisplay) {
         selectedTotalAmountDisplay.textContent = "0.00";
-        if(confirmPaymentBtn) confirmPaymentBtn.disabled = true;
+        if(confirmPaymentBtnTrigger) confirmPaymentBtnTrigger.disabled = true; // 对应新的按钮ID
     }
 });
 </script>
