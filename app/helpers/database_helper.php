@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本25 - 向prescriptions表添加refunded_at和refunded_by_user_id字段，并更新注释为中文)
+// 描述: 数据库连接和初始化辅助函数 (版本26 - 为所有status字段添加'refunded'约束)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -343,9 +343,59 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("CREATE TABLE drug_categories (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, description TEXT NULLABLE, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP)");
         $pdo->exec("CREATE TABLE drugs (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, generic_name TEXT, manufacturer TEXT, dosage_form TEXT, strength TEXT, unit TEXT, route_of_administration TEXT, frequency TEXT, category_id INTEGER, price REAL DEFAULT 0.00, is_prescription INTEGER DEFAULT 1, is_restricted INTEGER DEFAULT 0, stock INTEGER DEFAULT 0, notes TEXT, is_active INTEGER DEFAULT 1, created_by_user_id INTEGER NOT NULL, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (category_id) REFERENCES drug_categories(id) ON DELETE SET NULL, FOREIGN KEY (created_by_user_id) REFERENCES users(id) ON DELETE RESTRICT, UNIQUE(name) )");
         
-        // Ordered Lab Tests (已开检验单) & Ordered Imaging Exams (已开影像检查单)
-        $pdo->exec("CREATE TABLE ordered_lab_tests ( id INTEGER PRIMARY KEY AUTOINCREMENT, medical_record_id INTEGER NOT NULL, appointment_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, lab_test_item_id INTEGER NOT NULL, price_at_order REAL DEFAULT 0.00, ordered_by_doctor_id INTEGER NOT NULL, status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_sample', 'sampled', 'processing', 'completed', 'cancelled')), result_text TEXT NULLABLE, result_attachment_path TEXT NULLABLE, completed_at TEXT NULLABLE, completed_by_user_id INTEGER NULLABLE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (medical_record_id) REFERENCES medical_records(id) ON DELETE CASCADE, FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (lab_test_item_id) REFERENCES lab_test_items(id) ON DELETE RESTRICT, FOREIGN KEY (ordered_by_doctor_id) REFERENCES users(id) ON DELETE RESTRICT, FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL ) ");
-        $pdo->exec("CREATE TABLE ordered_imaging_exams ( id INTEGER PRIMARY KEY AUTOINCREMENT, medical_record_id INTEGER NOT NULL, appointment_id INTEGER NOT NULL, patient_id INTEGER NOT NULL, imaging_exam_item_id INTEGER NOT NULL, price_at_order REAL DEFAULT 0.00, ordered_by_doctor_id INTEGER NOT NULL, status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_exam', 'processing', 'completed', 'cancelled')), report_text TEXT NULLABLE, image_attachment_path TEXT NULLABLE, completed_at TEXT NULLABLE, completed_by_user_id INTEGER NULLABLE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY (medical_record_id) REFERENCES medical_records(id) ON DELETE CASCADE, FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, FOREIGN KEY (imaging_exam_item_id) REFERENCES imaging_exam_items(id) ON DELETE RESTRICT, FOREIGN KEY (ordered_by_doctor_id) REFERENCES users(id) ON DELETE RESTRICT, FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL ) ");
+        // Ordered Lab Tests (已开检验单)
+        $pdo->exec("
+            CREATE TABLE ordered_lab_tests (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                medical_record_id INTEGER NOT NULL, 
+                appointment_id INTEGER NOT NULL, 
+                patient_id INTEGER NOT NULL, 
+                lab_test_item_id INTEGER NOT NULL, 
+                price_at_order REAL DEFAULT 0.00, 
+                ordered_by_doctor_id INTEGER NOT NULL, 
+                /* 关键修改：在status的CHECK约束中添加 'refunded' */
+                status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_sample', 'sampled', 'processing', 'completed', 'cancelled', 'refunded')), 
+                result_text TEXT NULLABLE, 
+                result_attachment_path TEXT NULLABLE, 
+                completed_at TEXT NULLABLE, 
+                completed_by_user_id INTEGER NULLABLE, 
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                FOREIGN KEY (medical_record_id) REFERENCES medical_records(id) ON DELETE CASCADE, 
+                FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, 
+                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, 
+                FOREIGN KEY (lab_test_item_id) REFERENCES lab_test_items(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (ordered_by_doctor_id) REFERENCES users(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL 
+            )
+        ");
+
+        // Ordered Imaging Exams (已开影像检查单)
+        $pdo->exec("
+            CREATE TABLE ordered_imaging_exams (
+                id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                medical_record_id INTEGER NOT NULL, 
+                appointment_id INTEGER NOT NULL, 
+                patient_id INTEGER NOT NULL, 
+                imaging_exam_item_id INTEGER NOT NULL, 
+                price_at_order REAL DEFAULT 0.00, 
+                ordered_by_doctor_id INTEGER NOT NULL, 
+                /* 关键修改：在status的CHECK约束中添加 'refunded' */
+                status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_exam', 'processing', 'completed', 'cancelled', 'refunded')), 
+                report_text TEXT NULLABLE, 
+                image_attachment_path TEXT NULLABLE, 
+                completed_at TEXT NULLABLE, 
+                completed_by_user_id INTEGER NULLABLE, 
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP, 
+                FOREIGN KEY (medical_record_id) REFERENCES medical_records(id) ON DELETE CASCADE, 
+                FOREIGN KEY (appointment_id) REFERENCES appointments(id) ON DELETE CASCADE, 
+                FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, 
+                FOREIGN KEY (imaging_exam_item_id) REFERENCES imaging_exam_items(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (ordered_by_doctor_id) REFERENCES users(id) ON DELETE RESTRICT, 
+                FOREIGN KEY (completed_by_user_id) REFERENCES users(id) ON DELETE SET NULL 
+            )
+        ");
         
         // Prescriptions (处方主表) & Prescription Details (处方明细表)
         $pdo->exec("
@@ -356,7 +406,8 @@ function initialize_database_schema(PDO $pdo) {
                 patient_id INTEGER NOT NULL, 
                 doctor_id INTEGER NOT NULL, 
                 prescription_text TEXT NULLABLE,                    -- 处方文本/备注
-                status TEXT DEFAULT 'pending_pharmacy' CHECK(status IN ('pending_pharmacy', 'dispensed', 'pending_nursing', 'administered', 'cancelled')), -- 处方状态: 待药房处理,已发药,待护理执行,已执行,已取消
+                /* 关键修改：在status的CHECK约束中添加 'refunded' */
+                status TEXT DEFAULT 'pending_pharmacy' CHECK(status IN ('pending_pharmacy', 'dispensed', 'pending_nursing', 'administered', 'cancelled', 'refunded')), -- 处方状态: 待药房处理,已发药,待护理执行,已执行,已取消，已退费
                 payment_status TEXT DEFAULT 'pending' CHECK(payment_status IN ('pending', 'paid', 'refund_requested', 'refunded')), -- 支付状态: 待支付,已支付,申请退费中,已退费
                 total_price REAL DEFAULT 0.00,                      -- 总价
                 dispensed_at TEXT NULLABLE,                         -- 发药时间
@@ -412,7 +463,8 @@ function initialize_database_schema(PDO $pdo) {
                 quantity INTEGER DEFAULT 1 NOT NULL, 
                 notes TEXT NULLABLE,              
                 ordered_by_doctor_id INTEGER NOT NULL,
-                status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_execution', 'completed', 'cancelled')), 
+                /* 关键修改：在status的CHECK约束中添加 'refunded' */
+                status TEXT DEFAULT 'pending' CHECK(status IN ('pending', 'awaiting_execution', 'completed', 'cancelled', 'refunded')), 
                 executed_at TEXT NULLABLE,
                 executed_by_nurse_id INTEGER NULLABLE,
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP,

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本43 - 优化账单逻辑，显示已执行项目)
+// 描述: 挂号/就诊记录模型 (版本44 - 将退费状态从'cancelled'修改为'refunded')
 
 /**
  * 生成新的门诊号。
@@ -325,7 +325,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
 
 /**
  * 请求检验项目退费。
- * 只能在状态为 'awaiting_sample' (等待采样) 时退费。
+ * 现在将状态设置为 'refunded' 而不是 'cancelled'.
  * @param PDO $pdo
  * @param int $orderedLabTestId
  * @param int $refundedByUserId
@@ -337,12 +337,12 @@ function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUs
         $stmt_check->execute([$orderedLabTestId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_sample') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            // 理论上，退费也应该记录退费操作员和时间，但 ordered_lab_tests 表目前没有这些字段
-            // 如果需要，可以考虑为这些表也添加 refunded_by_user_id 和 refunded_at 字段
+        if ($current_status === 'awaiting_sample') { // 只有待采样状态（意味着已支付）才能退费
+            // 关键修改：将状态更新为 'refunded'
+            $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
             return $stmt_update->execute([$orderedLabTestId]);
         }
+        $_SESSION['error_message'] = "检验项目 (ID: {$orderedLabTestId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待采样)。";
         error_log("请求检验项目退费失败 (ID: {$orderedLabTestId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_sample)。");
         return false;
     } catch (PDOException $e) {
@@ -353,7 +353,7 @@ function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUs
 
 /**
  * 请求检查项目退费。
- * 只能在状态为 'awaiting_exam' (等待检查) 时退费。
+ * 现在将状态设置为 'refunded' 而不是 'cancelled'.
  * @param PDO $pdo
  * @param int $orderedImagingExamId
  * @param int $refundedByUserId 操作退费的用户ID
@@ -365,10 +365,12 @@ function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refu
         $stmt_check->execute([$orderedImagingExamId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_exam') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
+        if ($current_status === 'awaiting_exam') { // 只有待检查状态（意味着已支付）才能退费
+            // 关键修改：将状态更新为 'refunded'
+            $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
             return $stmt_update->execute([$orderedImagingExamId]);
         }
+        $_SESSION['error_message'] = "检查项目 (ID: {$orderedImagingExamId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待检查)。";
         error_log("请求检查项目退费失败 (ID: {$orderedImagingExamId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_exam)。");
         return false;
     } catch (PDOException $e) {
@@ -379,7 +381,7 @@ function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refu
 
 /**
  * 请求处置项目退费。
- * 只能在状态为 'awaiting_execution' (等待执行) 时退费。
+ * 现在将状态设置为 'refunded' 而不是 'cancelled'.
  * @param PDO $pdo
  * @param int $orderedDisposalItemId
  * @param int $refundedByUserId 操作退费的用户ID
@@ -391,14 +393,12 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
         $stmt_check->execute([$orderedDisposalItemId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_execution') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items 
-                                         SET status = 'cancelled', 
-                                             updated_at = CURRENT_TIMESTAMP 
-                                             -- 如果需要记录退费人，也需要在此表添加 refunded_by_user_id 和 refunded_at
-                                         WHERE id = ?");
+        if ($current_status === 'awaiting_execution') { // 只有待执行状态（意味着已支付）才能退费
+            // 关键修改：将状态更新为 'refunded'
+            $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
             return $stmt_update->execute([$orderedDisposalItemId]);
         }
+        $_SESSION['error_message'] = "处置项目 (ID: {$orderedDisposalItemId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待执行)。";
         error_log("请求处置项目退费失败 (ID: {$orderedDisposalItemId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_execution)。");
         return false;
     } catch (PDOException $e) {
@@ -409,6 +409,7 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
 
 /**
  * 请求处方退费，并在成功时恢复药品库存。
+ * 现在将状态设置为 'refunded' 而不是 'cancelled'.
  * @param PDO $pdo
  * @param int $prescriptionId 处方ID
  * @param int $refundedByUserId 操作退费的用户ID
@@ -478,8 +479,9 @@ function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedB
         // 注意：Prescription.php 中的 updatePrescriptionPaymentStatus 可能也需要调整或不在此处直接调用，
         // 而是直接更新 prescriptions 表的 status 和 payment_status。
         // 这里我们直接更新主表。
+        // 关键修改：将状态更新为 'refunded'
         $stmt_update_presc = $pdo->prepare("UPDATE prescriptions
-                                           SET status = 'cancelled',             -- 或者 'refunded_pending_stock_return' 等更细致的状态
+                                           SET status = 'refunded',
                                                payment_status = 'refunded',
                                                refunded_at = CURRENT_TIMESTAMP,
                                                refunded_by_user_id = :refunded_by_user_id,
@@ -491,7 +493,6 @@ function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedB
         ]);
 
         if (!$update_presc_success || $stmt_update_presc->rowCount() === 0) {
-            // 如果更新失败或没有行被影响（例如处方ID不存在或状态已改变）
             throw new Exception("更新处方ID {$prescriptionId} 状态为已退费失败或处方状态不匹配。");
         }
 

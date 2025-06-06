@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本33 - 添加工作流状态中文翻译)
+// 描述: 患者收费与退费界面视图 (版本34 - 增加对“已退费”状态的显示)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -23,7 +23,7 @@ $type_map = [
     'disposal' => '处置费'
 ];
 
-// 新增：工作流状态码中文映射字典
+// 状态码中文映射字典
 $workflow_status_map = [
     'pending_payment' => '待支付',
     'awaiting_consultation' => '待接诊',
@@ -32,7 +32,7 @@ $workflow_status_map = [
     'treatment_completed' => '治疗完成',
     'cancelled' => '已取消',
     'refund_requested' => '退费申请中',
-    'refunded' => '已退费',
+    'refunded' => '已退费', // 确保 'refunded' 状态有中文翻译
     'awaiting_sample' => '待采样',
     'sampled' => '已采样',
     'processing' => '处理中',
@@ -45,7 +45,7 @@ $workflow_status_map = [
 
 
 $refundable_workflow_statuses = [
-    'registration' => ['awaiting_consultation', 'pending_payment'],
+    'registration' => ['awaiting_consultation', 'pending_payment'], // 挂号只有待接诊时可退
     'lab_test' => ['awaiting_sample'],
     'imaging_exam' => ['awaiting_exam'],
     'prescription' => ['pending_pharmacy'],
@@ -208,33 +208,37 @@ $independent_refund_forms_html = '';
                                         <td style="text-align: center;"><?php echo $item_quantity; ?></td>
                                         <td style="text-align: right;"><?php echo number_format($item_price, 2); ?></td>
                                         <td style="text-align: right;" class="item-subtotal"><?php echo number_format($subtotal, 2); ?></td>
-                                        <td>
-                                            <?php if ($is_payable): ?>
-                                                <span class="text-warning">待支付</span>
-                                            <?php elseif ($can_refund): ?>
-                                                <button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="<?php echo $refund_form_id; ?>">申请退费</button>
-                                                <?php
-                                                ob_start();
-                                                ?>
-                                                <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
-                                                    <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
-                                                    <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
-                                                    <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
-                                                    <input type="hidden" name="original_search_term_for_refund" value="<?php echo $current_search_term_display; ?>">
-                                                </form>
-                                                <?php
-                                                $independent_refund_forms_html .= ob_get_clean();
-                                                ?>
-                                            <?php else: ?>
-                                                <span class="text-success">已支付</span>
-                                                <?php if(!empty($item['workflow_status'])): 
-                                                    // 使用状态字典进行翻译
-                                                    $status_text = $workflow_status_map[$item['workflow_status']] ?? $item['workflow_status'];
-                                                ?>
-                                                <small>(<?php echo htmlspecialchars($status_text); ?>)</small>
-                                                <?php endif; ?>
-                                            <?php endif; ?>
-                                        </td>
+                    <td>
+                        <?php
+                        // 优化后的操作列显示逻辑
+                        if ($is_payable) {
+                            echo '<span class="text-warning">待支付</span>';
+                        } elseif ($is_refunded) {
+                            echo '<span class="text-secondary" style="color: var(--text-color-secondary);">已退费</span>';
+                        } elseif ($can_refund) {
+                            $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
+                            echo '<button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="' . $refund_form_id . '">申请退费</button>';
+                            
+                            // 收集退费表单HTML
+                            ob_start();
+                            ?>
+                            <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
+                                <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
+                                <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
+                                <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
+                                <input type="hidden" name="original_search_term_for_refund" value="<?php echo htmlspecialchars($current_search_term_display); ?>">
+                            </form>
+                            <?php
+                            $independent_refund_forms_html .= ob_get_clean();
+                        } else { // 剩下的情况是已支付且不可退费（已执行）
+                            echo '<span class="text-success">已支付</span>';
+                            if (!empty($item['workflow_status'])) {
+                                $status_text = $workflow_status_map[$item['workflow_status']] ?? $item['workflow_status'];
+                                echo '<small>(' . htmlspecialchars($status_text) . ')</small>';
+                            }
+                        }
+                        ?>
+                    </td>
                                     </tr>
                                     <?php endforeach; ?>
                                 </tbody>
