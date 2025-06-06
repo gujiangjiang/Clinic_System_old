@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本28 - 将收费总计和按钮固定在页面底部)
+// 描述: 患者收费与退费界面视图 (版本29 - 优化固定底栏样式和交互)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -233,7 +233,7 @@ $independent_refund_forms_html = '';
     <?php endif; ?>
 </div>
 
-<!-- 方案3：固定在底部的收费栏 -->
+<!-- 固定在底部的收费栏 -->
 <?php if ($overall_has_payable_items): ?>
 <div id="billing-footer">
     <div class="billing-footer-content">
@@ -242,7 +242,8 @@ $independent_refund_forms_html = '';
         </div>
         <div class="form-actions">
             <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
-            <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin-top:5px; margin-bottom:0;">您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。</p>
+            <!-- 优化2：这个警告信息现在将一直隐藏，其内容通过JS设置到按钮的title属性上 -->
+            <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin:0; padding: 0;"></p>
         </div>
     </div>
 </div>
@@ -253,9 +254,9 @@ $independent_refund_forms_html = '';
     /* ... (其他CSS样式保持不变) ... */
     .billing-container .search-form { margin-bottom: 25px; }
     .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
-    /* 为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
+    /* 优化1：为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
     .billing-container {
-        padding-bottom: 120px; /* 这个值应该大于或等于 #billing-footer 的高度 */
+        padding-bottom: 100px; /* 这个值应该大于或等于 #billing-footer 的高度 */
     }
     .appointment-item-group { margin-bottom: 25px; }
     .table-responsive { width: 100%; overflow-x: auto; }
@@ -280,29 +281,31 @@ $independent_refund_forms_html = '';
     #billing-footer {
         position: fixed;
         bottom: 0;
-        left: 0;
-        width: 100%;
-        background-color: var(--bg-color-main, #ffffff); /* 使用CSS变量，并提供一个备用颜色 */
+        left: 0; /* 确保它从左边缘开始 */
+        right: 0; /* 确保它延伸到右边缘 */
+        width: auto; /* 让 left 和 right 属性控制宽度 */
+        background-color: var(--bg-color-main, #ffffff);
         padding: 15px 30px;
         border-top: 2px solid var(--border-color-strong, #dee2e6);
         box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
         z-index: 1000;
         display: flex;
-        justify-content: flex-end; /* 主要内容靠右对齐 */
+        justify-content: flex-end;
         align-items: center;
+        box-sizing: border-box; /* 确保 padding 不会增加总宽度 */
     }
     .billing-footer-content {
         display: flex;
         align-items: center;
-        gap: 25px; /* 在总计和按钮之间添加一些间距 */
+        gap: 25px;
     }
     .total-amount-display {
         font-weight: bold;
         font-size: 1.1em;
     }
     #billing-footer .form-actions {
-        margin-top: 0; /* 覆盖掉原有的 margin-top */
-        text-align: left; /* 内部的元素左对齐 */
+        margin-top: 0;
+        text-align: left;
     }
 
     /* 禁用的确认收费按钮样式 */
@@ -322,10 +325,9 @@ $independent_refund_forms_html = '';
 </style>
 
 <script>
-// JavaScript部分与版本27完全相同，无需修改，因为它通过ID与按钮和表单交互，
-// 不受其在HTML文档中位置的影响。
+// JavaScript部分与版本28相比，仅修改了 updateTotalAndPaymentButtonState 函数
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('DOM fully loaded and parsed. Version 28 Script.');
+    console.log('DOM fully loaded and parsed. Version 29 Script.');
 
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
     const billingForm = document.getElementById('billingForm');
@@ -375,15 +377,16 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!hasSelection) {
                 confirmPaymentBtnTrigger.disabled = true;
                 confirmPaymentBtnTrigger.title = '请至少选择一个待支付项目。';
-                if(warningElement) warningElement.style.display = 'none';
+                if(warningElement) warningElement.style.display = 'none'; // 保持警告隐藏
             } else if (selectedAppointmentIds.size > 1) {
                 confirmPaymentBtnTrigger.disabled = true;
-                confirmPaymentBtnTrigger.title = '您选中的项目来自不同的就诊记录，请一次处理一个就诊的账单。';
-                if(warningElement) warningElement.style.display = 'block';
+                // 优化2：将警告信息设置到 title 属性上，而不是显示p标签
+                confirmPaymentBtnTrigger.title = '您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。';
+                if(warningElement) warningElement.style.display = 'none'; // 确保警告p标签是隐藏的，防止底栏增高
             } else {
                 confirmPaymentBtnTrigger.disabled = false;
-                confirmPaymentBtnTrigger.title = '';
-                if(warningElement) warningElement.style.display = 'none';
+                confirmPaymentBtnTrigger.title = ''; // 清除提示
+                if(warningElement) warningElement.style.display = 'none'; // 保持警告隐藏
             }
         }
     }
@@ -432,10 +435,9 @@ document.addEventListener('DOMContentLoaded', function() {
             event.preventDefault();
 
             if (this.disabled) {
-                const warningMsg = (multiApptPaymentWarning && multiApptPaymentWarning.style.display !== 'none') ?
-                                   multiApptPaymentWarning.textContent :
-                                   (this.title || '请检查您的选择后再提交支付。');
-                alert(warningMsg);
+                // 如果按钮被禁用，它的 title 属性已经包含了原因，用户悬停即可看到
+                // 也可以选择用 alert 再次强调
+                // alert(this.title);
                 return;
             }
 
