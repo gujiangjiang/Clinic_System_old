@@ -1,5 +1,5 @@
 /* public/assets/css/style.css */
-/* 版本12 - 添加 .btn-outline-info 样式 */
+/* 版本14 - 使用 data-theme 属性修复暗黑模式底栏颜色，并优化布局边距 */
 
 /* 1. 重置和基础设置 */
 body {
@@ -105,6 +105,10 @@ img { max-width: 100%; height: auto; display: block; }
     --message-info-bg: #e2e3e5;
     --message-info-text: #383d41;
     --message-info-border: #d6d8db;
+
+    /* 为固定底栏新增专用变量 */
+    --bg-color-footer: #ffffff;
+    --border-color-footer-top: var(--border-color-strong);
 }
 
 html[data-theme='dark'] {
@@ -190,6 +194,10 @@ html[data-theme='dark'] {
     --message-info-bg: #313436;
     --message-info-text: #e2e3e5;
     --message-info-border: #494f53;
+
+    /* 优化2：在暗黑模式下覆盖底栏的专用变量 */
+    --bg-color-footer: #343a40; /* 一个更柔和、更标准的深灰色 */
+    --border-color-footer-top: #495057;   /* 匹配的边框色，比背景稍亮 */
 }
 
 /* 3. 布局样式 */
@@ -447,4 +455,117 @@ input[type="date"].form-control-sm {
     padding: 0.25rem 0.5rem;
     font-size: .875rem;
     border-radius: 0.2rem;
+}
+
+/* 6. 账单页面专属样式 (从 billing_view.php 移入) */
+.billing-container .search-form { 
+    margin-bottom: 25px; 
+}
+.patient-summary-for-billing { 
+    padding: 15px; 
+    background-color: var(--bg-color-table-row-even); 
+    border: 1px solid var(--border-color-light); 
+    border-radius: 6px; 
+    margin-bottom: 20px; 
+}
+.patient-summary-for-billing h4 { 
+    margin-top: 0; 
+    margin-bottom: 10px; 
+    color: var(--text-color-primary); 
+}
+.patient-summary-for-billing p { 
+    margin: 5px 0; 
+    font-size: 1em; 
+}
+/* 优化1：为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
+.billing-container {
+    /* 一个更紧凑但安全的值，大致为底栏的高度 + 一些额外空间 */
+    padding-bottom: 0px; 
+}
+.appointment-item-group { 
+    margin-bottom: 25px; 
+}
+.appointment-item-group legend { 
+    font-size: 1.05em; 
+    color: var(--text-color-primary); 
+}
+.table-responsive { 
+    width: 100%; 
+    overflow-x: auto; 
+}
+.bill-items-table { 
+    width: 100%; 
+    table-layout: fixed;
+}
+.bill-items-table th, .bill-items-table td {
+    font-size: 0.9em;
+    padding: 8px 10px;
+    vertical-align: middle;
+    word-break: break-word;
+}
+.bill-items-table th:first-child, .bill-items-table td:first-child { 
+    text-align: center;
+}
+.bill-items-table td:nth-child(6),
+.bill-items-table td:nth-child(7),
+.bill-items-table td:nth-child(8) {
+    text-align: right;
+}
+.text-warning { 
+    color: #ffc107; 
+    font-weight: bold; 
+}
+.text-success { 
+    color: #28a745; 
+    font-weight: bold; 
+}
+.refund-button { 
+    padding: 3px 6px; 
+    font-size: 0.85em; 
+}
+
+/* 固定底栏的样式 */
+#billing-footer {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: auto;
+    background-color: var(--bg-color-footer); /* 使用专用变量 */
+    padding: 15px 30px;
+    border-top: 2px solid var(--border-color-footer-top); /* 使用专用变量 */
+    box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+    z-index: 1000;
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    box-sizing: border-box;
+    transition: background-color 0.3s, border-color 0.3s;
+}
+.billing-footer-content {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+}
+.total-amount-display {
+    font-weight: bold;
+    font-size: 1.1em;
+}
+#billing-footer .form-actions {
+    margin-top: 0;
+    text-align: left;
+}
+
+/* 禁用的确认收费按钮样式 */
+#confirmPaymentBtnTrigger:disabled {
+    background-color: #6c757d; /* 一个更中性的灰色 */
+    border-color: #5a6268;
+    color: #e9ecef;
+    cursor: not-allowed;
+    opacity: 0.65;
+}
+#confirmPaymentBtnTrigger:disabled:hover {
+    background-color: #6c757d;
+    border-color: #5a6268;
+    color: #e9ecef;
 }
