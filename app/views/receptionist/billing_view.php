@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本26 - 优化缴费按钮禁用样式和默认不勾选项目)
+// 描述: 患者收费与退费界面视图 (版本27 - 修复明亮模式下总计金额颜色问题)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -223,7 +223,7 @@ $independent_refund_forms_html = '';
                 <?php if ($overall_has_payable_items): ?>
                     <div class="form-fieldset" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--border-color-light);">
                         <div style="text-align: right; font-weight: bold; margin-bottom:15px;">
-                            选中待支付项目总计: <span id="selectedTotalAmount" style="color: var(--text-color-button-danger); font-size: 1.2em;">0.00</span> 元
+                            选中待支付项目总计: <span id="selectedTotalAmount" style="color: #dc3545; font-size: 1.2em;">0.00</span> 元
                         </div>
                         <div class="form-actions">
                             <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
