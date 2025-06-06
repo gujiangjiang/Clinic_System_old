@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本42 - 修正处方退费时调用的函数名及依赖引入)
+// 描述: 挂号/就诊记录模型 (版本43 - 优化账单逻辑，显示已执行项目)
 
 /**
  * 生成新的门诊号。
@@ -209,7 +209,7 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 }
 
 /**
- * 获取指定预约ID下的所有待缴费或符合退费条件的项目。
+ * 获取指定预约ID下的所有账单相关项目（包括待支付、已支付、已执行）。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array
@@ -218,12 +218,12 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     $billableItems = [];
     $apptStmt = $pdo->prepare("SELECT a.id as appointment_id, a.payment_status, a.status as appointment_workflow_status, a.full_outpatient_id, a.registration_fee_at_order, u.full_name as registered_by_name 
                                 FROM appointments a
-                                JOIN users u ON a.registered_by_user_id = u.id
+                                LEFT JOIN users u ON a.registered_by_user_id = u.id
                                 WHERE a.id = ?");
     $apptStmt->execute([$appointmentId]);
     $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
 
-    // 1. 挂号费
+    // 1. 挂号费 (本身的状态决定是否显示)
     if ($appointment) {
         $registration_fee_to_bill = (float)($appointment['registration_fee_at_order'] ?? 0.00);
         $billableItems[] = [
@@ -233,18 +233,18 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => $registration_fee_to_bill, 
             'item_ordered_id' => $appointment['appointment_id'], 
             'item_table_pk_name' => 'id', 
-            'payment_status' => $appointment['payment_status'], // 'pending' 或 'paid'
-            'workflow_status' => $appointment['appointment_workflow_status'], // 例如 'awaiting_consultation'
-            'ordered_by_doctor_name' => $appointment['registered_by_name'] 
+            'payment_status' => $appointment['payment_status'],
+            'workflow_status' => $appointment['appointment_workflow_status'],
+            'ordered_by_doctor_name' => $appointment['registered_by_name'] ?? '系统'
         ];
     }
 
-    // 2. 检验项目: 待支付('pending') 或 已支付但等待采样('awaiting_sample')
-    $labSql = "SELECT olt.id, olt.price_at_order, olt.status as workflow_status, 'paid' as payment_status, lti.name, u.full_name as ordered_by_doctor_name 
+    // 2. 检验项目: 获取所有未取消的检验项目
+    $labSql = "SELECT olt.id, olt.price_at_order, olt.status as workflow_status, lti.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
                JOIN users u ON olt.ordered_by_doctor_id = u.id
-               WHERE olt.appointment_id = ? AND olt.status IN ('pending', 'awaiting_sample')";
+               WHERE olt.appointment_id = ? AND olt.status != 'cancelled'";
     $labStmt = $pdo->prepare($labSql);
     $labStmt->execute([$appointmentId]);
     while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -252,18 +252,19 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'item_type' => 'lab_test', 'item_name' => htmlspecialchars($labItem['name']),
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
             'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
-            'payment_status' => ($labItem['workflow_status'] === 'pending') ? 'pending' : 'paid', // 如果是pending状态，则支付状态也是pending
+            // 如果工作流状态为'pending'，则支付状态为'pending'，否则为'paid'
+            'payment_status' => ($labItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
             'workflow_status' => $labItem['workflow_status'],
             'ordered_by_doctor_name' => $labItem['ordered_by_doctor_name']
         ];
     }
 
-    // 3. 检查项目: 待支付('pending') 或 已支付但等待检查('awaiting_exam')
-    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status as workflow_status, 'paid' as payment_status, iei.name, u.full_name as ordered_by_doctor_name 
+    // 3. 检查项目: 获取所有未取消的检查项目
+    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status as workflow_status, iei.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
                JOIN users u ON oie.ordered_by_doctor_id = u.id
-               WHERE oie.appointment_id = ? AND oie.status IN ('pending', 'awaiting_exam')";
+               WHERE oie.appointment_id = ? AND oie.status != 'cancelled'";
     $imgStmt = $pdo->prepare($imgSql);
     $imgStmt->execute([$appointmentId]);
     while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -277,12 +278,11 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         ];
     }
 
-    // 4. 处方: 待支付('pending') 或 已支付但等待药房发药('pending_pharmacy')
+    // 4. 处方: 获取所有未取消的处方
     $prescSql = "SELECT pr.id, pr.total_price, pr.created_at, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
                  FROM prescriptions pr
                  JOIN users u ON pr.doctor_id = u.id
-                 WHERE pr.appointment_id = ? AND 
-                       (pr.payment_status = 'pending' OR (pr.payment_status = 'paid' AND pr.status = 'pending_pharmacy'))";
+                 WHERE pr.appointment_id = ? AND pr.status != 'cancelled'";
     $prescStmt = $pdo->prepare($prescSql);
     $prescStmt->execute([$appointmentId]);
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
@@ -293,18 +293,18 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
             'item_table_pk_name' => 'id',
-            'payment_status' => $prescItem['payment_status'],
+            'payment_status' => $prescItem['payment_status'], // 直接使用处方表中的支付状态
             'workflow_status' => $prescItem['workflow_status'],
             'ordered_by_doctor_name' => $prescItem['ordered_by_doctor_name']
         ];
     }
 
-    // 5. 处置项目: 待支付('pending') 或 已支付但等待执行('awaiting_execution')
-    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status as workflow_status, 'paid' as payment_status, di.name, u.full_name as ordered_by_doctor_name 
+    // 5. 处置项目: 获取所有未取消的处置项目
+    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status as workflow_status, di.name, u.full_name as ordered_by_doctor_name 
                     FROM ordered_disposal_items odi
                     JOIN disposal_items di ON odi.disposal_item_id = di.id
                     JOIN users u ON odi.ordered_by_doctor_id = u.id
-                    WHERE odi.appointment_id = ? AND odi.status IN ('pending', 'awaiting_execution')";
+                    WHERE odi.appointment_id = ? AND odi.status != 'cancelled'";
     $disposalStmt = $pdo->prepare($disposalSql);
     $disposalStmt->execute([$appointmentId]);
     while ($dispItem = $disposalStmt->fetch(PDO::FETCH_ASSOC)) {
