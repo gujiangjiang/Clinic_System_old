@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/User.php
-// 描述: 用户模型，处理与用户相关的数据库操作 (版本9 - 清理科室分配的调试日志)
+// 描述: 用户模型，处理与用户相关的数据库操作 (版本10 - 优化createUser函数，修复事务和未定义索引问题)
 
 require_once __DIR__ . '/../helpers/auth_helper.php'; // 用于密码哈希
 
@@ -91,61 +91,75 @@ function getUserByUsername(PDO $pdo, string $username) {
 }
 
 /**
- * 创建新用户。
+ * 创建新用户 (已优化)。
+ * 此函数现在不再自行管理事务，应由调用它的上层代码负责事务处理。
  * @param PDO $pdo PDO数据库连接对象。
  * @param array $userData 包含用户数据的数组。
- * @param array $assigned_department_ids (可选) 为医生角色分配的科室ID数组，默认为空。
+ * @param array $assigned_department_ids (可选) 为医生角色分配的科室ID数组。
  * @return string|false 成功则返回新创建用户的ID，失败则返回false。
+ * @throws Exception 如果数据库操作失败，则抛出异常。
  */
 function createUser(PDO $pdo, array $userData, array $assigned_department_ids = []) {
+    // 验证必要字段
     if (empty($userData['username']) || empty($userData['password']) || empty($userData['full_name']) || empty($userData['role'])) {
         error_log("创建用户失败：必填字段（用户名、密码、全名、角色）为空。");
         return false;
     }
-    if (strlen($userData['password']) < 6) { // 确保密码长度检查也在此处
+    // 验证密码长度
+    if (strlen($userData['password']) < 6) {
         error_log("创建用户失败：密码长度至少为6位。");
         return false;
     }
 
-    $hashed_password = hash_password($userData['password']); // 来自 auth_helper.php
+    $hashed_password = hash_password($userData['password']);
     
     $sql = "INSERT INTO users (username, password_hash, full_name, role, department_id, title, is_active) 
             VALUES (:username, :password_hash, :full_name, :role, :department_id, :title, :is_active)";
+    
+    // 关键修复：移除此处的事务管理 (beginTransaction, commit, rollBack)
+    // 事务应由调用者（如 setup_admin.php 或 AdminController.php）管理。
     try {
-        $pdo->beginTransaction();
         $stmt = $pdo->prepare($sql);
-        $stmt->execute([
+        // 关键修复：使用空合并运算符 (??) 为可选字段提供默认值 NULL，避免 "Undefined index" 错误。
+        $success = $stmt->execute([
             ':username' => $userData['username'],
             ':password_hash' => $hashed_password,
             ':full_name' => $userData['full_name'],
             ':role' => $userData['role'],
-            ':department_id' => $userData['department_id'], // 如果不是医生，这个是主科室
-            ':title' => $userData['title'],
+            ':department_id' => $userData['department_id'] ?? null,
+            ':title' => $userData['title'] ?? null,
             ':is_active' => $userData['is_active'] ?? 1
         ]);
+
+        if (!$success) {
+            throw new Exception("执行用户插入语句失败。");
+        }
+
         $userId = $pdo->lastInsertId();
         if (!$userId || $userId === "0") {
-            throw new Exception("创建用户主记录失败，未能获取 lastInsertId。");
+            throw new Exception("创建用户主记录失败，未能获取 lastInsertId。可能是用户名已存在。");
         }
 
         // 如果是医生角色，并且提供了分配的科室ID
         if (defined('ROLE_DOCTOR') && $userData['role'] === ROLE_DOCTOR && !empty($assigned_department_ids)) {
             if (function_exists('assignDepartmentsToDoctor')) {
-                 assignDepartmentsToDoctor($pdo, (int)$userId, $assigned_department_ids);
+                 if (!assignDepartmentsToDoctor($pdo, (int)$userId, $assigned_department_ids)) {
+                     throw new Exception("为新创建的医生分配科室失败。");
+                 }
             } else {
                  error_log("User.php - createUser: 函数 assignDepartmentsToDoctor 未找到。");
-                 // 可以选择是否因为这个错误而回滚事务
             }
         }
-        $pdo->commit();
+        
         return (string)$userId;
+
     } catch (Exception $e) {
-        $pdo->rollBack();
+        // 不再回滚事务，而是将异常向上抛出，由调用者处理
         error_log("创建用户数据库操作失败 (Username: {$userData['username']}): " . $e->getMessage());
-        return false;
+        // 抛出异常，让上层代码的 try-catch 块来捕获并决定是否回滚
+        throw $e;
     }
 }
-
 
 /**
  * 更新现有用户信息。

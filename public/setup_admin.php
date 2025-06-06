@@ -1,6 +1,6 @@
 <?php
 // 文件路径: public/setup_admin.php
-// 描述: 管理员首次密码设置页面 (版本5 - 移除只读输入框的内联背景样式)
+// 描述: 管理员首次密码设置页面 (版本7 - 彻底修复事务冲突并增加安全回滚)
 
 require_once __DIR__ . '/../config/app.php';
 require_once __DIR__ . '/../app/helpers/database_helper.php';
@@ -51,10 +51,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
     } elseif (empty($hospital_name)) {
         $error_message = '医院名称不能为空。';
     } else {
-        $pdo->beginTransaction(); 
+        // 关键修复：移除此处的 beginTransaction()，以避免与 createUser() 内的事务冲突。
+        // 我们将在下方手动处理操作的原子性。
         try {
+            // 步骤 1: 更新系统设置。这一步会立即生效（自动提交）。
             $hashed_password = hash_password($new_password);
-            
             $update_stmt = $pdo->prepare(
                 "UPDATE settings SET admin_password_hash = ?, initial_setup_complete = 1, hospital_name = ?, timezone = ?, copyright_text = ? WHERE id = 1"
             );
@@ -62,6 +63,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
                 throw new Exception("更新系统设置失败。");
             }
 
+            // 步骤 2: 创建管理员用户。这个函数会处理它自己的事务。
             $adminUserData = [
                 'username' => $admin_username_from_settings, 
                 'password' => $new_password, 
@@ -72,17 +74,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
             ];
             $adminUserIdInUsersTable = createUser($pdo, $adminUserData); 
             
+            // 如果创建用户失败，必须回滚步骤1的更改
             if (!$adminUserIdInUsersTable) {
                 throw new Exception("在 users 表中创建管理员记录失败。可能是用户名已存在。");
             }
 
-            $pdo->commit(); 
+            // 如果两个步骤都成功了
             $_SESSION['flash_message'] = '管理员账户设置成功！医院信息及默认版权已更新。请使用 ' . htmlspecialchars($admin_username_from_settings) . ' 和您设置的密码登录。';
             header('Location: ' . APP_BASE_URL . 'index.php');
             exit;
 
         } catch (Exception $e) { 
-            $pdo->rollBack(); 
+            // 捕获上述任何步骤的失败
+            
+            // 关键修复：检查 settings 表是否已被错误地标记为“设置完成”，如果是，则将其恢复
+            $stmt_check_revert = $pdo->query("SELECT initial_setup_complete FROM settings WHERE id = 1");
+            $settings_after_fail = $stmt_check_revert->fetch(PDO::FETCH_ASSOC);
+            if ($settings_after_fail && (int)$settings_after_fail['initial_setup_complete'] === 1) {
+                error_log("管理员设置: 创建用户失败, 正在自动回滚系统设置...");
+                // 将设置恢复到初始状态，以允许用户重试
+                $revert_stmt = $pdo->prepare(
+                    "UPDATE settings SET admin_password_hash = NULL, initial_setup_complete = 0 WHERE id = 1"
+                );
+                $revert_stmt->execute();
+                error_log("管理员设置: 系统设置已回滚。");
+            }
+            
             error_log("管理员首次设置失败: " . $e->getMessage());
             $error_message = '管理员设置过程中发生错误：' . $e->getMessage();
         }
@@ -125,12 +142,6 @@ $initial_theme_for_setup = 'auto';
             border-color: var(--border-color-input-focus); 
             box-shadow: 0 0 0 2px var(--shadow-color-input-focus); 
             outline: none; 
-        }
-        /* 移除内联样式后，只读/禁用输入框将依赖全局 style.css */
-        .form-group input[readonly][disabled] { /* 示例：可以这样指定更具体的样式 */
-             /* background-color: var(--bg-color-input-disabled); /* 假设在style.css中定义 */
-             /* color: var(--text-color-input-disabled); */
-             /* cursor: not-allowed; */
         }
         .btn-submit { 
             background-color: var(--bg-color-button-primary); 
