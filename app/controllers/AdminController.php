@@ -446,15 +446,22 @@ function admin_update_system_settings_action(PDO $pdo): void {
         'copyright_text' => trim($_POST['copyright_text'] ?? ''),
     ];
 
-    $upload_dir = defined('LOGO_UPLOAD_DIR') ? LOGO_UPLOAD_DIR : realpath(__DIR__ . '/../../public/storage/uploads/logos/');
-    if (!$upload_dir || !is_dir($upload_dir)) { // 确保目录存在且可读
-        if(!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)){ // 尝试创建，如果失败则报错
-            $_SESSION['error_message'] = "LOGO上传目录配置错误或无法创建：" . htmlspecialchars($upload_dir ?? '路径未定义');
-            error_log("AdminController: LOGO upload directory is invalid or not creatable: " . ($upload_dir ?? 'NOT SET'));
-            header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
-            exit;
-        }
+// 首先，将目标路径构建为一个字符串
+$upload_dir = defined('LOGO_UPLOAD_DIR') 
+    ? LOGO_UPLOAD_DIR 
+    : __DIR__ . '/../../public/storage/uploads/logos/';
+
+// 接着，使用这个路径字符串来检查目录是否存在
+if (!is_dir($upload_dir)) { 
+    // 如果目录不存在，尝试使用该路径字符串来创建它
+    // mkdir 的第三个参数 true 会递归创建所有不存在的父目录
+    if (!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)) { // 创建后再次检查，确保万无一失
+        $_SESSION['error_message'] = "LOGO上传目录配置错误或无法创建：" . htmlspecialchars($upload_dir);
+        error_log("AdminController: LOGO upload directory is invalid or not creatable: " . $upload_dir);
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
+        exit;
     }
+}
     $upload_dir = rtrim($upload_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR; // 规范化路径
 
     $current_logo_filename_from_form = $_POST['current_logo_path'] ?? null; 
