@@ -259,6 +259,7 @@ html[data-theme='dark'] {
     background-color: var(--bg-color-main);
     min-width: 0;
     overflow: hidden;
+    position: relative; /* 新增: 创建一个新的定位上下文，这是限制子元素定位范围的关键 */
 }
 
 .top-navbar {
@@ -540,8 +541,15 @@ input[type="date"].form-control-sm {
 }
 
 /* 6. 账单页面专属样式 (从 billing_view.php 移入) */
-.billing-container .search-form { 
-    margin-bottom: 25px; 
+/* 优化1：为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
+.billing-container {
+    /*
+     * --- 核心修改 ---
+     * 之前是 90px，只为缴费底栏留了空间。
+     * 现在需要为缴费底栏（约70px）和通用页脚（约55px）同时留出空间。
+     * 145px 是一个比较安全的值。
+    */
+    padding-bottom: 145px; /* 修改后: 增加底部内边距以容纳两个页脚 */
 }
 .patient-summary-for-billing { 
     padding: 15px; 
@@ -562,7 +570,7 @@ input[type="date"].form-control-sm {
 /* 优化1：为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
 .billing-container {
     /* 一个更紧凑但安全的值，大致为底栏的高度 + 一些额外空间 */
-    padding-bottom: 0px; 
+    padding-bottom: 30px; 
 }
 .appointment-item-group { 
     margin-bottom: 25px; 
@@ -608,16 +616,25 @@ input[type="date"].form-control-sm {
 
 /* 固定底栏的样式 */
 #billing-footer {
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    width: auto;
-    background-color: var(--bg-color-footer); /* 使用专用变量 */
-    padding: 15px 30px;
-    border-top: 2px solid var(--border-color-footer-top); /* 使用专用变量 */
+    position: absolute; 
+    
+    /*
+     * --- 核心修改 ---
+     * 修改前: bottom: 0;
+     * 修改后: bottom: 52px;
+     * 这个值（52px）是基于通用页脚的高度估算得出的 (内边距 + 字体高度 + 边框)。
+     * 它将缴费底栏向上推，刚好为下方的通用页脚留出位置。
+    */
+    bottom: 52px; /* 修改后: 向上移动，为通用页脚留出空间 */
+    
+    left: 0;   
+    width: 100%; 
+    
+    background-color: var(--bg-color-footer);
+    padding: 15px 20px; 
+    border-top: 2px solid var(--border-color-footer-top);
     box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
+    z-index: 999;
     display: flex;
     justify-content: flex-end;
     align-items: center;
