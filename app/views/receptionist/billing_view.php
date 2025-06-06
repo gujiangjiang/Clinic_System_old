@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本34 - 增加对“已退费”状态的显示)
+// 描述: 患者收费与退费界面视图 (版本37 - 最终版，修复所有已知问题)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -15,6 +15,7 @@ $id_card_to_show = trim($patient_info_for_billing['id_card_number'] ?? '');
 $patient_id_card_display = !empty($id_card_to_show) ? htmlspecialchars($id_card_to_show) : 'N/A';
 $current_outpatient_id_display = htmlspecialchars($patient_info_for_billing['current_appointment_for_search']['full_outpatient_id'] ?? ($patient_info_for_billing['full_outpatient_id'] ?? ''));
 
+// 项目类型中文映射
 $type_map = [
     'registration' => '挂号费',
     'lab_test' => '检验费',
@@ -23,7 +24,7 @@ $type_map = [
     'disposal' => '处置费'
 ];
 
-// 状态码中文映射字典
+// 工作流状态码中文映射字典
 $workflow_status_map = [
     'pending_payment' => '待支付',
     'awaiting_consultation' => '待接诊',
@@ -32,7 +33,7 @@ $workflow_status_map = [
     'treatment_completed' => '治疗完成',
     'cancelled' => '已取消',
     'refund_requested' => '退费申请中',
-    'refunded' => '已退费', // 确保 'refunded' 状态有中文翻译
+    'refunded' => '已退费',
     'awaiting_sample' => '待采样',
     'sampled' => '已采样',
     'processing' => '处理中',
@@ -43,9 +44,9 @@ $workflow_status_map = [
     'awaiting_execution' => '待执行'
 ];
 
-
+// 定义哪些工作流状态允许退费 (对于已支付的项目)
 $refundable_workflow_statuses = [
-    'registration' => ['awaiting_consultation', 'pending_payment'], // 挂号只有待接诊时可退
+    'registration' => ['awaiting_consultation'], // 挂号只有待接诊时可退
     'lab_test' => ['awaiting_sample'],
     'imaging_exam' => ['awaiting_exam'],
     'prescription' => ['pending_pharmacy'],
@@ -172,20 +173,37 @@ $independent_refund_forms_html = '';
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach ($appointment_group['items'] as $item_index => $item):
-                                        $item_price = (float)($item['price'] ?? 0);
-                                        $item_quantity = (int)($item['quantity'] ?? 1);
-                                        $subtotal = $item_price * $item_quantity;
-                                        $payableItemIdValue = htmlspecialchars($item['item_type'] . '_' . ($item['appointment_id_assoc'] ?? '0') . '_' . $item['item_ordered_id']);
-                                        $is_payable = (isset($item['payment_status']) && $item['payment_status'] === 'pending');
+                                    <?php foreach ($appointment_group['items'] as $item_index => $item): ?>
+                                    <?php
+                                        // 关键修复：在每次循环开始时，明确初始化所有状态变量
+                                        $is_payable = false;
+                                        $is_refunded = false;
                                         $can_refund = false;
-                                        if (isset($item['payment_status']) && $item['payment_status'] === 'paid' &&
-                                            isset($item['workflow_status']) && isset($refundable_workflow_statuses[$item['item_type']])) {
+                                        
+                                        // 判断是否“待支付”
+                                        if (isset($item['payment_status']) && $item['payment_status'] === 'pending') {
+                                            $is_payable = true;
+                                        }
+                                        
+                                        // 判断是否“已退费”
+                                        // 处方有独立的 payment_status='refunded'，其他项目则检查 workflow_status='refunded'
+                                        if ((isset($item['payment_status']) && $item['payment_status'] === 'refunded') ||
+                                            (isset($item['workflow_status']) && $item['workflow_status'] === 'refunded')) {
+                                            $is_refunded = true;
+                                        }
+
+                                        // 判断是否“可退费”
+                                        // 条件：必须是已支付、未退费、且处于特定的可退费工作流状态
+                                        if (!$is_refunded && isset($item['payment_status']) && $item['payment_status'] === 'paid' && isset($item['workflow_status']) && isset($refundable_workflow_statuses[$item['item_type']])) {
                                             if (in_array($item['workflow_status'], $refundable_workflow_statuses[$item['item_type']])) {
                                                 $can_refund = true;
                                             }
                                         }
-                                        // 为退费表单和按钮生成唯一ID
+
+                                        $item_price = (float)($item['price'] ?? 0);
+                                        $item_quantity = (int)($item['quantity'] ?? 1);
+                                        $subtotal = $item_price * $item_quantity;
+                                        $payableItemIdValue = htmlspecialchars($item['item_type'] . '_' . ($item['appointment_id_assoc'] ?? '0') . '_' . $item['item_ordered_id']);
                                         $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
                                     ?>
                                     <tr>
@@ -208,37 +226,39 @@ $independent_refund_forms_html = '';
                                         <td style="text-align: center;"><?php echo $item_quantity; ?></td>
                                         <td style="text-align: right;"><?php echo number_format($item_price, 2); ?></td>
                                         <td style="text-align: right;" class="item-subtotal"><?php echo number_format($subtotal, 2); ?></td>
-                    <td>
-                        <?php
-                        // 优化后的操作列显示逻辑
-                        if ($is_payable) {
-                            echo '<span class="text-warning">待支付</span>';
-                        } elseif ($is_refunded) {
-                            echo '<span class="text-secondary" style="color: var(--text-color-secondary);">已退费</span>';
-                        } elseif ($can_refund) {
-                            $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
-                            echo '<button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="' . $refund_form_id . '">申请退费</button>';
-                            
-                            // 收集退费表单HTML
-                            ob_start();
-                            ?>
-                            <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
-                                <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
-                                <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
-                                <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
-                                <input type="hidden" name="original_search_term_for_refund" value="<?php echo htmlspecialchars($current_search_term_display); ?>">
-                            </form>
-                            <?php
-                            $independent_refund_forms_html .= ob_get_clean();
-                        } else { // 剩下的情况是已支付且不可退费（已执行）
-                            echo '<span class="text-success">已支付</span>';
-                            if (!empty($item['workflow_status'])) {
-                                $status_text = $workflow_status_map[$item['workflow_status']] ?? $item['workflow_status'];
-                                echo '<small>(' . htmlspecialchars($status_text) . ')</small>';
-                            }
-                        }
-                        ?>
-                    </td>
+                                        <td>
+                                            <?php
+                                            // 使用已初始化的变量进行最终的显示判断
+                                            if ($is_payable) {
+                                                echo '<span class="text-warning">待支付</span>';
+                                            } elseif ($is_refunded) {
+                                                echo '<span class="text-secondary" style="color: var(--text-color-secondary);">已退费</span>';
+                                            } elseif ($can_refund) {
+                                                echo '<button type="button" class="btn btn-xs btn-danger refund-button" data-form-id="' . $refund_form_id . '">申请退费</button>';
+                                                
+                                                ob_start();
+                                                ?>
+                                                <form id="<?php echo $refund_form_id; ?>" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_item_refund_action" method="POST" style="display:none;" class="refund-item-form-external">
+                                                    <input type="hidden" name="item_type_to_refund" value="<?php echo htmlspecialchars($item['item_type']); ?>">
+                                                    <input type="hidden" name="item_id_to_refund" value="<?php echo htmlspecialchars($item['item_ordered_id']); ?>">
+                                                    <input type="hidden" name="appointment_id_context" value="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>">
+                                                    <input type="hidden" name="original_search_term_for_refund" value="<?php echo htmlspecialchars($current_search_term_display); ?>">
+                                                </form>
+                                                <?php
+                                                $independent_refund_forms_html .= ob_get_clean();
+                                            } else { // 剩下的情况是已支付且不可退费（已执行）或已取消
+                                                if (isset($item['workflow_status']) && $item['workflow_status'] === 'cancelled') {
+                                                    echo '<span class="text-secondary" style="color: var(--text-color-secondary);">已取消</span>';
+                                                } else {
+                                                    echo '<span class="text-success">已支付</span>';
+                                                    if (!empty($item['workflow_status'])) {
+                                                        $status_text = $workflow_status_map[$item['workflow_status']] ?? $item['workflow_status'];
+                                                        echo '<small>(' . htmlspecialchars($status_text) . ')</small>';
+                                                    }
+                                                }
+                                            }
+                                            ?>
+                                        </td>
                                     </tr>
                                     <?php endforeach; ?>
                                 </tbody>
