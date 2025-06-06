@@ -1,5 +1,5 @@
 /* public/assets/css/style.css */
-/* 版本14 - 使用 data-theme 属性修复暗黑模式底栏颜色，并优化布局边距 */
+/* 版本16 - 恢复顶部导航栏中主题选择器的自定义样式 */
 
 /* 1. 重置和基础设置 */
 body {
@@ -11,6 +11,8 @@ body {
     background-color: var(--bg-color-main);
     color: var(--text-color-primary);
     transition: background-color 0.3s, color 0.3s;
+    /* 新增：禁止 body 级别出现滚动条，所有滚动都应在内部容器处理 */
+    overflow: hidden;
 }
 *, *::before, *::after { box-sizing: border-box; }
 a { color: var(--link-color); text-decoration: none; transition: color 0.2s ease-in-out; }
@@ -201,48 +203,107 @@ html[data-theme='dark'] {
 }
 
 /* 3. 布局样式 */
-.page-wrapper { display: flex; min-height: 100vh; transition: margin-left 0.3s ease; }
-.sidebar { width: 240px; background-color: var(--bg-color-sidebar); color: var(--text-color-sidebar); padding-top: 20px; transition: width 0.3s ease, padding 0.3s ease, opacity 0.3s ease; flex-shrink: 0; overflow-x: hidden; }
-.sidebar.collapsed { width: 0; padding-left: 0; padding-right: 0; opacity: 0; }
-.sidebar-header { text-align: center; margin-bottom: 20px; padding: 0 15px; }
+.page-wrapper {
+    display: flex;
+    height: 100vh;
+    overflow: hidden;
+    transition: margin-left 0.3s ease;
+}
+
+.sidebar {
+    width: 240px;
+    background-color: var(--bg-color-sidebar);
+    color: var(--text-color-sidebar);
+    transition: width 0.3s ease, padding 0.3s ease, opacity 0.3s ease;
+    flex-shrink: 0;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.sidebar.collapsed {
+    width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    opacity: 0;
+}
+
+.sidebar-header {
+    text-align: center;
+    margin-bottom: 20px;
+    padding: 20px 15px 0 15px;
+    flex-shrink: 0;
+}
+
 .sidebar-header .logo { max-width: 100px; max-height: 60px; margin: 0 auto 10px auto; border-radius: 4px; background-color: rgba(255,255,255,0.1); padding: 5px; }
 .sidebar-header .logo-placeholder { width: 60px; height: 60px; background-color: var(--link-color); color: var(--text-color-sidebar-active); display: flex; align-items: center; justify-content: center; font-size: 2em; font-weight: bold; border-radius: 50%; margin: 0 auto 10px auto; }
 .sidebar-header h3 { font-size: 1.1em; margin: 0 0 5px 0; color: var(--text-color-sidebar-active); font-weight: 600; }
 .sidebar-header p { font-size: 0.8em; color: var(--text-color-sidebar); margin: 0; }
+
+.sidebar nav {
+    flex-grow: 1;
+    overflow-y: auto;
+    padding-bottom: 20px;
+}
+
 .sidebar nav ul { list-style-type: none; padding: 0; margin: 0; }
 .sidebar nav ul li a { display: block; padding: 12px 20px; color: var(--text-color-sidebar); text-decoration: none; border-left: 3px solid transparent; transition: background-color 0.2s, color 0.2s, border-left-color 0.2s; white-space: nowrap; }
 .sidebar nav ul li a:hover { background-color: var(--link-color-hover); color: var(--text-color-sidebar-active); }
 .sidebar nav ul li a.active { background-color: var(--link-color); color: var(--text-color-sidebar-active); border-left-color: var(--text-color-sidebar-active); font-weight: 500; }
 .sidebar nav ul li a i { margin-right: 10px; width: 1.2em; text-align: center; }
-.main-content-wrapper { flex-grow: 1; display: flex; flex-direction: column; background-color: var(--bg-color-main); min-width: 0; }
-.top-navbar { background-color: var(--bg-color-topbar); color: var(--text-color-topbar); padding: 10px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border-color-light); box-shadow: 0 1px 3px var(--shadow-color-light); height: 60px; flex-shrink: 0; }
+
+.main-content-wrapper {
+    flex-grow: 1;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--bg-color-main);
+    min-width: 0;
+    overflow: hidden;
+}
+
+.top-navbar {
+    background-color: var(--bg-color-topbar);
+    color: var(--text-color-topbar);
+    padding: 10px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid var(--border-color-light);
+    box-shadow: 0 1px 3px var(--shadow-color-light);
+    height: 60px;
+    flex-shrink: 0;
+}
+
 .top-navbar .menu-toggle { display: none; cursor: pointer; font-size: 1.5em; padding: 5px 10px; color: var(--text-color-secondary); }
 .top-navbar .user-info { font-size: 0.9em; }
 .top-navbar .user-info .username { font-weight: bold; }
 .top-navbar .user-info a { color: var(--link-color); text-decoration: none; margin-left: 15px; }
 .top-navbar .user-info a:hover { text-decoration: underline; }
+
+/* 新增：恢复主题选择器 (Theme Switcher) 的样式 */
 .top-navbar .theme-switcher label { font-size:0.85em; margin-right:5px; color: var(--text-color-secondary); vertical-align: middle; }
-/* 为主题选择器中的 select 元素应用通用表单控件样式 */
+
+/* 为主题选择器中的 select 元素应用自定义样式 */
 .top-navbar .theme-switcher select#theme_select {
-    padding: 6px 8px; /* 根据截图调整，使其更紧凑 */
+    padding: 6px 8px;
     padding-right: 2rem; /* 为自定义箭头留出空间 */
     border-radius: 4px;
     border: 1px solid var(--border-color-input);
     font-size: 0.85em;
     background-color: var(--bg-color-input);
     color: var(--text-color-primary);
-    font-family: inherit; /* 继承字体 */
-    line-height: 1.4; /* 调整行高以适应较小的字体和高度 */
+    font-family: inherit;
+    line-height: 1.4;
     -webkit-appearance: none;
     -moz-appearance: none;
     appearance: none;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
-    background-position: right 0.5rem center; /* 调整箭头位置 */
-    background-size: 0.65em auto; /* 调整箭头大小 */
-    height: auto; /* 允许根据内容和padding自适应高度，或设置一个固定值 */
-    vertical-align: middle; /* 与label对齐 */
-    min-width: 80px; /* 给一个最小宽度 */
+    background-position: right 0.5rem center;
+    background-size: 0.65em auto;
+    height: auto;
+    vertical-align: middle;
+    min-width: 80px;
 }
 html[data-theme='dark'] .top-navbar .theme-switcher select#theme_select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
@@ -252,10 +313,31 @@ html[data-theme='dark'] .top-navbar .theme-switcher select#theme_select {
     box-shadow: 0 0 0 0.2rem var(--shadow-color-input-focus);
     outline: none;
 }
-.content-area { padding: 20px; flex-grow: 1; overflow-y: auto; }
-.content-container { background-color: var(--bg-color-content); padding: 20px 25px; border-radius: 8px; box-shadow: 0 2px 10px var(--shadow-color-medium); }
-footer { text-align: center; padding: 15px; background-color: var(--bg-color-content); color: var(--text-color-secondary); font-size: 0.85em; border-top: 1px solid var(--border-color-light); flex-shrink: 0; }
+/* -- 样式恢复结束 -- */
 
+
+.content-area {
+    padding: 20px;
+    flex-grow: 1;
+    overflow-y: auto;
+}
+
+.content-container {
+    background-color: var(--bg-color-content);
+    padding: 20px 25px;
+    border-radius: 8px;
+    box-shadow: 0 2px 10px var(--shadow-color-medium);
+}
+
+footer {
+    text-align: center;
+    padding: 15px;
+    background-color: var(--bg-color-content);
+    color: var(--text-color-secondary);
+    font-size: 0.85em;
+    border-top: 1px solid var(--border-color-light);
+    flex-shrink: 0;
+}
 
 /* 4. 通用组件样式 */
 .btn { 

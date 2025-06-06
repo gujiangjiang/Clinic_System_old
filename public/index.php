@@ -445,15 +445,40 @@ if (user_has_role('admin')) {
         </div>
     </div>
 <script>
+    /**
+     * 切换侧边栏的显示/隐藏。
+     * - 在桌面视图下 ( > 768px)，它切换 'collapsed' class 来实现折叠效果。
+     * - 在移动视图下 (<= 768px)，它切换 'open' class 来实现滑出效果。
+     */
     function toggleSidebar() {
         const sidebar = document.querySelector('.sidebar');
         if (sidebar) {
-            sidebar.classList.toggle('collapsed'); 
-            if (window.innerWidth <= 768) { 
-                 sidebar.classList.toggle('open');
+            if (window.innerWidth <= 768) {
+                // 移动视图：切换滑出/滑入状态
+                sidebar.classList.toggle('open');
+            } else {
+                // 桌面视图：切换折叠/展开状态
+                sidebar.classList.toggle('collapsed');
             }
         }
     }
+
+    /**
+     * 处理浏览器窗口大小变化的函数。
+     * 确保在桌面视图和移动视图之间切换时，侧边栏的 class 状态是干净的，
+     * 以防止桌面端和移动端的状态冲突。
+     */
+    function handleResize() {
+        const sidebar = document.querySelector('.sidebar');
+        if (!sidebar) return;
+
+        if (window.innerWidth > 768) {
+            // 当窗口从移动视图拉宽到桌面视图时：
+            // 移除移动端专用的 'open' class，以防它干扰桌面布局。
+            sidebar.classList.remove('open');
+        }
+    }
+
     function changeTheme(theme) {
         document.documentElement.setAttribute('data-theme', theme);
         const xhr = new XMLHttpRequest();
@@ -461,7 +486,7 @@ if (user_has_role('admin')) {
         xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
         xhr.onload = function() {
             if (xhr.status >= 200 && xhr.status < 300) {
-                if (theme === 'auto') { 
+                if (theme === 'auto') {
                     applySystemThemePreference();
                 }
             } else {
@@ -473,9 +498,10 @@ if (user_has_role('admin')) {
         };
         xhr.send("theme=" + encodeURIComponent(theme));
     }
+
     function applySystemThemePreference() {
         const themeSelect = document.getElementById('theme_select');
-        if (!themeSelect) return; 
+        if (!themeSelect) return;
         const currentSelectedTheme = themeSelect.value;
         if (currentSelectedTheme === 'auto') {
             if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -487,20 +513,21 @@ if (user_has_role('admin')) {
             document.documentElement.setAttribute('data-theme', currentSelectedTheme);
         }
     }
+
     document.addEventListener('DOMContentLoaded', () => {
-        applySystemThemePreference(); 
+        applySystemThemePreference();
         const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        if (darkModeMediaQuery.addEventListener) { 
+        if (darkModeMediaQuery.addEventListener) {
             darkModeMediaQuery.addEventListener('change', applySystemThemePreference);
-        } else if (darkModeMediaQuery.addListener) { 
+        } else if (darkModeMediaQuery.addListener) {
             darkModeMediaQuery.addListener(applySystemThemePreference);
         }
-        if (window.innerWidth <= 768) {
-            const sidebar = document.querySelector('.sidebar');
-            if (sidebar && !sidebar.classList.contains('open')) {
-                 sidebar.classList.add('collapsed'); 
-            }
-        }
+
+        // 新增：添加窗口大小调整的事件监听器，以处理视图切换时的状态清理
+        window.addEventListener('resize', handleResize);
+
+        // 关键修复：移除之前在移动端加载时错误添加 'collapsed' class 的逻辑。
+        // CSS 本身已处理在移动端默认隐藏侧边栏，无需额外的 JS 操作。
     });
 </script>
 </body>
