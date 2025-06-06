@@ -40,7 +40,7 @@ function getAllDrugs(PDO $pdo, bool $only_active = false): array {
         if (!empty($conditions)) {
             $sql .= " WHERE " . implode(" AND ", $conditions);
         }
-        $sql .= " ORDER BY d.name ASC";
+        $sql .= " ORDER BY d.id ASC";
         
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

@@ -25,7 +25,7 @@ function getAllImagingExamItems(PDO $pdo, bool $only_active = false): array {
         if ($only_active) {
             $sql .= " WHERE iei.is_active = 1";
         }
-        $sql .= " ORDER BY iei.name ASC";
+        $sql .= " ORDER BY iei.id ASC";
 
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);

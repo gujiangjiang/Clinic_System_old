@@ -15,7 +15,7 @@ function getAllDepartments(PDO $pdo, bool $only_active = false): array {
         if ($only_active) {
             $sql .= " WHERE is_active = 1";
         }
-        $sql .= " ORDER BY name ASC";
+        $sql .= " ORDER BY id ASC";
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {

@@ -20,7 +20,7 @@ function getAllUsers(PDO $pdo, bool $with_department_name = false): array {
         } else {
             $sql .= " FROM users u";
         }
-        $sql .= " ORDER BY u.username ASC";
+        $sql .= " ORDER BY u.id ASC";
         $stmt = $pdo->query($sql);
         $users = $stmt->fetchAll(PDO::FETCH_ASSOC);
         // error_log("getAllUsers (with_department_name: " . ($with_department_name ? 'true':'false') . "): " . print_r($users, true)); // 调试日志
