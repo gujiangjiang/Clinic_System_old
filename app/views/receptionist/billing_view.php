@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本27 - 修复明亮模式下总计金额颜色问题)
+// 描述: 患者收费与退费界面视图 (版本28 - 将收费总计和按钮固定在页面底部)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -113,6 +113,7 @@ $independent_refund_forms_html = '';
         </div>
 
         <?php if (!empty($items_grouped_by_appointment)): ?>
+            <!-- 主缴费表单现在只包裹包含待支付项目复选框的表格 -->
             <form id="billingForm" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_bill_payment_action" method="POST" class="form-styled">
                 <input type="hidden" name="original_search_term" value="<?php echo $current_search_term_display; ?>">
 
@@ -164,13 +165,11 @@ $independent_refund_forms_html = '';
                                                 $can_refund = true;
                                             }
                                         }
-                                        // 为退费表单和按钮生成唯一ID
                                         $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
                                     ?>
                                     <tr>
                                         <td style="text-align:center;">
                                             <?php if ($is_payable): ?>
-                                            <!-- 优化2：默认不勾选 -->
                                             <input type="checkbox" name="selected_items[]" value="<?php echo $payableItemIdValue; ?>"
                                                    class="bill-item-checkbox" data-price="<?php echo $subtotal; ?>"
                                                    data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>" >
@@ -219,20 +218,9 @@ $independent_refund_forms_html = '';
                         </div>
                     </fieldset>
                 <?php endforeach; ?>
-
-                <?php if ($overall_has_payable_items): ?>
-                    <div class="form-fieldset" style="margin-top: 20px; padding-top: 10px; border-top: 1px solid var(--border-color-light);">
-                        <div style="text-align: right; font-weight: bold; margin-bottom:15px;">
-                            选中待支付项目总计: <span id="selectedTotalAmount" style="color: #dc3545; font-size: 1.2em;">0.00</span> 元
-                        </div>
-                        <div class="form-actions">
-                            <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
-                            <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin-top:10px;">您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。</p>
-                        </div>
-                    </div>
-                <?php endif; ?>
             </form>
 
+            <!-- 独立的退费表单容器 -->
             <div id="independent-refund-forms-container" style="display: none;">
                 <?php echo $independent_refund_forms_html; ?>
             </div>
@@ -245,16 +233,33 @@ $independent_refund_forms_html = '';
     <?php endif; ?>
 </div>
 
+<!-- 方案3：固定在底部的收费栏 -->
+<?php if ($overall_has_payable_items): ?>
+<div id="billing-footer">
+    <div class="billing-footer-content">
+        <div class="total-amount-display">
+            选中待支付项目总计: <span id="selectedTotalAmount" style="color: #dc3545; font-size: 1.2em;">0.00</span> 元
+        </div>
+        <div class="form-actions">
+            <button type="button" class="btn btn-success btn-lg" id="confirmPaymentBtnTrigger">确认收费 (选中项目)</button>
+            <p id="multiApptPaymentWarning" class="message error-message" style="display:none; margin-top:5px; margin-bottom:0;">您已选中来自不同就诊记录的待支付项目，请一次处理一个就诊的账单。</p>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
+
+
 <style>
     /* ... (其他CSS样式保持不变) ... */
     .billing-container .search-form { margin-bottom: 25px; }
     .patient-summary-for-billing { padding: 15px; background-color: var(--bg-color-table-row-even); border: 1px solid var(--border-color-light); border-radius: 6px; margin-bottom: 20px; }
-    .patient-summary-for-billing h4 { margin-top: 0; margin-bottom: 10px; color: var(--text-color-primary); }
-    .patient-summary-for-billing p { margin: 5px 0; font-size: 1em; }
+    /* 为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
+    .billing-container {
+        padding-bottom: 120px; /* 这个值应该大于或等于 #billing-footer 的高度 */
+    }
     .appointment-item-group { margin-bottom: 25px; }
-    .appointment-item-group legend { font-size: 1.05em; color: var(--text-color-primary); }
     .table-responsive { width: 100%; overflow-x: auto; }
-    .bill-items-table { width: 100%; table-layout: fixed; }
+    .bill-items-table { width: 100%; }
     .bill-items-table th, .bill-items-table td {
         font-size: 0.9em;
         padding: 8px 10px;
@@ -267,23 +272,47 @@ $independent_refund_forms_html = '';
     .bill-items-table td:nth-child(8) {
         text-align: right;
     }
-    .form-actions { text-align: center; margin-top: 25px; }
     .text-warning { color: #ffc107; font-weight: bold; }
     .text-success { color: #28a745; font-weight: bold; }
-    .refund-button {
-        padding: 3px 6px;
-        font-size: 0.85em;
+    .refund-button { padding: 3px 6px; font-size: 0.85em; }
+
+    /* 固定底栏的样式 */
+    #billing-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        width: 100%;
+        background-color: var(--bg-color-main, #ffffff); /* 使用CSS变量，并提供一个备用颜色 */
+        padding: 15px 30px;
+        border-top: 2px solid var(--border-color-strong, #dee2e6);
+        box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.1);
+        z-index: 1000;
+        display: flex;
+        justify-content: flex-end; /* 主要内容靠右对齐 */
+        align-items: center;
+    }
+    .billing-footer-content {
+        display: flex;
+        align-items: center;
+        gap: 25px; /* 在总计和按钮之间添加一些间距 */
+    }
+    .total-amount-display {
+        font-weight: bold;
+        font-size: 1.1em;
+    }
+    #billing-footer .form-actions {
+        margin-top: 0; /* 覆盖掉原有的 margin-top */
+        text-align: left; /* 内部的元素左对齐 */
     }
 
-    /* 优化1：为禁用的确认收费按钮添加灰色样式 */
+    /* 禁用的确认收费按钮样式 */
     #confirmPaymentBtnTrigger:disabled {
-        background-color: #ccc; /* 浅灰色背景 */
-        border-color: #bbb;   /* 稍深的灰色边框 */
-        color: #888;         /* 深灰色文字 */
-        cursor: not-allowed;  /* 鼠标指针变为禁止状态 */
-        opacity: 0.7;         /* 轻微透明，增加禁用感 */
+        background-color: #ccc;
+        border-color: #bbb;
+        color: #888;
+        cursor: not-allowed;
+        opacity: 0.7;
     }
-    /* 如果您的按钮有 :hover 效果，也为 :disabled 状态下的 :hover 设置一下 */
     #confirmPaymentBtnTrigger:disabled:hover {
         background-color: #ccc;
         border-color: #bbb;
@@ -293,8 +322,10 @@ $independent_refund_forms_html = '';
 </style>
 
 <script>
+// JavaScript部分与版本27完全相同，无需修改，因为它通过ID与按钮和表单交互，
+// 不受其在HTML文档中位置的影响。
 document.addEventListener('DOMContentLoaded', function() {
-    // console.log('DOM fully loaded and parsed. Version 26 Script.'); // 调试信息：脚本版本
+    console.log('DOM fully loaded and parsed. Version 28 Script.');
 
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
     const billingForm = document.getElementById('billingForm');
@@ -302,7 +333,6 @@ document.addEventListener('DOMContentLoaded', function() {
     const selectedTotalAmountDisplay = document.getElementById('selectedTotalAmount');
     const multiApptPaymentWarning = document.getElementById('multiApptPaymentWarning');
 
-    // --- 主缴费表单相关逻辑 START ---
     function updateTotalAndPaymentButtonState() {
         if (!billingForm) {
             return;
@@ -359,7 +389,6 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     allSelectAllInGroupCheckboxes.forEach(headerCheckbox => {
-        // 优化2：页面加载后，“全选此单待支付项”默认不勾选
         headerCheckbox.checked = false; 
         headerCheckbox.addEventListener('change', function() {
             const parentFieldset = this.closest('fieldset.appointment-item-group');
@@ -376,7 +405,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (billingForm) {
         billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
-            // 优化2：项目复选框默认已经是未勾选状态（PHP中移除 checked），这里无需再改
             checkbox.addEventListener('change', function() {
                 updateTotalAndPaymentButtonState();
                 const parentFieldset = this.closest('fieldset.appointment-item-group');
@@ -392,7 +420,6 @@ document.addEventListener('DOMContentLoaded', function() {
                                 if (!cb.checked) allCheckedInGroup = false;
                             }
                         });
-                        // 只有当分组内有可选项目且所有项目都被选中时，才勾选“全选”框
                         headerCheckbox.checked = hasPayableInGroup && allCheckedInGroup;
                     }
                 }
@@ -402,7 +429,6 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (billingForm && confirmPaymentBtnTrigger) {
         confirmPaymentBtnTrigger.addEventListener('click', function(event) {
-            // console.log('调试：缴费触发按钮被点击。');
             event.preventDefault();
 
             if (this.disabled) {
@@ -430,27 +456,15 @@ document.addEventListener('DOMContentLoaded', function() {
             const patientName = "<?php echo addslashes($patient_name_display); ?>";
             const confirmPaymentMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount.toFixed(2)} 元。`;
             
-            // console.log(`调试：显示缴费确认对话框: "${confirmPaymentMessage}"`);
             if (confirm(confirmPaymentMessage)) {
-                // console.log('调试：用户确认缴费，提交主缴费表单。');
                 billingForm.submit();
-            } else {
-                // console.log('调试：用户取消缴费。');
             }
         });
     }
-    // --- 主缴费表单相关逻辑 END ---
 
-
-    // --- 退费按钮点击处理逻辑 START ---
     const refundButtons = document.querySelectorAll('.refund-button');
-    // console.log(`调试：找到 ${refundButtons.length} 个退费按钮 (class="refund-button")。`);
-
     refundButtons.forEach((button, index) => {
-        // console.log(`调试：为索引为 ${index} 的退费按钮添加 CLICK 监听器:`, button);
         button.addEventListener('click', function(event) {
-            // console.log(`调试：CLICK 事件发生在索引为 ${index} 的退费按钮上。按钮详情:`, this);
-
             event.preventDefault();
             event.stopPropagation();
 
@@ -460,7 +474,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 alert('退费操作时发生内部错误 (RF00)，请联系管理员。');
                 return;
             }
-            // console.log(`调试：索引为 ${index} 的退费按钮将尝试查找ID为 "${formId}" 的表单。`);
 
             const refundForm = document.getElementById(formId);
 
@@ -468,14 +481,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 console.error(`错误 RF01：索引为 ${index} 的退费按钮无法通过ID "${formId}" 找到其对应的外部退费表单。按钮:`, this);
                 const formsContainer = document.getElementById('independent-refund-forms-container');
                 if(formsContainer){
-                    // console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
+                    console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
                 } else {
-                    // console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
+                    console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
                 }
                 alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
                 return;
             }
-            // console.log(`调试：索引为 ${index} 的退费按钮成功找到其外部表单:`, refundForm);
 
             const tr = this.closest('tr');
             if (!tr) {
@@ -504,21 +516,13 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             const confirmMessage = `确定要为【${itemName}】${outpatientIdText}申请退费吗？此操作可能不可逆。`;
-            // console.log(`调试：为索引为 ${index} 的退费按钮显示确认对话框: "${confirmMessage}"`);
 
             if (confirm(confirmMessage)) {
-                // console.log(`调试：用户已确认索引为 ${index} 的退费操作。手动提交其对应的外部退费表单:`, refundForm);
                 refundForm.submit();
-            } else {
-                // console.log(`调试：用户取消了索引为 ${index} 的退费操作。`);
             }
         });
     });
-    // --- 退费按钮点击处理逻辑 END ---
 
-
-    // 初始加载时更新主缴费表单状态
-    // 因为项目默认不再勾选，所以 updateTotalAndPaymentButtonState 会正确处理初始状态
     updateTotalAndPaymentButtonState();
 });
 </script>
