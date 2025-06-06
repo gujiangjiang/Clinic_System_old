@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本30 - 最终样式优化)
+// 描述: 患者收费与退费界面视图 (版本33 - 添加工作流状态中文翻译)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -22,6 +22,27 @@ $type_map = [
     'prescription' => '药品费',
     'disposal' => '处置费'
 ];
+
+// 新增：工作流状态码中文映射字典
+$workflow_status_map = [
+    'pending_payment' => '待支付',
+    'awaiting_consultation' => '待接诊',
+    'in_consultation' => '问诊中',
+    'consultation_completed' => '问诊完成',
+    'treatment_completed' => '治疗完成',
+    'cancelled' => '已取消',
+    'refund_requested' => '退费申请中',
+    'refunded' => '已退费',
+    'awaiting_sample' => '待采样',
+    'sampled' => '已采样',
+    'processing' => '处理中',
+    'completed' => '已完成',
+    'awaiting_exam' => '待检查',
+    'pending_pharmacy' => '待发药',
+    'dispensed' => '已发药',
+    'awaiting_execution' => '待执行'
+];
+
 
 $refundable_workflow_statuses = [
     'registration' => ['awaiting_consultation', 'pending_payment'],
@@ -113,7 +134,6 @@ $independent_refund_forms_html = '';
         </div>
 
         <?php if (!empty($items_grouped_by_appointment)): ?>
-            <!-- 主缴费表单现在只包裹包含待支付项目复选框的表格 -->
             <form id="billingForm" action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_bill_payment_action" method="POST" class="form-styled">
                 <input type="hidden" name="original_search_term" value="<?php echo $current_search_term_display; ?>">
 
@@ -165,6 +185,7 @@ $independent_refund_forms_html = '';
                                                 $can_refund = true;
                                             }
                                         }
+                                        // 为退费表单和按钮生成唯一ID
                                         $refund_form_id = 'refund-form-' . htmlspecialchars($item['item_type']) . '-' . htmlspecialchars($item['item_ordered_id']);
                                     ?>
                                     <tr>
@@ -206,8 +227,11 @@ $independent_refund_forms_html = '';
                                                 ?>
                                             <?php else: ?>
                                                 <span class="text-success">已支付</span>
-                                                <?php if(!empty($item['workflow_status'])): ?>
-                                                <small>(<?php echo htmlspecialchars($item['workflow_status']); ?>)</small>
+                                                <?php if(!empty($item['workflow_status'])): 
+                                                    // 使用状态字典进行翻译
+                                                    $status_text = $workflow_status_map[$item['workflow_status']] ?? $item['workflow_status'];
+                                                ?>
+                                                <small>(<?php echo htmlspecialchars($status_text); ?>)</small>
                                                 <?php endif; ?>
                                             <?php endif; ?>
                                         </td>
