@@ -165,11 +165,12 @@ $current_user_id = get_current_user_id();
         </aside>
 
         <div class="main-content-wrapper"> 
-            <header class="top-navbar"> 
-                <div class="menu-toggle" onclick="toggleSidebar()">&#9776;</div> 
-                <div>当前用户: <span class="username"><?php echo htmlspecialchars($_SESSION['username'] ?? '未知'); ?></span> (<?php echo htmlspecialchars($user_role ?? '未知'); ?>)</div>
-                <div>
-                    <span class="theme-switcher"> 
+            <header class="top-navbar">
+                 <div class="menu-toggle" onclick="toggleSidebar()">&#9776;</div>
+                 <!-- 关键修改：使用 USER_ROLES 数组将英文角色翻译为中文 -->
+                 <div>当前用户: <span class="username"><?php echo htmlspecialchars($_SESSION['username'] ?? '未知'); ?></span> (<?php echo htmlspecialchars(USER_ROLES[$user_role] ?? $user_role ?? '未知'); ?>)</div>
+                 <div>
+                    <span class="theme-switcher">
                         <label for="theme_select">主题:</label>
                         <select id="theme_select" onchange="changeTheme(this.value)">
                             <option value="auto" <?php echo ($_SESSION['theme_preference'] ?? 'auto') === 'auto' ? 'selected' : ''; ?>>自动</option>
