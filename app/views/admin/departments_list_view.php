@@ -10,8 +10,6 @@ $department_type_map = [
 
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '科室管理'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回项目与药品设置</a></p>
-
 
     <?php if (isset($_SESSION['success_message'])): ?>
         <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
