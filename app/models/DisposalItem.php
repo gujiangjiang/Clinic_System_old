@@ -16,7 +16,7 @@ function getAllDisposalItems(PDO $pdo, bool $only_active = false): array {
         if ($only_active) {
             $sql .= " WHERE di.is_active = 1";
         }
-        $sql .= " ORDER BY di.id ASC";
+        $sql .= " ORDER BY di.is_active DESC, di.id ASC";
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
