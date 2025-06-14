@@ -26,7 +26,7 @@ function getAllLabTestItems(PDO $pdo, bool $only_active = false): array {
         if ($only_active) {
             $sql .= " WHERE li.is_active = 1";
         }
-        $sql .= " ORDER BY li.id ASC";
+        $sql .= " ORDER BY li.is_active DESC, li.category_id ASC, li.id ASC";
         
         $stmt = $pdo->query($sql);
         return $stmt->fetchAll(PDO::FETCH_ASSOC);
