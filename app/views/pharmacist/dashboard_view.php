@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/pharmacist/dashboard_view.php
-// 描述: 药房工作台 - 处方列表视图 (版本2 - 添加状态筛选)
+// 描述: 药房工作台 - 处方列表视图 (版本3 - 显示处方号)
 
 // 由 PharmacistController 中的 pharmacist_dashboard 函数加载
 // 控制器应传递:
@@ -81,7 +81,7 @@ $current_filter = $current_status_filter ?? 'pending_dispense'; // 默认筛选
                 <tbody>
                     <?php foreach ($prescriptions_list as $prescription): ?>
                         <tr>
-                            <td><?php echo htmlspecialchars($prescription['prescription_no']); ?></td>
+                            <td><?php echo htmlspecialchars($prescription['prescription_no'] ?? ('#' . $prescription['id'])); ?></td>
                             <td><?php echo htmlspecialchars($prescription['full_outpatient_id'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($prescription['patient_name'] ?? 'N/A'); ?></td>
                             <td><?php echo htmlspecialchars($gender_map_display[$prescription['patient_gender']] ?? ($prescription['patient_gender'] ?? 'N/A')); ?></td>
@@ -101,11 +101,9 @@ $current_filter = $current_status_filter ?? 'pending_dispense'; // 默认筛选
                             </td>
                             <td>
                                 <?php if ($prescription['status'] === 'pending_pharmacy' && $prescription['payment_status'] === 'paid'): ?>
-                                    <!-- [修改] 链接现在使用处方号 prescription_no -->
-                                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dispense_form&prescription_no=<?php echo urlencode($prescription['prescription_no']); ?>" class="btn btn-xs btn-success">核对并发药</a>
+                                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dispense_form&prescription_id=<?php echo $prescription['id']; ?>" class="btn btn-xs btn-success">核对并发药</a>
                                 <?php elseif ($prescription['status'] === 'dispensed'): ?>
-                                     <!-- [修改] 链接现在使用处方号 prescription_no -->
-                                     <a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dispense_form&prescription_no=<?php echo urlencode($prescription['prescription_no']); ?>" class="btn btn-xs btn-outline-info">查看详情</a>
+                                     <a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dispense_form&prescription_id=<?php echo $prescription['id']; ?>" class="btn btn-xs btn-outline-info">查看详情</a>
                                 <?php else: ?>
                                     <span class="text-muted">--</span>
                                 <?php endif; ?>

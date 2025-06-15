@@ -101,7 +101,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                     <table class="table-styled">
                         <thead>
                             <tr>
-                                <th>处置单ID</th>
+                                <th>处置单号</th>
                                 <th>患者姓名</th>
                                 <th>门诊号</th>
                                 <th>处置项目</th>
@@ -115,7 +115,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                         <tbody>
                             <?php foreach($awaiting_execution_disposals as $item): ?>
                                 <tr>
-                                    <td><?php echo htmlspecialchars($item['order_no']); ?></td>
+                                    <td><?php echo htmlspecialchars($item['order_no'] ?? ('#' . $item['id'])); ?></td>
                                     <td>
                                         <a href="<?php echo APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . htmlspecialchars($item['patient_id']) . '&appointment_id=' . htmlspecialchars($item['appointment_id']); ?>">
                                             <?php echo htmlspecialchars($item['patient_name']); ?>

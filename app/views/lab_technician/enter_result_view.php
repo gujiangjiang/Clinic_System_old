@@ -10,7 +10,7 @@
 // $allow_form_submission (布尔值，指示表单是否可提交) - 在v5控制器中被 $can_really_edit 替代
 
 // [修改] 优先使用 order_no 显示，ID仅用于表单提交
-$display_order_no = htmlspecialchars($lab_order_details['order_no'] ?? 'N/A');
+$display_order_no = htmlspecialchars($lab_order_details['order_no'] ?? '#' . $lab_order_details['id']);
 $internal_order_id = htmlspecialchars($lab_order_details['id'] ?? ''); 
 
 $patient_name = htmlspecialchars($lab_order_details['patient_name'] ?? '未知');

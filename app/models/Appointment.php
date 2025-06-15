@@ -252,7 +252,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         $billableItems[] = [
             'item_type' => 'lab_test', 
             'item_name' => htmlspecialchars($labItem['name']),
-            'item_no' => htmlspecialchars($labItem['order_no']), // [新增]
+            'item_no' => htmlspecialchars($labItem['order_no'] ?? ('#' . $labItem['id'])), // [新增]
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
             'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
             // 如果工作流状态为'pending'，则支付状态为'pending'，否则为'paid'
@@ -274,7 +274,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
          $billableItems[] = [
             'item_type' => 'imaging_exam', 
             'item_name' => htmlspecialchars($imgItem['name']),
-            'item_no' => htmlspecialchars($imgItem['order_no']), // [新增]
+            'item_no' => htmlspecialchars($imgItem['order_no'] ?? ('#' . $imgItem['id'])), // [新增]
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
             'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
             'payment_status' => ($imgItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
@@ -293,7 +293,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
             'item_type' => 'prescription',
-            'item_name' => '处方药品费 (处方号: ' . htmlspecialchars($prescItem['prescription_no']) . ')', // [修改] 使用新的处方号
+            'item_name' => '处方药品费 (处方号: ' . htmlspecialchars($prescItem['prescription_no'] ?? ('#' . $prescItem['id'])) . ')', // [修改] 使用新的处方号
             'quantity' => 1, 
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
@@ -316,7 +316,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         $billableItems[] = [
             'item_type' => 'disposal', 
             'item_name' => htmlspecialchars($dispItem['name']),
-            'item_no' => htmlspecialchars($dispItem['order_no']), // [新增]
+            'item_no' => htmlspecialchars($dispItem['order_no'] ?? ('#' . $dispItem['id'])), // [新增]
             'quantity' => (int)$dispItem['quantity'], 
             'price' => (float)$dispItem['price_at_order'],
             'item_ordered_id' => $dispItem['id'], 

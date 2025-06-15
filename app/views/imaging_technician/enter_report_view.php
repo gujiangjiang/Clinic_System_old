@@ -10,7 +10,7 @@
 // $allow_form_submission (布尔值，指示表单是否可提交，通常与 $is_readonly_mode 相反或特定条件)
 
 // [修改] 优先使用 order_no 显示，ID仅用于表单提交
-$display_order_no = htmlspecialchars($imaging_order_details['order_no'] ?? 'N/A');
+$display_order_no = htmlspecialchars($imaging_order_details['order_no'] ?? '#' . $imaging_order_details['id']);
 $internal_order_id = htmlspecialchars($imaging_order_details['id'] ?? ($imaging_order_details['ordered_imaging_exam_id'] ?? ''));
 
 $patient_name = htmlspecialchars($imaging_order_details['patient_name'] ?? '未知');
