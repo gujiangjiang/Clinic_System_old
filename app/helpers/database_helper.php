@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本27 - 新增单号字段)
+// 描述: 数据库连接和初始化辅助函数 (版本29 - 新增单号序列追踪表)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -208,6 +208,19 @@ function get_pdo_connection() {
                         ");
                         error_log("数据库迁移：已创建 ordered_disposal_items 表。");
                     }
+
+                    // [新增] 检查并创建 daily_sequences 表以确保单号唯一
+                    $stmt_sequences_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='daily_sequences'");
+                    if ($stmt_sequences_check->fetch() === false) {
+                        $pdo_instance->exec("
+                            CREATE TABLE daily_sequences (
+                                prefix VARCHAR(10) PRIMARY KEY NOT NULL,
+                                last_sequence INTEGER NOT NULL DEFAULT 0,
+                                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                            )
+                        ");
+                        error_log("数据库迁移：已创建 daily_sequences 表用于确保单号唯一性。");
+                    }
                     
                     $pdo_instance->commit();
                 } catch (PDOException $e_alter_all) {
@@ -365,6 +378,15 @@ function initialize_database_schema(PDO $pdo) {
                 FOREIGN KEY (patient_id) REFERENCES patients(id) ON DELETE CASCADE, 
                 FOREIGN KEY (doctor_id) REFERENCES users(id) ON DELETE RESTRICT 
             ) ");
+
+        // [新增] Daily Sequences 表 (确保证所有单号的绝对唯一性)
+        $pdo->exec("
+            CREATE TABLE daily_sequences (
+                prefix VARCHAR(10) PRIMARY KEY NOT NULL, -- 例如 '25061601' (YYMMDD+类型码)
+                last_sequence INTEGER NOT NULL DEFAULT 0,  -- 当天该类型的最后一个序列号
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP  -- 最后更新时间
+            )
+        ");
         
         // lab_test_categories (检验项目分类表) & lab_test_items (检验项目表)
         $pdo->exec("CREATE TABLE lab_test_categories ( id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE NOT NULL, description TEXT NULLABLE, is_active INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP ) ");
