@@ -316,15 +316,23 @@ function nurse_execute_disposal_action(PDO $pdo): void {
         if(function_exists('getOrderedDisposalItemDetailsById')){ // 假设有此函数获取单个处置详情
             $item_details = getOrderedDisposalItemDetailsById($pdo, $ordered_disposal_item_id);
         }
+        // [新增] 创建一个用于显示的标识符，优先使用 order_no
+        $display_identifier = "ID: " . htmlspecialchars($ordered_disposal_item_id);
+        if ($item_details && !empty($item_details['order_no'])) {
+            $display_identifier = "处置单号: " . htmlspecialchars($item_details['order_no']);
+        }
 
         if ($item_details && $item_details['status'] === 'awaiting_execution') {
             if (updateOrderedDisposalItemStatus($pdo, $ordered_disposal_item_id, 'completed', $nurse_id)) {
-                $_SESSION['success_message'] = "处置项目 (ID: {$ordered_disposal_item_id}) 已成功标记为已执行。";
+                // [修改] 使用新的标识符显示成功消息
+                $_SESSION['success_message'] = "处置项目 (" . $display_identifier . ") 已成功标记为已执行。";
             } else {
-                $_SESSION['error_message'] = "执行处置项目 (ID: {$ordered_disposal_item_id}) 操作失败。";
+                // [修改] 使用新的标识符显示失败消息
+                $_SESSION['error_message'] = "执行处置项目 (" . $display_identifier . ") 操作失败。";
             }
         } else {
-            $_SESSION['error_message'] = "处置项目 (ID: {$ordered_disposal_item_id}) 状态不正确，无法执行。";
+            // [修改] 使用新的标识符显示状态错误消息
+            $_SESSION['error_message'] = "处置项目 (" . $display_identifier . ") 状态不正确，无法执行。";
         }
     } else {
         $_SESSION['error_message'] = "系统错误：无法执行处置操作。";

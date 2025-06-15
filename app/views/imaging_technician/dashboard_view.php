@@ -60,7 +60,7 @@ $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
             <table class="table-styled imaging-orders-table">
                 <thead>
                     <tr>
-                        <th>申请ID</th>
+                        <th>检查单号</th>
                         <th>门诊号</th>
                         <th>患者姓名</th>
                         <th>性别</th>
@@ -75,7 +75,8 @@ $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
                 <tbody>
                     <?php foreach ($pending_imaging_orders as $order): ?>
                         <tr>
-                            <td><?php echo htmlspecialchars($order['ordered_imaging_exam_id']); ?></td>
+                            <!-- [修改] 显示 order_no，并提供回退方案 -->
+                            <td><?php echo htmlspecialchars($order['order_no'] ?? ('#' . $order['ordered_imaging_exam_id'])); ?></td>
                             <td><?php echo htmlspecialchars($order['full_outpatient_id']); ?></td>
                             <td><?php echo htmlspecialchars($order['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map_display[$order['patient_gender']] ?? $order['patient_gender']); ?></td>

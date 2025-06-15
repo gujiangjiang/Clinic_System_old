@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/imaging_technician/enter_report_view.php
-// 描述: 影像技师录入检查报告的表单视图
+// 描述: 影像技师录入检查报告的表单视图 (版本 2 - 优化单号显示)
 
 // 由 ImagingTechnicianController 中的 imaging_technician_enter_report_form 函数加载
 // 控制器应传递:
@@ -8,6 +8,10 @@
 // $imaging_order_details (包含检查单、患者和项目详细信息)
 // $is_readonly_mode (布尔值，指示当前是否为只读查看模式)
 // $allow_form_submission (布尔值，指示表单是否可提交，通常与 $is_readonly_mode 相反或特定条件)
+
+// [修改] 优先使用 order_no 显示，ID仅用于表单提交
+$display_order_no = htmlspecialchars($imaging_order_details['order_no'] ?? 'N/A');
+$internal_order_id = htmlspecialchars($imaging_order_details['id'] ?? ($imaging_order_details['ordered_imaging_exam_id'] ?? ''));
 
 $patient_name = htmlspecialchars($imaging_order_details['patient_name'] ?? '未知');
 $item_name = htmlspecialchars($imaging_order_details['item_name'] ?? '未知项目');
@@ -50,7 +54,8 @@ $status_map_display = [
             <p><strong>门诊号:</strong> <?php echo htmlspecialchars($imaging_order_details['full_outpatient_id'] ?? ''); ?></p>
             <p><strong>检查项目:</strong> <?php echo $item_name; ?></p>
             <p><strong>项目描述:</strong> <?php echo nl2br(htmlspecialchars($imaging_order_details['item_description'] ?? 'N/A')); ?></p>
-            <p><strong>申请单ID:</strong> <?php echo $ordered_imaging_exam_id_for_form; ?></p>
+            <!-- [修改] 显示检查单号 -->
+            <p><strong>检查单号:</strong> <?php echo $display_order_no; ?></p>
             <p><strong>当前状态:</strong> <?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></p>
         </div>
 

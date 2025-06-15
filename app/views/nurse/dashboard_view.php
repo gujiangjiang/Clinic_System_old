@@ -115,7 +115,7 @@ $gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其
                         <tbody>
                             <?php foreach($awaiting_execution_disposals as $item): ?>
                                 <tr>
-                                    <td>#<?php echo htmlspecialchars($item['ordered_disposal_item_id']); ?></td>
+                                    <td><?php echo htmlspecialchars($item['order_no']); ?></td>
                                     <td>
                                         <a href="<?php echo APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . htmlspecialchars($item['patient_id']) . '&appointment_id=' . htmlspecialchars($item['appointment_id']); ?>">
                                             <?php echo htmlspecialchars($item['patient_name']); ?>

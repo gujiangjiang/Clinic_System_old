@@ -127,7 +127,7 @@ $payment_status_map_nurse = [
             <h5 style="margin-top:10px;">处方信息:</h5>
             <?php foreach($ordered_prescriptions as $prescription): ?>
                 <div class="prescription-summary-nurse">
-                    <p><strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> - 状态: <?php echo htmlspecialchars($status_map_nurse[$prescription['status']] ?? $prescription['status']); ?> (支付: <?php echo htmlspecialchars($payment_status_map_nurse[$prescription['payment_status']] ?? $prescription['payment_status']); ?>)</p>
+                    <p><strong>处方号 #<?php echo htmlspecialchars($prescription['prescription_no']); ?></strong> - 状态: <?php echo htmlspecialchars($status_map_nurse[$prescription['status']] ?? $prescription['status']); ?> (支付: <?php echo htmlspecialchars($payment_status_map_nurse[$prescription['payment_status']] ?? $prescription['payment_status']); ?>)</p>
                     <ul class="drug-details-list-nurse">
                         <?php foreach($prescription['details'] as $detail): ?>
                             <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) x <?php echo htmlspecialchars($detail['quantity']); ?><?php echo htmlspecialchars($detail['unit_at_order']); ?> - 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?></li>

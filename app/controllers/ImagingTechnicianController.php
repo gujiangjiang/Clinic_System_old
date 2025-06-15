@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ImagingTechnicianController.php
-// 描述: 影像科模块的控制器 (版本3 - 优化状态更新后跳转及允许修改已完成报告)
+// 描述: 影像科模块的控制器 (版本4 - 全面优化消息提示为单号显示)
 
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../models/ImagingExamItem.php'; 
@@ -43,7 +43,6 @@ function imaging_technician_dashboard(PDO $pdo): void {
     if (function_exists('getImagingOrdersByStatus')) { 
         $pending_imaging_orders = getImagingOrdersByStatus($pdo, $statuses_to_fetch);
     } else {
-        error_log("ImagingTechnicianController: CRITICAL - getImagingOrdersByStatus 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法加载待处理检查单列表。";
     }
 
@@ -52,6 +51,7 @@ function imaging_technician_dashboard(PDO $pdo): void {
 
 /**
  * 更新检查申请单的状态。
+ * [已修改] 更新了成功提示信息，以显示检查单号。
  * @param PDO $pdo PDO数据库连接对象
  */
 function imaging_technician_update_order_status_action(PDO $pdo): void {
@@ -64,7 +64,7 @@ function imaging_technician_update_order_status_action(PDO $pdo): void {
     $ordered_imaging_exam_id = $_POST['ordered_imaging_exam_id'] ?? null;
     $new_status = $_POST['new_status'] ?? null;
     $current_user_id = get_current_user_id();
-    $current_filter_for_redirect = $_POST['current_filter'] ?? 'awaiting_exam'; 
+    $current_filter_for_redirect = $_POST['current_filter_on_submit'] ?? 'awaiting_exam';
 
     $allowed_statuses_to_set = ['processing', 'completed']; 
 
@@ -79,18 +79,22 @@ function imaging_technician_update_order_status_action(PDO $pdo): void {
     $redirect_filter_after_update = $current_filter_for_redirect;
 
     if (function_exists('updateOrderedImagingExamStatus')) { 
+        $item_details = function_exists('getOrderedImagingExamDetailsById') ? getOrderedImagingExamDetailsById($pdo, $ordered_imaging_exam_id) : null;
+        $display_identifier = ($item_details && !empty($item_details['order_no'])) 
+            ? "检查单号: " . htmlspecialchars($item_details['order_no']) 
+            : "ID: {$ordered_imaging_exam_id}";
+
         if (updateOrderedImagingExamStatus($pdo, $ordered_imaging_exam_id, $new_status, $current_user_id)) {
-            $_SESSION['success_message'] = "检查单 (ID: {$ordered_imaging_exam_id}) 状态已更新为: " . htmlspecialchars($new_status);
+            $_SESSION['success_message'] = "检查单 (" . $display_identifier . ") 状态已更新。";
             if ($new_status === 'processing') {
                 $redirect_filter_after_update = 'processing';
             } elseif ($new_status === 'completed') {
                 $redirect_filter_after_update = 'completed';
             }
         } else {
-            $_SESSION['error_message'] = "更新检查单状态失败。可能状态不允许更改或记录不存在。";
+            $_SESSION['error_message'] = "更新检查单 (" . $display_identifier . ") 状态失败。可能状态不允许更改或记录不存在。";
         }
     } else {
-        error_log("ImagingTechnicianController: CRITICAL - updateOrderedImagingExamStatus 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法更新检查单状态。";
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard&status_filter=' . $redirect_filter_after_update);
@@ -99,13 +103,12 @@ function imaging_technician_update_order_status_action(PDO $pdo): void {
 
 /**
  * 显示录入检查报告的表单/界面。
+ * [已修改] 优化了错误和提示信息，以显示检查单号。
  * @param PDO $pdo PDO数据库连接对象
  */
 function imaging_technician_enter_report_form(PDO $pdo): void {
     if (!user_has_role('radiology_technician')) {
-        $_SESSION['error_message'] = "您没有权限访问此页面。";
-        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-        exit;
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit;
     }
 
     $ordered_imaging_exam_id = $_GET['ordered_imaging_exam_id'] ?? null;
@@ -120,31 +123,33 @@ function imaging_technician_enter_report_form(PDO $pdo): void {
     if (function_exists('getOrderedImagingExamDetailsById')) { 
         $imaging_order_details = getOrderedImagingExamDetailsById($pdo, $ordered_imaging_exam_id);
     } else {
-        error_log("ImagingTechnicianController: CRITICAL - getOrderedImagingExamDetailsById 函数未找到。");
         $_SESSION['error_message'] = "系统错误：无法加载检查单详情。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard');
         exit;
     }
+    
+    $display_identifier = ($imaging_order_details && !empty($imaging_order_details['order_no'])) 
+        ? "检查单号: " . htmlspecialchars($imaging_order_details['order_no']) 
+        : "ID: {$ordered_imaging_exam_id}";
 
     if (!$imaging_order_details) {
-        $_SESSION['error_message'] = "找不到指定的检查单 (ID: {$ordered_imaging_exam_id})。";
+        $_SESSION['error_message'] = "找不到指定的检查单 (" . $display_identifier . ")。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard');
         exit;
     }
     
     $can_edit_report = in_array($imaging_order_details['status'], ['processing', 'awaiting_exam', 'completed']);
-    $is_readonly_mode = ($imaging_order_details['status'] === 'completed'); 
-
+    $is_completed = ($imaging_order_details['status'] === 'completed');
     $edit_mode_requested = isset($_GET['edit']) && $_GET['edit'] === 'true';
-    if ($is_readonly_mode && $edit_mode_requested) {
-        $is_readonly_mode = false; 
+
+    $is_readonly_mode = $is_completed && !$edit_mode_requested;
+    $allow_form_submission = $can_edit_report && !$is_readonly_mode;
+
+    if (!$allow_form_submission && !$is_readonly_mode) { 
+         $_SESSION['info_message'] = "检查单 (" . $display_identifier . ") 当前状态 (" . htmlspecialchars($imaging_order_details['status']) . ") 不允许操作。";
     }
 
-    if (!$can_edit_report && !$is_readonly_mode) { 
-         $_SESSION['info_message'] = "检查单 (ID: {$ordered_imaging_exam_id}) 当前状态 ({$imaging_order_details['status']}) 不允许操作。";
-    }
-
-    $page_title = ($is_readonly_mode && !$edit_mode_requested) ? "查看检查报告 - " : "录入/修改检查报告 - ";
+    $page_title = ($is_readonly_mode) ? "查看检查报告 - " : "录入/修改检查报告 - ";
     $page_title .= htmlspecialchars($imaging_order_details['item_name']);
     
     require_once __DIR__ . '/../views/imaging_technician/enter_report_view.php'; 
@@ -152,17 +157,13 @@ function imaging_technician_enter_report_form(PDO $pdo): void {
 
 /**
  * 处理提交检查报告的请求。
+ * [已修改] 更新了成功提示信息，以显示检查单号。
  * @param PDO $pdo PDO数据库连接对象
  */
 function imaging_technician_submit_report_action(PDO $pdo): void {
     if (!user_has_role('radiology_technician') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
-            $_SESSION['error_message'] = "非法操作。";
-            header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard');
-        } else {
-            error_log("imaging_technician_submit_report_action: Headers already sent or invalid request method/role.");
-            echo "操作失败，请重试。"; 
-        }
+        $_SESSION['error_message'] = "非法操作。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard');
         exit;
     }
 
@@ -176,39 +177,39 @@ function imaging_technician_submit_report_action(PDO $pdo): void {
     }
 
     if (empty($ordered_imaging_exam_id) || !ctype_digit((string)$ordered_imaging_exam_id) || empty($report_text)) {
-        if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
-            $_SESSION['error_message'] = "无效的检查单ID或报告内容为空。";
-            header('Location: ' . $redirect_url_on_error);
-        } else {
-            error_log("imaging_technician_submit_report_action: Invalid parameters and headers sent.");
-            echo "提交数据无效。";
-        }
+        $_SESSION['error_message'] = "无效的检查单ID或报告内容为空。";
+        header('Location: ' . $redirect_url_on_error);
         exit;
     }
     $ordered_imaging_exam_id = (int)$ordered_imaging_exam_id;
+
+    $current_order_details = function_exists('getOrderedImagingExamDetailsById') ? getOrderedImagingExamDetailsById($pdo, $ordered_imaging_exam_id) : null;
+    $display_identifier = ($current_order_details && !empty($current_order_details['order_no'])) 
+        ? "检查单号: " . htmlspecialchars($current_order_details['order_no']) 
+        : "ID: {$ordered_imaging_exam_id}";
+    
+    $allowed_statuses_to_save = ['awaiting_exam', 'processing', 'completed'];
+    if (!$current_order_details || !in_array($current_order_details['status'], $allowed_statuses_to_save)) {
+        $_SESSION['error_message'] = "检查单 (" . $display_identifier . ") 状态已改变，无法保存报告。请刷新后重试。";
+        header('Location: ' . $redirect_url_on_error);
+        exit;
+    }
 
     $save_success = false;
     if (function_exists('saveImagingExamReport')) { 
         $save_success = saveImagingExamReport($pdo, $ordered_imaging_exam_id, $report_text, null, $current_user_id);
     } else {
-        error_log("ImagingTechnicianController: CRITICAL - saveImagingExamReport 函数未找到。");
-        if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
-             $_SESSION['error_message'] = "系统错误：无法保存检查报告。";
-        }
+        $_SESSION['error_message'] = "系统错误：无法保存检查报告。";
     }
 
-    if (session_status() == PHP_SESSION_ACTIVE && !headers_sent()) {
-        if ($save_success) {
-            $_SESSION['success_message'] = "检查单 (ID: {$ordered_imaging_exam_id}) 报告已成功保存并标记为完成。";
-            header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard&status_filter=completed'); 
-        } else {
-            if (!isset($_SESSION['error_message'])) { 
-                 $_SESSION['error_message'] = "保存检查报告失败。";
-            }
-            header('Location: ' . $redirect_url_on_error); 
+    if ($save_success) {
+        $_SESSION['success_message'] = "检查单 (" . $display_identifier . ") 报告已成功保存并标记为完成。";
+        header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_dashboard&status_filter=completed'); 
+    } else {
+        if (!isset($_SESSION['error_message'])) { 
+             $_SESSION['error_message'] = "保存检查报告 (" . $display_identifier . ") 失败。";
         }
-    } else if (!$save_success) {
-         error_log("imaging_technician_submit_report_action: Failed to save report and headers already sent.");
+        header('Location: ' . $redirect_url_on_error); 
     }
     exit;
 }

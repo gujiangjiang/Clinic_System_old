@@ -7,8 +7,12 @@
 // $page_title
 // $prescription_details_full (包含处方主信息、明细、患者信息、开方医生信息)
 
+// --- [修复] 分别定义用于显示的处方号和用于提交的ID ---
+$display_prescription_no = htmlspecialchars($prescription_details_full['prescription_no'] ?? 'N/A');
+$internal_prescription_id = htmlspecialchars($prescription_details_full['id'] ?? ''); // 这个是数据库的数字ID
+
 $patient_name = htmlspecialchars($prescription_details_full['patient_name'] ?? '未知患者');
-$prescription_id = htmlspecialchars($prescription_details_full['id'] ?? '');
+$prescription_id = htmlspecialchars($prescription_details_full['prescription_no'] ?? '');
 $outpatient_id = htmlspecialchars($prescription_details_full['full_outpatient_id'] ?? 'N/A');
 $doctor_name = htmlspecialchars($prescription_details_full['doctor_name'] ?? '未知医生');
 $prescription_date = htmlspecialchars(format_datetime_for_display($prescription_details_full['created_at'] ?? 'now'));
@@ -36,7 +40,7 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
 
     <?php if ($prescription_details_full): ?>
         <div class="prescription-summary-dispense">
-            <h4>处方信息 (处方号: #<?php echo $prescription_id; ?>)</h4>
+            <h4>处方信息 (处方号: <?php echo $prescription_id; ?>)</h4>
             <div class="info-grid">
                 <div><strong>患者姓名:</strong> <?php echo $patient_name; ?></div>
                 <div><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
@@ -91,8 +95,9 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
         </fieldset>
 
         <?php if ($can_dispense): ?>
-            <form action="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_confirm_dispense_action" method="POST" class="form-styled" onsubmit="return confirm('确认已核对处方并完成发药吗？');">
-                <input type="hidden" name="prescription_id_to_dispense" value="<?php echo $prescription_id; ?>">
+            <form action="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_confirm_dispense_action" method="POST" onsubmit="return confirm('确认已核对处方并完成发药吗？');">
+                <!-- [修复] 表单提交的值必须是数据库的数字ID -->
+                <input type="hidden" name="prescription_id_to_dispense" value="<?php echo $internal_prescription_id; ?>">
                 <div class="form-actions">
                     <button type="submit" class="btn btn-success btn-lg">确认发药</button>
                 </div>

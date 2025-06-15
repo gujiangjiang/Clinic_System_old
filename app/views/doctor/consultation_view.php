@@ -258,7 +258,7 @@ if ($auto_print_prescription_id) {
                     <?php foreach($ordered_prescriptions as $prescription): ?> 
                         <div class="prescription-summary"> 
                             <p> 
-                                <strong>处方号 #<?php echo htmlspecialchars($prescription['id']); ?></strong> 
+                                <strong>处方号 #<?php echo htmlspecialchars($prescription['prescription_no']); ?></strong> 
                                 (总价: <?php echo number_format($prescription['total_price'], 2); ?>元) - 
                                 状态: <span class="status-<?php echo htmlspecialchars($prescription['status']); ?>"><?php echo htmlspecialchars($status_map[$prescription['status']] ?? $prescription['status']); ?></span> 
                                 (支付: <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription['payment_status']] ?? $prescription['payment_status']); ?></span>)

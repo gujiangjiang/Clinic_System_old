@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/controllers/ReceptionController.php
-// 描述: 挂号收费模块的控制器 (版本34 - 添加项目退费处理动作)
+// 描述: 挂号收费模块的控制器 (版本35 - 彻底修复退费消息显示问题)
 
 require_once __DIR__ . '/../models/Patient.php';       // 患者模型
 require_once __DIR__ . '/../models/Department.php';    // 科室模型
@@ -687,10 +687,11 @@ function reception_process_bill_payment_action(PDO $pdo): void {
 
 /**
  * 处理单个收费项目的退费请求。
+ * [已修改] 现在会正确使用模型函数返回的带单号的字符串来设置成功消息。
  * @param PDO $pdo PDO数据库连接对象。
  */
 function reception_process_item_refund_action(PDO $pdo): void {
-    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !user_has_role('receptionist')) { // 确保权限
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !user_has_role('receptionist')) {
         $_SESSION['error_message'] = "非法操作或权限不足。";
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing');
         exit;
@@ -699,7 +700,7 @@ function reception_process_item_refund_action(PDO $pdo): void {
     $item_type_to_refund = $_POST['item_type_to_refund'] ?? null;
     $item_id_to_refund = isset($_POST['item_id_to_refund']) && ctype_digit((string)$_POST['item_id_to_refund']) ? (int)$_POST['item_id_to_refund'] : null;
     $appointment_id_context = isset($_POST['appointment_id_context']) && ctype_digit((string)$_POST['appointment_id_context']) ? (int)$_POST['appointment_id_context'] : null;
-    $original_search_term = $_POST['original_search_term_for_refund'] ?? ''; // 用于退费后重定向
+    $original_search_term = $_POST['original_search_term_for_refund'] ?? '';
     $refunded_by_user_id = get_current_user_id();
 
     if (empty($item_type_to_refund) || $item_id_to_refund === null || $appointment_id_context === null || $refunded_by_user_id === null) {
@@ -708,38 +709,41 @@ function reception_process_item_refund_action(PDO $pdo): void {
         exit;
     }
 
-    $refund_success = false;
-    $item_name_for_message = "项目 (ID: {$item_id_to_refund})"; // 默认项目名称
+    $refund_result_identifier = false; // 用于接收模型返回的字符串或false
 
     switch ($item_type_to_refund) {
-        case 'registration': // 挂号本身的退费
+        case 'registration':
             if (function_exists('processRefundForAppointment')) {
-                $refund_success = processRefundForAppointment($pdo, $item_id_to_refund, $refunded_by_user_id); // 挂号退费的item_id就是appointment_id
-                $item_name_for_message = "挂号 (预约ID: {$item_id_to_refund})";
+                // 注意：挂号的退费逻辑可能需要单独调整，这里假设它也返回一个标识符
+                if (processRefundForAppointment($pdo, $item_id_to_refund, $refunded_by_user_id)) {
+                     // 如果它只返回true/false, 我们需要在这里获取门诊号
+                     $appt = getAppointmentDetailsByIdWithPatient($pdo, $item_id_to_refund);
+                     $refund_result_identifier = "挂号 (门诊号: " . htmlspecialchars($appt['full_outpatient_id'] ?? $item_id_to_refund) . ")";
+                }
             }
             break;
         case 'lab_test':
             if (function_exists('requestRefundLabTest')) {
-                $refund_success = requestRefundLabTest($pdo, $item_id_to_refund, $refunded_by_user_id);
-                $item_name_for_message = "检验项目 (ID: {$item_id_to_refund})";
+                // [修复] 正确接收模型返回的字符串
+                $refund_result_identifier = requestRefundLabTest($pdo, $item_id_to_refund, $refunded_by_user_id);
             }
             break;
         case 'imaging_exam':
             if (function_exists('requestRefundImagingExam')) {
-                $refund_success = requestRefundImagingExam($pdo, $item_id_to_refund, $refunded_by_user_id);
-                $item_name_for_message = "检查项目 (ID: {$item_id_to_refund})";
+                 // [修复] 正确接收模型返回的字符串
+                $refund_result_identifier = requestRefundImagingExam($pdo, $item_id_to_refund, $refunded_by_user_id);
             }
             break;
         case 'prescription':
             if (function_exists('requestRefundPrescription')) {
-                $refund_success = requestRefundPrescription($pdo, $item_id_to_refund, $refunded_by_user_id);
-                $item_name_for_message = "处方 (ID: {$item_id_to_refund})";
+                 // [修复] 正确接收模型返回的字符串
+                $refund_result_identifier = requestRefundPrescription($pdo, $item_id_to_refund, $refunded_by_user_id);
             }
             break;
         case 'disposal':
             if (function_exists('requestRefundDisposalItem')) {
-                $refund_success = requestRefundDisposalItem($pdo, $item_id_to_refund, $refunded_by_user_id);
-                $item_name_for_message = "处置项目 (ID: {$item_id_to_refund})";
+                 // [修复] 正确接收模型返回的字符串
+                $refund_result_identifier = requestRefundDisposalItem($pdo, $item_id_to_refund, $refunded_by_user_id);
             }
             break;
         default:
@@ -748,11 +752,13 @@ function reception_process_item_refund_action(PDO $pdo): void {
             exit;
     }
 
-    if ($refund_success) {
-        $_SESSION['success_message'] = htmlspecialchars($item_name_for_message) . " 退费申请成功（或已标记为取消）。";
+    // [修复] 使用模型函数返回的 $refund_result_identifier 设置成功消息
+    if ($refund_result_identifier !== false) {
+        $_SESSION['success_message'] = htmlspecialchars($refund_result_identifier) . " 退费成功。";
     } else {
-        if (!isset($_SESSION['error_message'])) { // 如果模型函数没有设置具体的错误信息
-            $_SESSION['error_message'] = htmlspecialchars($item_name_for_message) . " 退费失败，项目状态可能不允许退费或发生内部错误。";
+        // 模型函数内部已经设置了具体的失败原因
+        if (!isset($_SESSION['error_message'])) { 
+            $_SESSION['error_message'] = "项目 (ID: {$item_id_to_refund}) 退费失败，请检查项目状态或联系管理员。";
         }
     }
 

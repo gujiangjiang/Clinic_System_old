@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/lab_technician/enter_result_view.php
-// 描述: 检验技师录入检验结果的表单视图 (版本4 - 移除任何可能的控制器逻辑引入)
+// 描述: 检验技师录入检验结果的表单视图 (版本5 - 优化单号显示)
 
 // 由 LabTechnicianController 中的 lab_technician_enter_result_form 函数加载
 // 控制器应传递:
@@ -8,6 +8,10 @@
 // $lab_order_details (包含检验单、患者和项目详细信息)
 // $is_readonly_mode (布尔值，指示当前是否为只读查看模式)
 // $allow_form_submission (布尔值，指示表单是否可提交) - 在v5控制器中被 $can_really_edit 替代
+
+// [修改] 优先使用 order_no 显示，ID仅用于表单提交
+$display_order_no = htmlspecialchars($lab_order_details['order_no'] ?? 'N/A');
+$internal_order_id = htmlspecialchars($lab_order_details['id'] ?? ''); 
 
 $patient_name = htmlspecialchars($lab_order_details['patient_name'] ?? '未知');
 $item_name = htmlspecialchars($lab_order_details['item_name'] ?? '未知项目');
@@ -56,7 +60,8 @@ $status_map_display = [
             </p>
             <p><strong>门诊号:</strong> <?php echo htmlspecialchars($lab_order_details['full_outpatient_id'] ?? ''); ?></p>
             <p><strong>检验项目:</strong> <?php echo $item_name; ?></p>
-            <p><strong>申请单ID:</strong> <?php echo $ordered_lab_test_id_for_form; ?></p>
+            <!-- [修改] 显示检验单号 -->
+            <p><strong>检验单号:</strong> <?php echo $display_order_no; ?></p>
             <p><strong>单位:</strong> <?php echo htmlspecialchars($lab_order_details['item_unit'] ?? 'N/A'); ?></p>
             <p><strong>参考范围:</strong> <?php echo nl2br(htmlspecialchars($lab_order_details['item_reference_range'] ?? 'N/A')); ?></p>
             <p><strong>当前状态:</strong> <?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></p>

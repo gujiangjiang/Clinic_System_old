@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/Appointment.php
-// 描述: 挂号/就诊记录模型 (版本44 - 将退费状态从'cancelled'修改为'refunded')
+// 描述: 挂号/就诊记录模型 (版本45 - 新增对检验、检查、处置单号的支持)
 
 /**
  * 生成新的门诊号。
@@ -210,6 +210,7 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 
 /**
  * 获取指定预约ID下的所有账单相关项目（包括待支付、已支付、已执行）。
+ * [已修改] 在SQL查询中加入了 order_no 和 prescription_no 字段，使其能在收费页面显示。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array
@@ -240,7 +241,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     }
 
     // 2. 检验项目: 获取所有未取消的检验项目
-    $labSql = "SELECT olt.id, olt.price_at_order, olt.status as workflow_status, lti.name, u.full_name as ordered_by_doctor_name 
+    $labSql = "SELECT olt.id, olt.order_no, olt.price_at_order, olt.status as workflow_status, lti.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_lab_tests olt
                JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
                JOIN users u ON olt.ordered_by_doctor_id = u.id
@@ -249,7 +250,9 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     $labStmt->execute([$appointmentId]);
     while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
-            'item_type' => 'lab_test', 'item_name' => htmlspecialchars($labItem['name']),
+            'item_type' => 'lab_test', 
+            'item_name' => htmlspecialchars($labItem['name']),
+            'item_no' => htmlspecialchars($labItem['order_no']), // [新增]
             'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
             'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
             // 如果工作流状态为'pending'，则支付状态为'pending'，否则为'paid'
@@ -260,7 +263,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     }
 
     // 3. 检查项目: 获取所有未取消的检查项目
-    $imgSql = "SELECT oie.id, oie.price_at_order, oie.status as workflow_status, iei.name, u.full_name as ordered_by_doctor_name 
+    $imgSql = "SELECT oie.id, oie.order_no, oie.price_at_order, oie.status as workflow_status, iei.name, u.full_name as ordered_by_doctor_name 
                FROM ordered_imaging_exams oie
                JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
                JOIN users u ON oie.ordered_by_doctor_id = u.id
@@ -269,7 +272,9 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     $imgStmt->execute([$appointmentId]);
     while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
          $billableItems[] = [
-            'item_type' => 'imaging_exam', 'item_name' => htmlspecialchars($imgItem['name']),
+            'item_type' => 'imaging_exam', 
+            'item_name' => htmlspecialchars($imgItem['name']),
+            'item_no' => htmlspecialchars($imgItem['order_no']), // [新增]
             'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
             'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
             'payment_status' => ($imgItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
@@ -279,7 +284,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     }
 
     // 4. 处方: 获取所有未取消的处方
-    $prescSql = "SELECT pr.id, pr.total_price, pr.created_at, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
+    $prescSql = "SELECT pr.id, pr.prescription_no, pr.total_price, pr.created_at, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
                  FROM prescriptions pr
                  JOIN users u ON pr.doctor_id = u.id
                  WHERE pr.appointment_id = ? AND pr.status != 'cancelled'";
@@ -288,7 +293,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
         $billableItems[] = [
             'item_type' => 'prescription',
-            'item_name' => '处方药品费 (处方号: #' . htmlspecialchars($prescItem['id']) . ')',
+            'item_name' => '处方药品费 (处方号: ' . htmlspecialchars($prescItem['prescription_no']) . ')', // [修改] 使用新的处方号
             'quantity' => 1, 
             'price' => (float)$prescItem['total_price'],
             'item_ordered_id' => $prescItem['id'], 
@@ -300,7 +305,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
     }
 
     // 5. 处置项目: 获取所有未取消的处置项目
-    $disposalSql = "SELECT odi.id, odi.price_at_order, odi.quantity, odi.status as workflow_status, di.name, u.full_name as ordered_by_doctor_name 
+    $disposalSql = "SELECT odi.id, odi.order_no, odi.price_at_order, odi.quantity, odi.status as workflow_status, di.name, u.full_name as ordered_by_doctor_name 
                     FROM ordered_disposal_items odi
                     JOIN disposal_items di ON odi.disposal_item_id = di.id
                     JOIN users u ON odi.ordered_by_doctor_id = u.id
@@ -311,6 +316,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         $billableItems[] = [
             'item_type' => 'disposal', 
             'item_name' => htmlspecialchars($dispItem['name']),
+            'item_no' => htmlspecialchars($dispItem['order_no']), // [新增]
             'quantity' => (int)$dispItem['quantity'], 
             'price' => (float)$dispItem['price_at_order'],
             'item_ordered_id' => $dispItem['id'], 
@@ -325,25 +331,34 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
 
 /**
  * 请求检验项目退费。
- * 现在将状态设置为 'refunded' 而不是 'cancelled'.
+ * [已修复] 成功时返回包含项目名称和单号的详细标识符。
  * @param PDO $pdo
  * @param int $orderedLabTestId
  * @param int $refundedByUserId
- * @return bool
+ * @return string|false
  */
-function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUserId): bool {
+function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUserId): ?string {
     try {
+        $item_details = function_exists('getOrderedLabTestDetailsById') ? getOrderedLabTestDetailsById($pdo, $orderedLabTestId) : null;
+        
+        // [修复] 构建更详细的标识符
+        $item_name_str = ($item_details && !empty($item_details['item_name'])) ? "“" . htmlspecialchars($item_details['item_name']) . "”" : "";
+        $order_no_str = ($item_details && !empty($item_details['order_no'])) ? " (申请单号: " . htmlspecialchars($item_details['order_no']) . ")" : " (ID: " . htmlspecialchars($orderedLabTestId) . ")";
+        $full_identifier = "检验项目 " . $item_name_str . $order_no_str;
+
         $stmt_check = $pdo->prepare("SELECT status FROM ordered_lab_tests WHERE id = ?");
         $stmt_check->execute([$orderedLabTestId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_sample') { // 只有待采样状态（意味着已支付）才能退费
-            // 关键修改：将状态更新为 'refunded'
+        if ($current_status === 'awaiting_sample') {
             $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            return $stmt_update->execute([$orderedLabTestId]);
+            if ($stmt_update->execute([$orderedLabTestId])) {
+                return $full_identifier; // 成功时返回完整的描述字符串
+            }
+            return false;
         }
-        $_SESSION['error_message'] = "检验项目 (ID: {$orderedLabTestId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待采样)。";
-        error_log("请求检验项目退费失败 (ID: {$orderedLabTestId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_sample)。");
+        
+        $_SESSION['error_message'] = $full_identifier . " 当前状态不符合退费条件 (应为待采样)。";
         return false;
     } catch (PDOException $e) {
         error_log("请求检验项目退费数据库操作失败 (ID: {$orderedLabTestId}): " . $e->getMessage());
@@ -353,25 +368,34 @@ function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUs
 
 /**
  * 请求检查项目退费。
- * 现在将状态设置为 'refunded' 而不是 'cancelled'.
+ * [已修复] 成功时返回包含项目名称和单号的详细标识符。
  * @param PDO $pdo
  * @param int $orderedImagingExamId
- * @param int $refundedByUserId 操作退费的用户ID
- * @return bool
+ * @param int $refundedByUserId
+ * @return string|false
  */
-function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refundedByUserId): bool {
+function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refundedByUserId): ?string {
     try {
+        $item_details = function_exists('getOrderedImagingExamDetailsById') ? getOrderedImagingExamDetailsById($pdo, $orderedImagingExamId) : null;
+        
+        // [修复] 构建更详细的标识符
+        $item_name_str = ($item_details && !empty($item_details['item_name'])) ? "“" . htmlspecialchars($item_details['item_name']) . "”" : "";
+        $order_no_str = ($item_details && !empty($item_details['order_no'])) ? " (申请单号: " . htmlspecialchars($item_details['order_no']) . ")" : " (ID: " . htmlspecialchars($orderedImagingExamId) . ")";
+        $full_identifier = "检查项目 " . $item_name_str . $order_no_str;
+
         $stmt_check = $pdo->prepare("SELECT status FROM ordered_imaging_exams WHERE id = ?");
         $stmt_check->execute([$orderedImagingExamId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_exam') { // 只有待检查状态（意味着已支付）才能退费
-            // 关键修改：将状态更新为 'refunded'
+        if ($current_status === 'awaiting_exam') {
             $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            return $stmt_update->execute([$orderedImagingExamId]);
+            if ($stmt_update->execute([$orderedImagingExamId])) {
+                return $full_identifier; // 成功时返回完整的描述字符串
+            }
+            return false;
         }
-        $_SESSION['error_message'] = "检查项目 (ID: {$orderedImagingExamId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待检查)。";
-        error_log("请求检查项目退费失败 (ID: {$orderedImagingExamId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_exam)。");
+        
+        $_SESSION['error_message'] = $full_identifier . " 当前状态不符合退费条件 (应为待检查)。";
         return false;
     } catch (PDOException $e) {
         error_log("请求检查项目退费数据库操作失败 (ID: {$orderedImagingExamId}): " . $e->getMessage());
@@ -381,25 +405,34 @@ function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refu
 
 /**
  * 请求处置项目退费。
- * 现在将状态设置为 'refunded' 而不是 'cancelled'.
+ * [已修复] 成功时返回包含项目名称和单号的详细标识符。
  * @param PDO $pdo
  * @param int $orderedDisposalItemId
- * @param int $refundedByUserId 操作退费的用户ID
- * @return bool
+ * @param int $refundedByUserId
+ * @return string|false
  */
-function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $refundedByUserId): bool {
+function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $refundedByUserId): ?string {
     try {
+        $item_details = function_exists('getOrderedDisposalItemDetailsById') ? getOrderedDisposalItemDetailsById($pdo, $orderedDisposalItemId) : null;
+        
+        // [修复] 构建更详细的标识符
+        $item_name_str = ($item_details && !empty($item_details['item_name'])) ? "“" . htmlspecialchars($item_details['item_name']) . "”" : "";
+        $order_no_str = ($item_details && !empty($item_details['order_no'])) ? " (处置单号: " . htmlspecialchars($item_details['order_no']) . ")" : " (ID: " . htmlspecialchars($orderedDisposalItemId) . ")";
+        $full_identifier = "处置项目 " . $item_name_str . $order_no_str;
+
         $stmt_check = $pdo->prepare("SELECT status FROM ordered_disposal_items WHERE id = ?");
         $stmt_check->execute([$orderedDisposalItemId]);
         $current_status = $stmt_check->fetchColumn();
 
-        if ($current_status === 'awaiting_execution') { // 只有待执行状态（意味着已支付）才能退费
-            // 关键修改：将状态更新为 'refunded'
+        if ($current_status === 'awaiting_execution') {
             $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            return $stmt_update->execute([$orderedDisposalItemId]);
+            if ($stmt_update->execute([$orderedDisposalItemId])) {
+                return $full_identifier; // 成功时返回完整的描述字符串
+            }
+            return false;
         }
-        $_SESSION['error_message'] = "处置项目 (ID: {$orderedDisposalItemId}) 当前状态 ({$current_status}) 不符合退费条件 (应为待执行)。";
-        error_log("请求处置项目退费失败 (ID: {$orderedDisposalItemId}): 当前状态为 {$current_status}，不符合退费条件 (应为 awaiting_execution)。");
+        
+        $_SESSION['error_message'] = $full_identifier . " 当前状态不符合退费条件 (应为待执行)。";
         return false;
     } catch (PDOException $e) {
         error_log("请求处置项目退费数据库操作失败 (ID: {$orderedDisposalItemId}): " . $e->getMessage());
@@ -409,77 +442,47 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
 
 /**
  * 请求处方退费，并在成功时恢复药品库存。
- * 现在将状态设置为 'refunded' 而不是 'cancelled'.
+ * [已修复] 成功时返回包含处方号的字符串标识符，失败时返回false。
  * @param PDO $pdo
  * @param int $prescriptionId 处方ID
  * @param int $refundedByUserId 操作退费的用户ID
- * @return bool 成功返回true，失败返回false。
+ * @return string|false
  */
-function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): bool {
-    // 确保 Prescription.php 和 Drug.php 中的必要函数已加载
-    // 通常这些依赖应该在文件顶部通过 require_once 处理，或者使用自动加载机制
-    $prescription_model_path = __DIR__ . '/Prescription.php';
-    if (file_exists($prescription_model_path)) {
-        if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
-            require_once $prescription_model_path;
-        }
-    } else {
-        error_log("Appointment.php -> requestRefundPrescription: Prescription.php model file NOT FOUND at " . $prescription_model_path);
-        $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P0组件缺失）。";
-        return false;
-    }
-
-    $drug_model_path = __DIR__ . '/Drug.php';
-    if (file_exists($drug_model_path)) {
-        if (!function_exists('increaseDrugStock')) { // 我们需要 increaseDrugStock
-            require_once $drug_model_path;
-        }
-    } else {
-        error_log("Appointment.php -> requestRefundPrescription: Drug.php model file NOT FOUND at " . $drug_model_path);
-        $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（D0组件缺失）。";
-        return false;
-    }
-
-    // 再次确认关键函数是否存在
+function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): ?string {
+    // 确保依赖文件已加载
     if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
-         error_log("Appointment.php -> requestRefundPrescription: FATAL - getPrescriptionByIdWithDetailsAndPatient function is STILL NOT DEFINED. Check Prescription.php.");
-         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（P1组件严重缺失）。";
-         return false;
+        require_once __DIR__ . '/Prescription.php';
     }
     if (!function_exists('increaseDrugStock')) {
-         error_log("Appointment.php -> requestRefundPrescription: FATAL - increaseDrugStock function is STILL NOT DEFINED. Check Drug.php.");
-         $_SESSION['error_message'] = "系统配置错误：无法执行处方退费（D1组件严重缺失）。";
-         return false;
+        require_once __DIR__ . '/Drug.php';
     }
 
     $pdo->beginTransaction(); // 开始数据库事务
     try {
         // 1. 获取处方及其明细
         $prescription = getPrescriptionByIdWithDetailsAndPatient($pdo, $prescriptionId);
+        
+        // [修复] 构建更详细的标识符
+        $display_identifier = ($prescription && !empty($prescription['prescription_no']))
+            ? "处方 (处方号: " . htmlspecialchars($prescription['prescription_no']) . ")"
+            : "处方 (ID: " . htmlspecialchars($prescriptionId) . ")";
+
         if (!$prescription) {
-            error_log("请求处方退费失败 (ID: {$prescriptionId}): 处方未找到。");
+            error_log("请求处方退费失败 (" . $display_identifier . "): 处方未找到。");
             $_SESSION['error_message'] = "退费失败：未找到该处方记录。";
             $pdo->rollBack();
             return false;
         }
 
-        // 2. 检查处方是否符合退费条件
-        // 通常是：已支付 ('paid') 且 状态为等待药房发药 ('pending_pharmacy')
-        // 或者根据您的业务逻辑，可能已发药 ('dispensed') 但在特定条件下允许退货退费
+        // 2. 检查处方是否符合退费条件 (已支付且待发药)
         if (!($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy')) {
-            // 如果您的业务允许对已发药的处方退费，您需要调整这里的条件
-            // 例如: if (!(($prescription['payment_status'] === 'paid' && $prescription['status'] === 'pending_pharmacy') || ($prescription['payment_status'] === 'paid' && $prescription['status'] === 'dispensed' && CAN_REFUND_DISPENSED_PRESCRIPTIONS)))
-            $_SESSION['error_message'] = "处方 (ID: {$prescriptionId}) 当前状态不符合退费条件。要求：已支付且待发药。实际支付状态: {$prescription['payment_status']}, 工作流状态: {$prescription['status']}";
-            error_log("请求处方退费失败 (ID: {$prescriptionId}): 当前支付状态为 {$prescription['payment_status']}，工作流状态为 {$prescription['status']}。不满足 'paid' 和 'pending_pharmacy'。");
+            $_SESSION['error_message'] = $display_identifier . " 当前状态不符合退费条件。要求：已支付且待发药。";
+            error_log("请求处方退费失败 (" . $display_identifier . "): 当前支付状态为 {$prescription['payment_status']}，工作流状态为 {$prescription['status']}。");
             $pdo->rollBack();
             return false;
         }
 
         // 3. 更新处方状态为已退费
-        // 注意：Prescription.php 中的 updatePrescriptionPaymentStatus 可能也需要调整或不在此处直接调用，
-        // 而是直接更新 prescriptions 表的 status 和 payment_status。
-        // 这里我们直接更新主表。
-        // 关键修改：将状态更新为 'refunded'
         $stmt_update_presc = $pdo->prepare("UPDATE prescriptions
                                            SET status = 'refunded',
                                                payment_status = 'refunded',
@@ -493,42 +496,32 @@ function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedB
         ]);
 
         if (!$update_presc_success || $stmt_update_presc->rowCount() === 0) {
-            throw new Exception("更新处方ID {$prescriptionId} 状态为已退费失败或处方状态不匹配。");
+            throw new Exception("更新 " . $display_identifier . " 状态为已退费失败或处方状态不匹配。");
         }
 
         // 4. 遍历处方明细，恢复药品库存
-        if (empty($prescription['details'])) {
-            // 如果处方没有明细（理论上不应该发生），也认为操作成功，因为没有库存需要恢复
-            error_log("信息：处方ID {$prescriptionId} 在退费时没有找到药品明细，无需恢复库存。");
-        } else {
+        if (!empty($prescription['details'])) {
             foreach ($prescription['details'] as $detail) {
                 if (empty($detail['drug_id']) || empty($detail['quantity']) || (int)$detail['quantity'] <= 0) {
-                    // 理论上，在开处方时已经校验过这些，但再次检查是好的习惯
-                    error_log("警告：处方ID {$prescriptionId} 的明细中发现无效药品ID或数量 (DrugID: {$detail['drug_id']}, Qty: {$detail['quantity']})，跳过此明细的库存恢复。");
-                    continue;
+                    continue; // 跳过无效明细
                 }
                 $drug_id_to_restore = (int)$detail['drug_id'];
                 $quantity_to_restore = (int)$detail['quantity'];
-
-                // 调用 Drug.php 中的 increaseDrugStock 函数
                 if (!increaseDrugStock($pdo, $drug_id_to_restore, $quantity_to_restore)) {
-                    // increaseDrugStock 内部如果失败会抛出异常，这里捕获并处理
-                    // 或者如果它返回false，我们也抛出异常以回滚事务
-                    throw new Exception("恢复药品ID " . $drug_id_to_restore . " (来自处方明细) 库存 " . $quantity_to_restore . " 失败。");
+                    throw new Exception("恢复药品ID " . $drug_id_to_restore . " 库存 " . $quantity_to_restore . " 失败。");
                 }
-                error_log("信息：处方ID {$prescriptionId} 退费，药品ID {$drug_id_to_restore} 库存已成功恢复 {$quantity_to_restore}。");
             }
         }
 
         $pdo->commit(); // 所有操作成功，提交事务
-        return true;
+        
+        // [核心修复] 成功时返回包含单号的字符串标识符
+        return $display_identifier;
 
     } catch (Exception $e) {
         $pdo->rollBack(); // 发生任何错误，回滚事务
-        error_log("请求处方退费并恢复库存操作失败 (处方ID: {$prescriptionId}): " . $e->getMessage());
-        // 将具体的错误信息传递给用户，或者一个通用的错误提示
-        // 如果 $e->getMessage() 包含敏感信息，不要直接显示给用户
-        if (!isset($_SESSION['error_message'])) { // 避免覆盖模型内部可能已设置的更具体的错误
+        error_log("请求处方退费并恢复库存操作失败 (ID: {$prescriptionId}): " . $e->getMessage());
+        if (!isset($_SESSION['error_message'])) {
              $_SESSION['error_message'] = "处方退费操作失败：" . htmlspecialchars($e->getMessage());
         }
         return false;
@@ -602,23 +595,28 @@ function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppoin
 
 /**
  * 创建一个新的已开具检验项目记录。
+ * [已修改] 新增对 order_no 字段的接收和保存。
  * @param PDO $pdo
  * @param array $data
  * @return string|false
  */
 function createOrderedLabTest(PDO $pdo, array $data) {
-    if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
+    // [修改] 增加对 order_no 的校验
+    if (empty($data['order_no']) || empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
         empty($data['lab_test_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) {
-        error_log("创建已开具检验项目失败：缺少必要字段。传入数据: " . print_r($data, true));
+        error_log("创建已开具检验项目失败：缺少必要字段(包括order_no)。传入数据: " . print_r($data, true));
         return false;
     }
+    // [修改] SQL 语句增加 order_no 字段
     $sql = "INSERT INTO ordered_lab_tests 
-                (medical_record_id, appointment_id, patient_id, lab_test_item_id, price_at_order, ordered_by_doctor_id, status)
+                (order_no, medical_record_id, appointment_id, patient_id, lab_test_item_id, price_at_order, ordered_by_doctor_id, status)
             VALUES 
-                (:medical_record_id, :appointment_id, :patient_id, :lab_test_item_id, :price_at_order, :ordered_by_doctor_id, :status)";
+                (:order_no, :medical_record_id, :appointment_id, :patient_id, :lab_test_item_id, :price_at_order, :ordered_by_doctor_id, :status)";
     try {
         $stmt = $pdo->prepare($sql);
+        // [修改] 增加 order_no 的绑定
         $stmt->execute([
+            ':order_no' => $data['order_no'],
             ':medical_record_id' => (int)$data['medical_record_id'],
             ':appointment_id' => (int)$data['appointment_id'],
             ':patient_id' => (int)$data['patient_id'],
@@ -637,23 +635,28 @@ function createOrderedLabTest(PDO $pdo, array $data) {
 
 /**
  * 创建一个新的已开具检查项目记录。
+ * [已修改] 新增对 order_no 字段的接收和保存。
  * @param PDO $pdo
  * @param array $data
  * @return string|false
  */
 function createOrderedImagingExam(PDO $pdo, array $data) {
-    if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
+    // [修改] 增加对 order_no 的校验
+    if (empty($data['order_no']) || empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
         empty($data['imaging_exam_item_id']) || !isset($data['price_at_order']) || !isset($data['ordered_by_doctor_id'])) {
-        error_log("创建已开具检查项目失败：缺少必要字段。传入数据: " . print_r($data, true));
+        error_log("创建已开具检查项目失败：缺少必要字段(包括order_no)。传入数据: " . print_r($data, true));
         return false;
     }
+    // [修改] SQL 语句增加 order_no 字段
     $sql = "INSERT INTO ordered_imaging_exams 
-                (medical_record_id, appointment_id, patient_id, imaging_exam_item_id, price_at_order, ordered_by_doctor_id, status)
+                (order_no, medical_record_id, appointment_id, patient_id, imaging_exam_item_id, price_at_order, ordered_by_doctor_id, status)
             VALUES 
-                (:medical_record_id, :appointment_id, :patient_id, :imaging_exam_item_id, :price_at_order, :ordered_by_doctor_id, :status)";
+                (:order_no, :medical_record_id, :appointment_id, :patient_id, :imaging_exam_item_id, :price_at_order, :ordered_by_doctor_id, :status)";
     try {
         $stmt = $pdo->prepare($sql);
+        // [修改] 增加 order_no 的绑定
         $stmt->execute([
+            ':order_no' => $data['order_no'],
             ':medical_record_id' => (int)$data['medical_record_id'],
             ':appointment_id' => (int)$data['appointment_id'],
             ':patient_id' => (int)$data['patient_id'],
@@ -672,25 +675,30 @@ function createOrderedImagingExam(PDO $pdo, array $data) {
 
 /**
  * 创建一个新的已开具处置项目记录。
+ * [已修改] 新增对 order_no 字段的接收和保存。
  * @param PDO $pdo
  * @param array $data 包含处置项目数据的数组
  * @return string|false 新创建记录的ID，或失败时返回false
  */
 function createOrderedDisposalItem(PDO $pdo, array $data): ?string {
-    if (empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
+    // [修改] 增加对 order_no 的校验
+    if (empty($data['order_no']) || empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
         empty($data['disposal_item_id']) || !isset($data['price_at_order']) || 
         !isset($data['quantity']) || (int)$data['quantity'] <= 0 ||
         !isset($data['ordered_by_doctor_id'])) {
-        error_log("创建已开具处置项目失败：缺少必要字段或数量无效。传入数据: " . print_r($data, true));
+        error_log("创建已开具处置项目失败：缺少必要字段(包括order_no)或数量无效。传入数据: " . print_r($data, true));
         return false;
     }
+    // [修改] SQL 语句增加 order_no 字段
     $sql = "INSERT INTO ordered_disposal_items 
-                (medical_record_id, appointment_id, patient_id, disposal_item_id, price_at_order, quantity, notes, ordered_by_doctor_id, status)
+                (order_no, medical_record_id, appointment_id, patient_id, disposal_item_id, price_at_order, quantity, notes, ordered_by_doctor_id, status)
             VALUES 
-                (:medical_record_id, :appointment_id, :patient_id, :disposal_item_id, :price_at_order, :quantity, :notes, :ordered_by_doctor_id, :status)";
+                (:order_no, :medical_record_id, :appointment_id, :patient_id, :disposal_item_id, :price_at_order, :quantity, :notes, :ordered_by_doctor_id, :status)";
     try {
         $stmt = $pdo->prepare($sql);
+        // [修改] 增加 order_no 的绑定
         $stmt->execute([
+            ':order_no' => $data['order_no'],
             ':medical_record_id' => (int)$data['medical_record_id'],
             ':appointment_id' => (int)$data['appointment_id'],
             ':patient_id' => (int)$data['patient_id'],
@@ -699,7 +707,7 @@ function createOrderedDisposalItem(PDO $pdo, array $data): ?string {
             ':quantity' => (int)$data['quantity'],
             ':notes' => isset($data['notes']) ? trim($data['notes']) : null,
             ':ordered_by_doctor_id' => (int)$data['ordered_by_doctor_id'],
-            ':status' => 'pending' // 初始状态为待收费
+            ':status' => 'pending'
         ]);
         $lastId = $pdo->lastInsertId();
         return ($lastId && $lastId !== "0") ? (string)$lastId : false;
@@ -708,7 +716,6 @@ function createOrderedDisposalItem(PDO $pdo, array $data): ?string {
         return false;
     }
 }
-
 
 /**
  * 获取指定预约ID下的所有已开具检验单。
@@ -844,6 +851,7 @@ function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
     try {
         $sql = "SELECT 
                     olt.id as ordered_lab_test_id, 
+                    olt.order_no,                       -- [关键修复] 查询检验单号
                     olt.status, 
                     olt.price_at_order,
                     olt.created_at as order_time, 
@@ -991,6 +999,7 @@ function getImagingOrdersByStatus(PDO $pdo, array $statuses): array {
     try {
         $sql = "SELECT 
                     oie.id as ordered_imaging_exam_id, 
+                    oie.order_no,                       -- [关键修复] 查询检查单号
                     oie.status, 
                     oie.price_at_order,
                     oie.created_at as order_time, 
@@ -1132,6 +1141,7 @@ function getDisposalOrdersByStatus(PDO $pdo, array $statuses): array {
     try {
         $sql = "SELECT 
                     odi.id as ordered_disposal_item_id, 
+                    odi.order_no,                           -- [新增] 查询处置单号
                     odi.status, 
                     odi.price_at_order,
                     odi.quantity,

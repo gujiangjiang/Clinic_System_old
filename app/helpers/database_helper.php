@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本26 - 为所有status字段添加'refunded'约束)
+// 描述: 数据库连接和初始化辅助函数 (版本27 - 新增单号字段)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -75,6 +75,7 @@ function get_pdo_connection() {
                         $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN initial_department_id INTEGER NULLABLE REFERENCES departments(id) ON DELETE SET NULL");
                         error_log("数据库迁移：已向 appointments 表添加 initial_department_id 字段。");
                     }
+
                      // 检查 appointments 表中是否存在 refunded_at 和 refunded_by_user_id 列
                     if (!in_array('refunded_at', $columns_appointments)) {
                         $pdo_instance->exec("ALTER TABLE appointments ADD COLUMN refunded_at TEXT NULLABLE");
@@ -85,6 +86,29 @@ function get_pdo_connection() {
                         error_log("数据库迁移：已向 appointments 表添加 refunded_by_user_id 字段。");
                     }
 
+                    // [修复] 为 ordered_lab_tests 添加 order_no 字段
+                    $cols_ordered_lab = $pdo_instance->query("PRAGMA table_info(ordered_lab_tests)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('order_no', $cols_ordered_lab)) {
+                        $pdo_instance->exec("ALTER TABLE ordered_lab_tests ADD COLUMN order_no VARCHAR(20) NULL");
+                        $pdo_instance->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ordered_lab_tests_order_no ON ordered_lab_tests(order_no)");
+                        error_log("数据库迁移：已向 ordered_lab_tests 表添加 order_no 字段和唯一索引。");
+                    }
+
+                    // [修复] 为 ordered_imaging_exams 添加 order_no 字段
+                    $cols_ordered_img = $pdo_instance->query("PRAGMA table_info(ordered_imaging_exams)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('order_no', $cols_ordered_img)) {
+                        $pdo_instance->exec("ALTER TABLE ordered_imaging_exams ADD COLUMN order_no VARCHAR(20) NULL");
+                        $pdo_instance->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ordered_imaging_exams_order_no ON ordered_imaging_exams(order_no)");
+                        error_log("数据库迁移：已向 ordered_imaging_exams 表添加 order_no 字段和唯一索引。");
+                    }
+
+                    // [修复] 为 prescriptions 添加 prescription_no 字段
+                    $columns_prescriptions = $pdo_instance->query("PRAGMA table_info(prescriptions)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('prescription_no', $columns_prescriptions)) {
+                        $pdo_instance->exec("ALTER TABLE prescriptions ADD COLUMN prescription_no VARCHAR(20) NULL");
+                        $pdo_instance->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_prescriptions_prescription_no ON prescriptions(prescription_no)");
+                        error_log("数据库迁移：已向 prescriptions 表添加 prescription_no 字段和唯一索引。");
+                    }
 
                     // 检查项目价格相关的列
                     $columns_lab_items = $pdo_instance->query("PRAGMA table_info(lab_test_items)")->fetchAll(PDO::FETCH_COLUMN, 1);
@@ -115,6 +139,17 @@ function get_pdo_connection() {
                     if (!in_array('refunded_by_user_id', $columns_prescriptions)) {
                         $pdo_instance->exec("ALTER TABLE prescriptions ADD COLUMN refunded_by_user_id INTEGER NULLABLE REFERENCES users(id) ON DELETE SET NULL");
                         error_log("数据库迁移：已向 prescriptions 表添加 refunded_by_user_id 字段。");
+                    }
+                    
+                    // [修复] 为 ordered_disposal_items 添加 order_no 字段
+                    $stmt_ordered_disposals_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='ordered_disposal_items'");
+                    if ($stmt_ordered_disposals_check->fetch() !== false) {
+                        $cols_ordered_disposal = $pdo_instance->query("PRAGMA table_info(ordered_disposal_items)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                        if (!in_array('order_no', $cols_ordered_disposal)) {
+                            $pdo_instance->exec("ALTER TABLE ordered_disposal_items ADD COLUMN order_no VARCHAR(20) NULL");
+                            $pdo_instance->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_ordered_disposal_items_order_no ON ordered_disposal_items(order_no)");
+                            error_log("数据库迁移：已向 ordered_disposal_items 表添加 order_no 字段和唯一索引。");
+                        }
                     }
 
                     $stmt_presc_details_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='prescription_details'");
@@ -347,6 +382,7 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("
             CREATE TABLE ordered_lab_tests (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                order_no VARCHAR(20) NULL UNIQUE, -- [新增] 检验申请单号
                 medical_record_id INTEGER NOT NULL, 
                 appointment_id INTEGER NOT NULL, 
                 patient_id INTEGER NOT NULL, 
@@ -374,6 +410,7 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("
             CREATE TABLE ordered_imaging_exams (
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                order_no VARCHAR(20) NULL UNIQUE, -- [新增] 检查申请单号
                 medical_record_id INTEGER NOT NULL, 
                 appointment_id INTEGER NOT NULL, 
                 patient_id INTEGER NOT NULL, 
@@ -401,6 +438,7 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("
             CREATE TABLE prescriptions ( 
                 id INTEGER PRIMARY KEY AUTOINCREMENT, 
+                prescription_no VARCHAR(20) NULL UNIQUE, -- [新增] 处方号
                 medical_record_id INTEGER NOT NULL, 
                 appointment_id INTEGER NOT NULL, 
                 patient_id INTEGER NOT NULL, 
@@ -455,6 +493,7 @@ function initialize_database_schema(PDO $pdo) {
         $pdo->exec("
             CREATE TABLE ordered_disposal_items (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                order_no VARCHAR(20) NULL UNIQUE, -- [新增] 处置申请单号
                 medical_record_id INTEGER NOT NULL,
                 appointment_id INTEGER NOT NULL,
                 patient_id INTEGER NOT NULL,

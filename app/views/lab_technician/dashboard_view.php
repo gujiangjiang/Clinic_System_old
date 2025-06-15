@@ -1,12 +1,13 @@
 <?php
 // 文件路径: app/views/lab_technician/dashboard_view.php
-// 描述: 检验科工作台 - 待处理检验申请列表视图 (版本2 - 添加状态筛选)
+// 描述: 检验科工作台 - 待处理检验申请列表视图 (版本3 - 优化单号显示)
 
 // 由 LabTechnicianController 中的 lab_technician_dashboard 函数加载
 // 控制器应传递:
 // $page_title
 // $pending_lab_orders (根据当前筛选状态获取的检验单列表)
 // $current_status_filter (当前激活的筛选器键名)
+
 
 $status_map_display = [
     'awaiting_sample' => '等待采样', // 已缴费，等待检验科处理的第一步
@@ -61,7 +62,7 @@ $current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
             <table class="table-styled lab-orders-table">
                 <thead>
                     <tr>
-                        <th>申请ID</th>
+                        <th>检验单号</th>
                         <th>门诊号</th>
                         <th>患者姓名</th>
                         <th>性别</th>
@@ -76,7 +77,8 @@ $current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
                 <tbody>
                     <?php foreach ($pending_lab_orders as $order): ?>
                         <tr>
-                            <td><?php echo htmlspecialchars($order['ordered_lab_test_id']); ?></td>
+                            <!-- [修改] 显示 order_no，并提供回退方案 -->
+                            <td><?php echo htmlspecialchars($order['order_no'] ?? ('#' . $order['ordered_lab_test_id'])); ?></td>
                             <td><?php echo htmlspecialchars($order['full_outpatient_id']); ?></td>
                             <td><?php echo htmlspecialchars($order['patient_name']); ?></td>
                             <td><?php echo htmlspecialchars($gender_map_display[$order['patient_gender']] ?? $order['patient_gender']); ?></td>

@@ -1,9 +1,13 @@
 <?php
 // 文件路径: app/models/Prescription.php
-// 描述: 处方及其明细相关的数据库操作 (版本5 - 包含所有必要函数)
+// 描述: 处方及其明细相关的数据库操作 (版本7 - 集成 number_helper)
+
+// [修改] 新增对单号生成助手的引用
+require_once __DIR__ . '/../helpers/number_helper.php';
 
 /**
  * 创建一个新的处方主记录，并保存其明细，同时扣减药品库存。
+ * [已修改] 此函数现在调用助手文件来生成格式为 YYMMDD04XXXX 的可读处方号。
  *
  * @param PDO $pdo
  * @param array $prescriptionData (medical_record_id, appointment_id, patient_id, doctor_id, prescription_text)
@@ -58,13 +62,22 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
                 'notes' => trim($detail['notes'] ?? '')
             ];
         }
+        
+        // --- [修改] 调用助手函数生成新的处方号 ---
+        $date_prefix = date('ymd');
+        $type_prefix = '04'; // 04 代表处方
+        $full_prefix = $date_prefix . $type_prefix;
+        $new_prescription_no = generateDailySequentialNumber($pdo, $full_prefix, 'prescriptions', 'prescription_no');
+        // --- 结束生成新的处方号 ---
 
+        // [修改] 在SQL语句中增加了 prescription_no 字段
         $sql_prescription = "INSERT INTO prescriptions 
-                                (medical_record_id, appointment_id, patient_id, doctor_id, status, payment_status, total_price, prescription_text) 
+                                (prescription_no, medical_record_id, appointment_id, patient_id, doctor_id, status, payment_status, total_price, prescription_text) 
                              VALUES 
-                                (:medical_record_id, :appointment_id, :patient_id, :doctor_id, :status, :payment_status, :total_price, :prescription_text)";
+                                (:prescription_no, :medical_record_id, :appointment_id, :patient_id, :doctor_id, :status, :payment_status, :total_price, :prescription_text)";
         $stmt_prescription = $pdo->prepare($sql_prescription);
         $stmt_prescription->execute([
+            ':prescription_no' => $new_prescription_no, // 绑定新的处方号
             ':medical_record_id' => (int)$prescriptionData['medical_record_id'],
             ':appointment_id' => (int)$prescriptionData['appointment_id'],
             ':patient_id' => (int)$prescriptionData['patient_id'],
@@ -78,7 +91,6 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
         if (!$prescriptionId || $prescriptionId === "0") {
             throw new Exception("创建处方主记录失败。");
         }
-        $prescriptionId = (string)$prescriptionId;
 
         $sql_details = "INSERT INTO prescription_details 
                             (prescription_id, drug_id, drug_name_at_order, strength_at_order, quantity, unit_at_order, price_at_order, dosage, frequency, route, notes)
@@ -92,7 +104,8 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
         }
 
         $pdo->commit();
-        return $prescriptionId;
+        // [修改] 返回一个包含ID和处方号的数组
+        return ['id' => (string)$prescriptionId, 'no' => $new_prescription_no];
 
     } catch (Exception $e) {
         $pdo->rollBack();
@@ -114,6 +127,7 @@ function createPrescriptionWithDetails(PDO $pdo, array $prescriptionData, array 
 function getPrescriptionsForAppointment(PDO $pdo, int $appointmentId): array {
     $prescriptions = [];
     try {
+        // [修改] 增加查询 prescription_no 字段
         $stmt_main = $pdo->prepare("SELECT pr.*, u.full_name as doctor_name 
                                     FROM prescriptions pr
                                     JOIN users u ON pr.doctor_id = u.id
@@ -255,6 +269,7 @@ function getPrescriptionsByStatusAndPayment(PDO $pdo, string $status, ?string $p
     try {
         $sql = "SELECT 
                     pr.id, 
+                    pr.prescription_no, -- [新增] 在查询中也获取新的处方号
                     pr.appointment_id,
                     pr.status, 
                     pr.payment_status,
@@ -331,6 +346,45 @@ function getPrescriptionByIdWithDetailsAndPatient(PDO $pdo, int $prescriptionId)
         return $prescription === false ? false : $prescription;
     } catch (PDOException $e) {
         error_log("获取处方详情 (ID: {$prescriptionId}) 失败: " . $e->getMessage());
+        return false;
+    }
+}
+
+/**
+ * [新增] 根据处方号获取单个处方的完整信息，包括明细、患者、开方医生。
+ * @param PDO $pdo
+ * @param string $prescriptionNo 处方号
+ * @return array|false
+ */
+function getPrescriptionByNoWithDetailsAndPatient(PDO $pdo, string $prescriptionNo) {
+    try {
+        $stmt_main = $pdo->prepare("
+            SELECT 
+                pr.*, p.name as patient_name, p.age as patient_age, p.gender as patient_gender, 
+                p.id_card_number, a.full_outpatient_id, u_doc.full_name as doctor_name,
+                u_phar.full_name as dispensed_by_pharmacist_name 
+            FROM prescriptions pr
+            JOIN patients p ON pr.patient_id = p.id
+            JOIN appointments a ON pr.appointment_id = a.id
+            JOIN users u_doc ON pr.doctor_id = u_doc.id
+            LEFT JOIN users u_phar ON pr.dispensed_by_pharmacist_id = u_phar.id
+            WHERE pr.prescription_no = ?
+        ");
+        $stmt_main->execute([$prescriptionNo]);
+        $prescription = $stmt_main->fetch(PDO::FETCH_ASSOC);
+
+        if ($prescription) {
+            $stmt_details = $pdo->prepare("SELECT pd.*, d.strength as drug_strength, d.unit as drug_unit 
+                                           FROM prescription_details pd 
+                                           JOIN drugs d ON pd.drug_id = d.id
+                                           WHERE pd.prescription_id = ?");
+            // 注意：关联明细仍然使用内部的 'id'
+            $stmt_details->execute([$prescription['id']]);
+            $prescription['details'] = $stmt_details->fetchAll(PDO::FETCH_ASSOC);
+        }
+        return $prescription === false ? false : $prescription;
+    } catch (PDOException $e) {
+        error_log("获取处方详情 (No: {$prescriptionNo}) 失败: " . $e->getMessage());
         return false;
     }
 }
