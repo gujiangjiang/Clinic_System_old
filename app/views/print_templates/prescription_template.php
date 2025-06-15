@@ -16,6 +16,8 @@ $patient_uid_display = htmlspecialchars($appointment['patient_uid'] ?? ($prescri
 $outpatient_id_display = htmlspecialchars($appointment['full_outpatient_id'] ?? 'N/A');
 $department_name_display = htmlspecialchars($appointment['department_name'] ?? 'N/A');
 $department_type = $appointment['department_type'] ?? 'outpatient';
+// [新增] 提取处方号
+$prescription_no_display = htmlspecialchars($prescription['prescription_no'] ?? ('#' . $prescription['id']));
 
 // 获取并格式化出生日期
 $date_of_birth_display = '未提供';
@@ -83,6 +85,7 @@ $clinical_diagnosis_display = htmlspecialchars($prescription['clinical_diagnosis
         <div><strong>门诊/住院号:</strong> <?php echo $outpatient_id_display; ?></div>
         <div><strong>科别:</strong> <?php echo $department_name_display; ?></div>
         <div><strong>处方日期:</strong> <?php echo htmlspecialchars(format_datetime_for_display($prescription['created_at'], null, 'Y-m-d')); ?></div>
+        <div><strong>处方号:</strong> <?php echo $prescription_no_display; ?></div>
         <div style="grid-column: span 2;"><strong>临床诊断:</strong> <?php echo $clinical_diagnosis_display; ?></div>
     </div>
 
