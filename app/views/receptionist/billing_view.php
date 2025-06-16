@@ -228,7 +228,8 @@ $independent_refund_forms_html = '';
                                                    data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>" >
                                             <?php endif; ?>
                                         </td>
-                                        <td><?php echo htmlspecialchars($item['item_name']); ?></td>
+                                        <!-- [核心修改] 使用 nl2br() 函数将 \n 转换成 <br> -->
+                                        <td><?php echo nl2br(htmlspecialchars($item['item_name'])); ?></td>
                                         <td><?php echo htmlspecialchars($type_map[$item['item_type']] ?? $item['item_type']); ?></td>
                                         <td>
                                             <?php echo htmlspecialchars($item['full_outpatient_id_assoc'] ?? 'N/A'); ?>

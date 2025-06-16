@@ -211,6 +211,7 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 /**
  * 获取指定预约ID下的所有账单相关项目。
  * [已修改] 此函数现在会为每个返回的项目附加其所属就诊的日期和门诊号。
+ * [已修改] 挂号费名称格式已更新。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array
@@ -218,8 +219,8 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
 
-    // [核心修复] 首先获取主就诊记录的信息（日期和门诊号）
-    $mainApptStmt = $pdo->prepare("SELECT appointment_date, full_outpatient_id, registered_by_user_id, status, payment_status, registration_fee_at_order FROM appointments WHERE id = ?");
+    // [修改] 首先获取主就诊记录的信息，增加 initial_department_name 和 initial_department_type
+    $mainApptStmt = $pdo->prepare("SELECT appointment_date, full_outpatient_id, registered_by_user_id, status, payment_status, registration_fee_at_order, initial_department_name, initial_department_type FROM appointments WHERE id = ?");
     $mainApptStmt->execute([$appointmentId]);
     $mainAppointmentDetails = $mainApptStmt->fetch(PDO::FETCH_ASSOC);
 
@@ -237,9 +238,28 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
 
     // 1. 挂号费 (本身的状态决定是否显示)
     $registration_fee_to_bill = (float)($mainAppointmentDetails['registration_fee_at_order'] ?? 0.00);
+
+    // [核心修改] 将 initial_department_type 翻译为中文
+    $departmentTypeChinese = '';
+    switch ($mainAppointmentDetails['initial_department_type']) {
+        case 'outpatient':
+            $departmentTypeChinese = '门诊';
+            break;
+        case 'emergency':
+            $departmentTypeChinese = '急诊';
+            break;
+        default:
+            // 如果有其他类型，默认直接使用，或进行额外处理
+            $departmentTypeChinese = htmlspecialchars($mainAppointmentDetails['initial_department_type'] ?? '');
+            break;
+    }
+
+    // [核心修改] 将项目名称拼接，中间插入换行符 "\n"
+    $registrationItemName = $departmentTypeChinese . '挂号费' . "\n" . '(' . htmlspecialchars($mainAppointmentDetails['initial_department_name'] ?? '未知科室') . ')';
+
     $billableItems[] = [
         'item_type' => 'registration',
-        'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($assoc_outpatient_id) . ')',
+        'item_name' => $registrationItemName,
         'quantity' => 1,
         'price' => $registration_fee_to_bill,
         'item_ordered_id' => $appointmentId,
@@ -280,9 +300,19 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$appointmentId]);
         while ($item = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $itemName = '';
+
+            if ($type === 'prescription') {
+                // [核心修改] 为处方药品费插入换行符 "\n"
+                $itemName = '处方药品费' . "\n" . '(处方号: ' . htmlspecialchars($item['prescription_no'] ?? ('#' . $item['id'])) . ')';
+            } else {
+                // 对于检验、检查、处置项目，名称保持单行
+                $itemName = htmlspecialchars($item['name']);
+            }
+
             $newItem = [
                 'item_type' => $type,
-                'item_name' => ($type === 'prescription') ? '处方药品费 (处方号: ' . htmlspecialchars($item['prescription_no'] ?? ('#' . $item['id'])) . ')' : htmlspecialchars($item['name']),
+                'item_name' => $itemName,
                 'quantity' => (int)($item['quantity'] ?? 1),
                 'price' => (float)($item['price_at_order'] ?? 0),
                 'item_ordered_id' => $item['id'],
