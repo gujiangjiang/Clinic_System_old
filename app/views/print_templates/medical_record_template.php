@@ -95,7 +95,7 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
         <tr>
             <td class="label">患者ID</td><td class="value"><?php echo htmlspecialchars($appointment['patient_uid'] ?? 'N/A'); ?></td>
             <?php if ($department_type === 'outpatient'): ?>
-                <td class="label">身份证号</td><td class="value"><?php echo htmlspecialchars($appointment['id_card_number'] ?? 'N/A'); ?></td>
+                <td class="label">身份证号</td><td class="value"><?php echo htmlspecialchars($appointment['id_card_number'] ?? '未提供'); ?></td>
             <?php else: ?>
                 <td class="label">门诊/急诊号</td><td class="value"><?php echo htmlspecialchars($appointment['full_outpatient_id']); ?></td>
             <?php endif; ?>
