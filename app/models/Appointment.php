@@ -209,123 +209,97 @@ function confirmAppointmentPayment(PDO $pdo, int $appointmentId): bool {
 }
 
 /**
- * 获取指定预约ID下的所有账单相关项目（包括待支付、已支付、已执行）。
- * [已修改] 在SQL查询中加入了 order_no 和 prescription_no 字段，使其能在收费页面显示。
+ * 获取指定预约ID下的所有账单相关项目。
+ * [已修改] 此函数现在会为每个返回的项目附加其所属就诊的日期和门诊号。
  * @param PDO $pdo
  * @param int $appointmentId
  * @return array
  */
 function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): array {
     $billableItems = [];
-    $apptStmt = $pdo->prepare("SELECT a.id as appointment_id, a.payment_status, a.status as appointment_workflow_status, a.full_outpatient_id, a.registration_fee_at_order, u.full_name as registered_by_name 
-                                FROM appointments a
-                                LEFT JOIN users u ON a.registered_by_user_id = u.id
-                                WHERE a.id = ?");
-    $apptStmt->execute([$appointmentId]);
-    $appointment = $apptStmt->fetch(PDO::FETCH_ASSOC);
+
+    // [核心修复] 首先获取主就诊记录的信息（日期和门诊号）
+    $mainApptStmt = $pdo->prepare("SELECT appointment_date, full_outpatient_id, registered_by_user_id, status, payment_status, registration_fee_at_order FROM appointments WHERE id = ?");
+    $mainApptStmt->execute([$appointmentId]);
+    $mainAppointmentDetails = $mainApptStmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$mainAppointmentDetails) {
+        return []; // 如果找不到就诊记录，返回空数组
+    }
+
+    $assoc_date = $mainAppointmentDetails['appointment_date'];
+    $assoc_outpatient_id = $mainAppointmentDetails['full_outpatient_id'];
+
+    // 获取挂号操作员姓名
+    $regUserStmt = $pdo->prepare("SELECT full_name FROM users WHERE id = ?");
+    $regUserStmt->execute([$mainAppointmentDetails['registered_by_user_id']]);
+    $registered_by_name = $regUserStmt->fetchColumn() ?? '系统';
 
     // 1. 挂号费 (本身的状态决定是否显示)
-    if ($appointment) {
-        $registration_fee_to_bill = (float)($appointment['registration_fee_at_order'] ?? 0.00);
-        $billableItems[] = [
-            'item_type' => 'registration',
-            'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($appointment['full_outpatient_id']) . ')',
-            'quantity' => 1,
-            'price' => $registration_fee_to_bill, 
-            'item_ordered_id' => $appointment['appointment_id'], 
-            'item_table_pk_name' => 'id', 
-            'payment_status' => $appointment['payment_status'],
-            'workflow_status' => $appointment['appointment_workflow_status'],
-            'ordered_by_doctor_name' => $appointment['registered_by_name'] ?? '系统'
-        ];
-    }
+    $registration_fee_to_bill = (float)($mainAppointmentDetails['registration_fee_at_order'] ?? 0.00);
+    $billableItems[] = [
+        'item_type' => 'registration',
+        'item_name' => '挂号费 (门诊号: ' . htmlspecialchars($assoc_outpatient_id) . ')',
+        'quantity' => 1,
+        'price' => $registration_fee_to_bill,
+        'item_ordered_id' => $appointmentId,
+        'item_table_pk_name' => 'id',
+        'payment_status' => $mainAppointmentDetails['payment_status'],
+        'workflow_status' => $mainAppointmentDetails['status'],
+        'ordered_by_doctor_name' => $registered_by_name,
+        // [核心修复] 为每个项目附加关联信息
+        'appointment_id_assoc' => $appointmentId,
+        'appointment_date_assoc' => $assoc_date,
+        'full_outpatient_id_assoc' => $assoc_outpatient_id,
+    ];
 
-    // 2. 检验项目: 获取所有未取消的检验项目
-    $labSql = "SELECT olt.id, olt.order_no, olt.price_at_order, olt.status as workflow_status, lti.name, u.full_name as ordered_by_doctor_name 
-               FROM ordered_lab_tests olt
-               JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
-               JOIN users u ON olt.ordered_by_doctor_id = u.id
-               WHERE olt.appointment_id = ? AND olt.status != 'cancelled'";
-    $labStmt = $pdo->prepare($labSql);
-    $labStmt->execute([$appointmentId]);
-    while ($labItem = $labStmt->fetch(PDO::FETCH_ASSOC)) {
-        $billableItems[] = [
-            'item_type' => 'lab_test', 
-            'item_name' => htmlspecialchars($labItem['name']),
-            'item_no' => htmlspecialchars($labItem['order_no'] ?? ('#' . $labItem['id'])), // [新增]
-            'quantity' => 1, 'price' => (float)$labItem['price_at_order'],
-            'item_ordered_id' => $labItem['id'], 'item_table_pk_name' => 'id',
-            // 如果工作流状态为'pending'，则支付状态为'pending'，否则为'paid'
-            'payment_status' => ($labItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
-            'workflow_status' => $labItem['workflow_status'],
-            'ordered_by_doctor_name' => $labItem['ordered_by_doctor_name']
-        ];
-    }
+    // 通用查询和项目添加逻辑
+    $queries = [
+        'lab_test' => "SELECT olt.id, olt.order_no, olt.price_at_order, olt.status as workflow_status, lti.name, u.full_name as ordered_by_doctor_name 
+                       FROM ordered_lab_tests olt
+                       JOIN lab_test_items lti ON olt.lab_test_item_id = lti.id
+                       JOIN users u ON olt.ordered_by_doctor_id = u.id
+                       WHERE olt.appointment_id = ? AND olt.status != 'cancelled'",
+        'imaging_exam' => "SELECT oie.id, oie.order_no, oie.price_at_order, oie.status as workflow_status, iei.name, u.full_name as ordered_by_doctor_name 
+                           FROM ordered_imaging_exams oie
+                           JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
+                           JOIN users u ON oie.ordered_by_doctor_id = u.id
+                           WHERE oie.appointment_id = ? AND oie.status != 'cancelled'",
+        'prescription' => "SELECT pr.id, pr.prescription_no, pr.total_price as price_at_order, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
+                           FROM prescriptions pr
+                           JOIN users u ON pr.doctor_id = u.id
+                           WHERE pr.appointment_id = ? AND pr.status != 'cancelled'",
+        'disposal' => "SELECT odi.id, odi.order_no, odi.price_at_order, odi.quantity, odi.status as workflow_status, di.name, u.full_name as ordered_by_doctor_name 
+                       FROM ordered_disposal_items odi
+                       JOIN disposal_items di ON odi.disposal_item_id = di.id
+                       JOIN users u ON odi.ordered_by_doctor_id = u.id
+                       WHERE odi.appointment_id = ? AND odi.status != 'cancelled'",
+    ];
 
-    // 3. 检查项目: 获取所有未取消的检查项目
-    $imgSql = "SELECT oie.id, oie.order_no, oie.price_at_order, oie.status as workflow_status, iei.name, u.full_name as ordered_by_doctor_name 
-               FROM ordered_imaging_exams oie
-               JOIN imaging_exam_items iei ON oie.imaging_exam_item_id = iei.id
-               JOIN users u ON oie.ordered_by_doctor_id = u.id
-               WHERE oie.appointment_id = ? AND oie.status != 'cancelled'";
-    $imgStmt = $pdo->prepare($imgSql);
-    $imgStmt->execute([$appointmentId]);
-    while ($imgItem = $imgStmt->fetch(PDO::FETCH_ASSOC)) {
-         $billableItems[] = [
-            'item_type' => 'imaging_exam', 
-            'item_name' => htmlspecialchars($imgItem['name']),
-            'item_no' => htmlspecialchars($imgItem['order_no'] ?? ('#' . $imgItem['id'])), // [新增]
-            'quantity' => 1, 'price' => (float)$imgItem['price_at_order'],
-            'item_ordered_id' => $imgItem['id'], 'item_table_pk_name' => 'id',
-            'payment_status' => ($imgItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
-            'workflow_status' => $imgItem['workflow_status'],
-            'ordered_by_doctor_name' => $imgItem['ordered_by_doctor_name']
-        ];
+    foreach ($queries as $type => $sql) {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute([$appointmentId]);
+        while ($item = $stmt->fetch(PDO::FETCH_ASSOC)) {
+            $newItem = [
+                'item_type' => $type,
+                'item_name' => ($type === 'prescription') ? '处方药品费 (处方号: ' . htmlspecialchars($item['prescription_no'] ?? ('#' . $item['id'])) . ')' : htmlspecialchars($item['name']),
+                'quantity' => (int)($item['quantity'] ?? 1),
+                'price' => (float)($item['price_at_order'] ?? 0),
+                'item_ordered_id' => $item['id'],
+                'item_table_pk_name' => 'id',
+                'workflow_status' => $item['workflow_status'],
+                'ordered_by_doctor_name' => $item['ordered_by_doctor_name'],
+                'payment_status' => ($type === 'prescription') ? $item['payment_status'] : (($item['workflow_status'] === 'pending') ? 'pending' : 'paid'),
+                'item_no' => htmlspecialchars($item['order_no'] ?? ($item['prescription_no'] ?? ('#' . $item['id']))),
+                // [核心修复] 为每个项目附加关联信息
+                'appointment_id_assoc' => $appointmentId,
+                'appointment_date_assoc' => $assoc_date,
+                'full_outpatient_id_assoc' => $assoc_outpatient_id,
+            ];
+            $billableItems[] = $newItem;
+        }
     }
-
-    // 4. 处方: 获取所有未取消的处方
-    $prescSql = "SELECT pr.id, pr.prescription_no, pr.total_price, pr.created_at, pr.payment_status, pr.status as workflow_status, u.full_name as ordered_by_doctor_name 
-                 FROM prescriptions pr
-                 JOIN users u ON pr.doctor_id = u.id
-                 WHERE pr.appointment_id = ? AND pr.status != 'cancelled'";
-    $prescStmt = $pdo->prepare($prescSql);
-    $prescStmt->execute([$appointmentId]);
-    while ($prescItem = $prescStmt->fetch(PDO::FETCH_ASSOC)) {
-        $billableItems[] = [
-            'item_type' => 'prescription',
-            'item_name' => '处方药品费 (处方号: ' . htmlspecialchars($prescItem['prescription_no'] ?? ('#' . $prescItem['id'])) . ')', // [修改] 使用新的处方号
-            'quantity' => 1, 
-            'price' => (float)$prescItem['total_price'],
-            'item_ordered_id' => $prescItem['id'], 
-            'item_table_pk_name' => 'id',
-            'payment_status' => $prescItem['payment_status'], // 直接使用处方表中的支付状态
-            'workflow_status' => $prescItem['workflow_status'],
-            'ordered_by_doctor_name' => $prescItem['ordered_by_doctor_name']
-        ];
-    }
-
-    // 5. 处置项目: 获取所有未取消的处置项目
-    $disposalSql = "SELECT odi.id, odi.order_no, odi.price_at_order, odi.quantity, odi.status as workflow_status, di.name, u.full_name as ordered_by_doctor_name 
-                    FROM ordered_disposal_items odi
-                    JOIN disposal_items di ON odi.disposal_item_id = di.id
-                    JOIN users u ON odi.ordered_by_doctor_id = u.id
-                    WHERE odi.appointment_id = ? AND odi.status != 'cancelled'";
-    $disposalStmt = $pdo->prepare($disposalSql);
-    $disposalStmt->execute([$appointmentId]);
-    while ($dispItem = $disposalStmt->fetch(PDO::FETCH_ASSOC)) {
-        $billableItems[] = [
-            'item_type' => 'disposal', 
-            'item_name' => htmlspecialchars($dispItem['name']),
-            'item_no' => htmlspecialchars($dispItem['order_no'] ?? ('#' . $dispItem['id'])), // [新增]
-            'quantity' => (int)$dispItem['quantity'], 
-            'price' => (float)$dispItem['price_at_order'],
-            'item_ordered_id' => $dispItem['id'], 
-            'item_table_pk_name' => 'id',
-            'payment_status' => ($dispItem['workflow_status'] === 'pending') ? 'pending' : 'paid',
-            'workflow_status' => $dispItem['workflow_status'],
-            'ordered_by_doctor_name' => $dispItem['ordered_by_doctor_name']
-        ];
-    }
+    
     return $billableItems;
 }
 
