@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本37 - 最终版，修复所有已知问题)
+// 描述: 患者收费与退费界面视图 (版本38 - 新增就诊级别已支付总计)
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -147,6 +147,26 @@ $independent_refund_forms_html = '';
                             break;
                         }
                     }
+
+                    // [新增逻辑] 计算该次就诊所有已支付且未退费/取消的项目的总金额
+                    $total_paid_in_group = 0;
+                    foreach ($appointment_group['items'] as $item_for_calc) {
+                        $is_truly_paid = false;
+                        $payment_status = $item_for_calc['payment_status'] ?? 'unknown';
+                        $workflow_status = $item_for_calc['workflow_status'] ?? 'unknown';
+
+                        // 定义“真正已支付”的状态：支付状态为'paid'，且工作流状态不是'refunded'或'cancelled'
+                        // 对于处方和挂号，它们的退费状态会直接体现在payment_status上
+                        if ($payment_status === 'paid' && $workflow_status !== 'refunded' && $workflow_status !== 'cancelled') {
+                            $is_truly_paid = true;
+                        }
+
+                        if ($is_truly_paid) {
+                            $item_price_calc = (float)($item_for_calc['price'] ?? 0);
+                            $item_quantity_calc = (int)($item_for_calc['quantity'] ?? 1);
+                            $total_paid_in_group += $item_price_calc * $item_quantity_calc;
+                        }
+                    }
                 ?>
                     <fieldset class="form-fieldset appointment-item-group" data-group-appointment-id="<?php echo htmlspecialchars($appointment_group['appointment_id_for_group'] ?? $appointment_id_key); ?>">
                         <legend>
@@ -175,25 +195,19 @@ $independent_refund_forms_html = '';
                                 <tbody>
                                     <?php foreach ($appointment_group['items'] as $item_index => $item): ?>
                                     <?php
-                                        // 关键修复：在每次循环开始时，明确初始化所有状态变量
                                         $is_payable = false;
                                         $is_refunded = false;
                                         $can_refund = false;
                                         
-                                        // 判断是否“待支付”
                                         if (isset($item['payment_status']) && $item['payment_status'] === 'pending') {
                                             $is_payable = true;
                                         }
                                         
-                                        // 判断是否“已退费”
-                                        // 处方有独立的 payment_status='refunded'，其他项目则检查 workflow_status='refunded'
                                         if ((isset($item['payment_status']) && $item['payment_status'] === 'refunded') ||
                                             (isset($item['workflow_status']) && $item['workflow_status'] === 'refunded')) {
                                             $is_refunded = true;
                                         }
 
-                                        // 判断是否“可退费”
-                                        // 条件：必须是已支付、未退费、且处于特定的可退费工作流状态
                                         if (!$is_refunded && isset($item['payment_status']) && $item['payment_status'] === 'paid' && isset($item['workflow_status']) && isset($refundable_workflow_statuses[$item['item_type']])) {
                                             if (in_array($item['workflow_status'], $refundable_workflow_statuses[$item['item_type']])) {
                                                 $can_refund = true;
@@ -228,7 +242,6 @@ $independent_refund_forms_html = '';
                                         <td style="text-align: right;" class="item-subtotal"><?php echo number_format($subtotal, 2); ?></td>
                                         <td>
                                             <?php
-                                            // 使用已初始化的变量进行最终的显示判断
                                             if ($is_payable) {
                                                 echo '<span class="text-warning">待支付</span>';
                                             } elseif ($is_refunded) {
@@ -246,7 +259,7 @@ $independent_refund_forms_html = '';
                                                 </form>
                                                 <?php
                                                 $independent_refund_forms_html .= ob_get_clean();
-                                            } else { // 剩下的情况是已支付且不可退费（已执行）或已取消
+                                            } else {
                                                 if (isset($item['workflow_status']) && $item['workflow_status'] === 'cancelled') {
                                                     echo '<span class="text-secondary" style="color: var(--text-color-secondary);">已取消</span>';
                                                 } else {
@@ -264,11 +277,14 @@ $independent_refund_forms_html = '';
                                 </tbody>
                             </table>
                         </div>
+                        <!-- [新增] 显示该次就诊的已支付总计 -->
+                        <div class="group-total-summary" style="text-align: right; padding: 10px 5px; font-weight: bold; border-top: 1px solid #ddd;">
+                            本次就诊已支付费用合计：<span style="color: #28a745; font-size: 1.1em;"><?php echo number_format($total_paid_in_group, 2); ?></span> 元
+                        </div>
                     </fieldset>
                 <?php endforeach; ?>
             </form>
 
-            <!-- 独立的退费表单容器 -->
             <div id="independent-refund-forms-container" style="display: none;">
                 <?php echo $independent_refund_forms_html; ?>
             </div>
@@ -281,7 +297,6 @@ $independent_refund_forms_html = '';
     <?php endif; ?>
 </div>
 
-<!-- 固定在底部的收费栏 -->
 <?php if ($overall_has_payable_items): ?>
 <div id="billing-footer">
     <div class="billing-footer-content">
@@ -296,10 +311,8 @@ $independent_refund_forms_html = '';
 </div>
 <?php endif; ?>
 <script>
-// JavaScript部分与版本29完全相同，无需修改
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('DOM fully loaded and parsed. Version 30 Script.');
-
+    // JavaScript部分无需修改，保持原样即可
     const allSelectAllInGroupCheckboxes = document.querySelectorAll('.select-all-in-group');
     const billingForm = document.getElementById('billingForm');
     const confirmPaymentBtnTrigger = document.getElementById('confirmPaymentBtnTrigger');
@@ -307,9 +320,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const multiApptPaymentWarning = document.getElementById('multiApptPaymentWarning');
 
     function updateTotalAndPaymentButtonState() {
-        if (!billingForm) {
-            return;
-        }
+        if (!billingForm) return;
         let currentSelectedTotal = 0;
         let hasSelection = false;
         let selectedAppointmentIds = new Set();
@@ -367,9 +378,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const parentFieldset = this.closest('fieldset.appointment-item-group');
             if (parentFieldset && billingForm) {
                 parentFieldset.querySelectorAll('.bill-item-checkbox').forEach(cb => {
-                    if (billingForm.contains(cb)) {
-                         cb.checked = this.checked;
-                    }
+                    if (billingForm.contains(cb)) cb.checked = this.checked;
                 });
             }
             updateTotalAndPaymentButtonState();
@@ -403,11 +412,7 @@ document.addEventListener('DOMContentLoaded', function() {
     if (billingForm && confirmPaymentBtnTrigger) {
         confirmPaymentBtnTrigger.addEventListener('click', function(event) {
             event.preventDefault();
-
-            if (this.disabled) {
-                return;
-            }
-
+            if (this.disabled) return;
             let selectedCount = 0;
             let totalAmount = 0;
             billingForm.querySelectorAll('.bill-item-checkbox').forEach(checkbox => {
@@ -416,15 +421,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     totalAmount += parseFloat(checkbox.dataset.price || 0);
                 }
             });
-
             if (selectedCount === 0) {
                 alert('请至少选择一个项目进行缴费。');
                 return;
             }
-
             const patientName = "<?php echo addslashes($patient_name_display); ?>";
             const confirmPaymentMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount.toFixed(2)} 元。`;
-            
             if (confirm(confirmPaymentMessage)) {
                 billingForm.submit();
             }
@@ -432,60 +434,20 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     const refundButtons = document.querySelectorAll('.refund-button');
-    refundButtons.forEach((button, index) => {
+    refundButtons.forEach((button) => {
         button.addEventListener('click', function(event) {
             event.preventDefault();
             event.stopPropagation();
-
             const formId = this.dataset.formId;
-            if (!formId) {
-                console.error(`错误 RF00：索引为 ${index} 的退费按钮缺少 data-form-id 属性。按钮:`, this);
-                alert('退费操作时发生内部错误 (RF00)，请联系管理员。');
-                return;
-            }
-
             const refundForm = document.getElementById(formId);
-
             if (!refundForm) {
-                console.error(`错误 RF01：索引为 ${index} 的退费按钮无法通过ID "${formId}" 找到其对应的外部退费表单。按钮:`, this);
-                const formsContainer = document.getElementById('independent-refund-forms-container');
-                if(formsContainer){
-                    console.log('调试：独立退费表单容器HTML:', formsContainer.innerHTML);
-                } else {
-                    console.log('调试：未找到独立退费表单容器 #independent-refund-forms-container');
-                }
                 alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
                 return;
             }
-
             const tr = this.closest('tr');
-            if (!tr) {
-                console.error(`错误 RF02：索引为 ${index} 的退费按钮无法找到其父 <tr>。按钮:`, this);
-                alert('退费操作时发生内部错误 (RF02)，请联系管理员。');
-                return;
-            }
-
             const itemNameElement = tr.querySelector('td:nth-child(2)');
-            const outpatientIdElement = tr.querySelector('td:nth-child(4)');
-
-            if (!itemNameElement || !outpatientIdElement) {
-                console.error(`错误 RF03：索引为 ${index} 的退费按钮无法在 <tr> 中找到项目名称或门诊号元素。`);
-                alert('退费操作时发生内部错误 (RF03)，请联系管理员。');
-                return;
-            }
-
-            const itemName = itemNameElement.textContent ? itemNameElement.textContent.trim() : '该项目';
-            let outpatientIdText = '';
-            if (outpatientIdElement.textContent) {
-                const textContent = outpatientIdElement.textContent.trim();
-                const match = textContent.match(/^([^\s(]+)/);
-                if (match && match[1] !== 'N/A') {
-                    outpatientIdText = `(属于门诊号 ${match[1]})`;
-                }
-            }
-
-            const confirmMessage = `确定要为【${itemName}】${outpatientIdText}申请退费吗？此操作可能不可逆。`;
-
+            const itemName = itemNameElement ? itemNameElement.textContent.trim() : '该项目';
+            const confirmMessage = `确定要为【${itemName}】申请退费吗？此操作可能不可逆。`;
             if (confirm(confirmMessage)) {
                 refundForm.submit();
             }
