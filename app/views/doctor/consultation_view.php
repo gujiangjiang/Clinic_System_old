@@ -2,10 +2,13 @@
 // 文件路径: app/views/doctor/consultation_view.php
 // 描述: 医生工作站 - 患者就诊/病历书写页面 (已根据需求优化)
 // 主要优化点:
-// 1. 主诉、现病史、诊断为必填项，未填写时限制部分操作。
-// 2. 操作按钮（开检验/检查/处方/处置/打印）在必填项未完成时，点击可自动定位到未填项。
-// 3. 诊毕后，隐藏开检验、开检查、开处方、开处置按钮。
-// 4. 增加了完整的中文注释。
+// 1. (已实现)主诉、现病史、诊断为必填项，未填写时限制部分操作。
+// 2. (已实现)操作按钮（开检验/检查/处方/处置/打印）在必填项未完成时，点击可自动定位到未填项。
+// 3. (已实现)诊毕后，隐藏开检验、开检查、开处方、开处置按钮。
+// 4. (本次优化)统一了开处方、检验、检查、处置的表单样式，使其对齐美观。
+// 5. (已实现)实现了未选择项目时，相关输入框（如数量、备注）的禁用逻辑。
+// 6. (已实现)将库存不足的提示方式改为全局Toast提示，优化了UI体验。
+// 7. (本次优化)增加了完整的中文注释，并对样式进行了优化。
 
 // 由 DoctorController 中的 doctor_consultation_page 函数加载
 // 控制器应传递:
@@ -75,6 +78,9 @@ if ($auto_print_prescription_id) {
 }
 
 ?>
+<!-- 新增：全局Toast提示容器 -->
+<div id="toast-container" class="toast-container"></div>
+
 <div class="doctor-consultation-page">
     <div class="page-header">
         <h2><?php echo htmlspecialchars($page_title ?? '患者就诊'); ?></h2>
@@ -156,38 +162,67 @@ if ($auto_print_prescription_id) {
         </div>
     </form>
 
-    <!-- 开检验/检查/处方/处置的表单部分代码保持不变 -->
+    <!-- 优化：开检验/检查/处方/处置的表单区域 -->
     <div id="labOrderForm" class="order-form" style="display:none; margin-top: 20px;">
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_lab_test_action" method="POST" class="form-styled">
             <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
-            <fieldset><legend>开具检验申请</legend> <div class="form-group"><label>选择检验项目 (可多选):</label> <div class="item-selection-group"> <?php if (!empty($lab_test_items_options)): foreach($lab_test_items_options as $item): ?> <div class="checkbox-item"><input type="checkbox" name="lab_test_item_ids[]" id="lab_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>"><label for="lab_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label></div> <?php endforeach; else: ?><p>暂无可用的检验项目。</p><?php endif; ?> </div> </div> <div class="form-actions"><button type="submit" class="btn btn-success">提交检验申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('labOrderForm')">取消</button></div> </fieldset>
+            <fieldset><legend>开具检验申请</legend> 
+                <div class="form-group">
+                    <label>选择检验项目 (可多选):</label> 
+                    <!-- 优化：检验项目使用带滚动条的容器 -->
+                    <div class="item-selection-container"> 
+                        <?php if (!empty($lab_test_items_options)): foreach($lab_test_items_options as $item): ?> 
+                        <div class="checkbox-item">
+                            <input type="checkbox" name="lab_test_item_ids[]" id="lab_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>">
+                            <label for="lab_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label>
+                        </div> 
+                        <?php endforeach; else: ?><p>暂无可用的检验项目。</p><?php endif; ?> 
+                    </div> 
+                </div> 
+                <div class="form-actions"><button type="submit" class="btn btn-success">提交检验申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('labOrderForm')">取消</button></div> 
+            </fieldset>
         </form>
     </div>
 
     <div id="imagingOrderForm" class="order-form" style="display:none; margin-top: 20px;">
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_imaging_exam_action" method="POST" class="form-styled">
             <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
-            <fieldset><legend>开具检查申请</legend> <div class="form-group"><label>选择检查项目 (可多选):</label> <div class="item-selection-group"> <?php if (!empty($imaging_exam_items_options)): foreach($imaging_exam_items_options as $item): ?> <div class="checkbox-item"><input type="checkbox" name="imaging_exam_item_ids[]" id="img_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>"><label for="img_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label></div> <?php endforeach; else: ?><p>暂无可用的检查项目。</p><?php endif; ?> </div> </div> <div class="form-actions"><button type="submit" class="btn btn-success">提交检查申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('imagingOrderForm')">取消</button></div> </fieldset>
+            <fieldset><legend>开具检查申请</legend> 
+                <div class="form-group">
+                    <label>选择检查项目 (可多选):</label> 
+                    <!-- 优化：检查项目使用带滚动条的容器 -->
+                    <div class="item-selection-container"> 
+                        <?php if (!empty($imaging_exam_items_options)): foreach($imaging_exam_items_options as $item): ?> 
+                        <div class="checkbox-item">
+                            <input type="checkbox" name="imaging_exam_item_ids[]" id="img_item_<?php echo $item['id']; ?>" value="<?php echo $item['id']; ?>">
+                            <label for="img_item_<?php echo $item['id']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</label>
+                        </div> 
+                        <?php endforeach; else: ?><p>暂无可用的检查项目。</p><?php endif; ?> 
+                    </div> 
+                </div> 
+                <div class="form-actions"><button type="submit" class="btn btn-success">提交检查申请</button><button type="button" class="btn btn-secondary" onclick="toggleOrderForm('imagingOrderForm')">取消</button></div> 
+            </fieldset>
         </form>
     </div>
 
     <div id="prescriptionOrderForm" class="order-form" style="display:none; margin-top: 20px;">
-        <form action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_prescription_action" method="POST" class="form-styled">
+        <form id="mainPrescriptionForm" action="<?php echo APP_BASE_URL; ?>index.php?page=doctor_order_prescription_action" method="POST" class="form-styled">
             <input type="hidden" name="appointment_id_for_order" value="<?php echo $appointment_id_val; ?>"> <input type="hidden" name="patient_id_for_order" value="<?php echo $patient_id_val; ?>"> <input type="hidden" name="medical_record_id_for_order" value="<?php echo $medical_record_id_val; ?>">
             <fieldset><legend>开具处方</legend>
                 <div id="prescriptionItemsContainer">
+                    <!-- 优化：处方行HTML结构，用于flex布局和JS控制 -->
                     <div class="prescription-item-row">
-                        <div class="form-group drug-select-group"> <label>药品名称:</label> <select name="prescription_items[0][drug_id]" class="drug-select-input form-control-sm" onchange="updateDrugInfo(this, 0)"> <option value="">--选择药品--</option> <?php if(!empty($drug_options)): foreach($drug_options as $drug): ?> <option value="<?php echo $drug['id']; ?>" data-price="<?php echo $drug['price']; ?>" data-unit="<?php echo htmlspecialchars($drug['unit'] ?? ''); ?>" data-strength="<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>" data-dosage_form_default="<?php echo htmlspecialchars($drug['dosage_form'] ?? ''); ?>" data-route_default="<?php echo htmlspecialchars($drug['route_of_administration'] ?? ''); ?>" data-frequency_default="<?php echo htmlspecialchars($drug['frequency'] ?? ''); ?>" data-stock="<?php echo htmlspecialchars($drug['stock'] ?? 0); ?>"><?php echo htmlspecialchars($drug['name']); ?> (<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>) - 库存:<?php echo htmlspecialchars($drug['stock'] ?? 0);?></option> <?php endforeach; endif; ?> </select> </div>
-                        <div class="form-group drug-quantity-group"><label>数量:</label><div class="input-with-unit"><input type="number" name="prescription_items[0][quantity]" min="1" value="1" class="form-control-sm drug-quantity-input" data-row-index="0" oninput="checkStock(this, 0)"> <span class="drug-unit" id="drug-unit-0"></span></div><span class="stock-warning" id="stock-warning-0"></span></div>
-                        <div class="form-group drug-dosage-group"><label>单次剂量:</label><input type="text" name="prescription_items[0][dosage]" placeholder="如: 1片" class="form-control-sm drug-dosage-input"></div>
-                        <div class="form-group drug-frequency-group"><label>频次:</label><input type="text" name="prescription_items[0][frequency]" placeholder="如: Tid" class="form-control-sm drug-frequency-input"></div>
-                        <div class="form-group drug-route-group"><label>途径:</label><input type="text" name="prescription_items[0][route]" placeholder="如: 口服" class="form-control-sm drug-route-input"></div>
-                        <div class="form-group drug-notes-group"><label>备注:</label><input type="text" name="prescription_items[0][notes]" class="form-control-sm"></div>
-                        <div class="form-group drug-action-group"><button type="button" class="btn btn-danger btn-xs remove-prescription-item" onclick="removePrescriptionItem(this)" style="display:none;">&times;</button></div>
+                        <div class="form-group drug-select-group"> <label>药品名称</label> <select name="prescription_items[0][drug_id]" class="drug-select-input form-control-sm"> <option value="">--选择药品--</option> <?php if(!empty($drug_options)): foreach($drug_options as $drug): ?> <option value="<?php echo $drug['id']; ?>" data-price="<?php echo $drug['price']; ?>" data-unit="<?php echo htmlspecialchars($drug['unit'] ?? ''); ?>" data-strength="<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>" data-dosage_form_default="<?php echo htmlspecialchars($drug['dosage_form'] ?? ''); ?>" data-route_default="<?php echo htmlspecialchars($drug['route_of_administration'] ?? ''); ?>" data-frequency_default="<?php echo htmlspecialchars($drug['frequency'] ?? ''); ?>" data-stock="<?php echo htmlspecialchars($drug['stock'] ?? 0); ?>"><?php echo htmlspecialchars($drug['name']); ?> (<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>) - 库存:<?php echo htmlspecialchars($drug['stock'] ?? 0);?></option> <?php endforeach; endif; ?> </select> </div>
+                        <div class="form-group drug-quantity-group"><label>数量</label><div class="input-with-unit"><input type="number" name="prescription_items[0][quantity]" min="1" value="1" class="form-control-sm drug-quantity-input" disabled> <span class="drug-unit"></span></div></div>
+                        <div class="form-group drug-dosage-group"><label>单次剂量</label><input type="text" name="prescription_items[0][dosage]" placeholder="如: 1片" class="form-control-sm drug-dosage-input" disabled></div>
+                        <div class="form-group drug-frequency-group"><label>频次</label><input type="text" name="prescription_items[0][frequency]" placeholder="如: Tid" class="form-control-sm drug-frequency-input" disabled></div>
+                        <div class="form-group drug-route-group"><label>途径</label><input type="text" name="prescription_items[0][route]" placeholder="如: 口服" class="form-control-sm drug-route-input" disabled></div>
+                        <div class="form-group drug-notes-group"><label>备注</label><input type="text" name="prescription_items[0][notes]" class="form-control-sm drug-notes-input" disabled></div>
+                        <div class="form-group drug-action-group"><button type="button" class="btn btn-danger btn-xs remove-prescription-item" style="display:none;">&times;</button></div>
                     </div>
                 </div>
                 <button type="button" class="btn btn-info btn-sm" onclick="addPrescriptionItem()">+ 添加药品</button> <hr>
-                <div class="form-group"> <label for="prescription_main_notes">处方整体备注:</label> <textarea name="prescription_main_notes" id="prescription_main_notes" rows="2" class="form-control"></textarea> </div>
+                <div class="form-group"> <label for="prescription_main_notes">处方整体备注:</label> <textarea name="prescription_main_notes" id="prescription_main_notes" rows="2" class="form-control" disabled></textarea> </div>
                 <div class="form-actions"> <button type="submit" class="btn btn-success" id="submitPrescriptionBtn">提交处方</button> <button type="button" class="btn btn-secondary" onclick="toggleOrderForm('prescriptionOrderForm')">取消</button> </div>
             </fieldset>
         </form>
@@ -201,10 +236,11 @@ if ($auto_print_prescription_id) {
             <fieldset>
                 <legend>开具处置项目</legend>
                 <div id="disposalItemsContainer">
+                    <!-- 优化: 处置项目行HTML结构 (与处方行使用相同布局) -->
                     <div class="disposal-item-row">
                         <div class="form-group disposal-select-group">
-                            <label>处置项目:</label>
-                            <select name="disposal_orders[0][item_id]" class="disposal-select-input form-control-sm" onchange="updateDisposalItemInfo(this, 0)">
+                            <label>处置项目</label>
+                            <select name="disposal_orders[0][item_id]" class="disposal-select-input form-control-sm">
                                 <option value="">--选择处置项目--</option>
                                 <?php if(!empty($disposal_items_options)): foreach($disposal_items_options as $item): ?>
                                     <option value="<?php echo $item['id']; ?>" data-price="<?php echo $item['price']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</option>
@@ -212,15 +248,15 @@ if ($auto_print_prescription_id) {
                             </select>
                         </div>
                         <div class="form-group disposal-quantity-group">
-                            <label>数量:</label>
-                            <input type="number" name="disposal_orders[0][quantity]" value="1" min="1" class="form-control-sm disposal-quantity-input">
+                            <label>数量</label>
+                            <input type="number" name="disposal_orders[0][quantity]" value="1" min="1" class="form-control-sm disposal-quantity-input" disabled>
                         </div>
                         <div class="form-group disposal-notes-group">
-                            <label>备注:</label>
-                            <input type="text" name="disposal_orders[0][notes]" class="form-control-sm">
+                            <label>备注</label>
+                            <input type="text" name="disposal_orders[0][notes]" class="form-control-sm disposal-notes-input" disabled>
                         </div>
                         <div class="form-group disposal-action-group">
-                            <button type="button" class="btn btn-danger btn-xs remove-disposal-item" onclick="removeDisposalItem(this)" style="display:none;">&times;</button>
+                            <button type="button" class="btn btn-danger btn-xs remove-disposal-item" style="display:none;">&times;</button>
                         </div>
                     </div>
                 </div>
@@ -276,7 +312,6 @@ if ($auto_print_prescription_id) {
                                 状态: <span class="status-<?php echo htmlspecialchars($prescription['status']); ?>"><?php echo htmlspecialchars($status_map[$prescription['status']] ?? $prescription['status']); ?></span> 
                                 (支付: <span class="payment-status-<?php echo htmlspecialchars($prescription['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription['payment_status']] ?? $prescription['payment_status']); ?></span>)
                                 
-                                <!-- 修改点：将打印处方的a标签改为弹窗式 -->
                                 <a href="#" 
                                    onclick="window.open('<?php echo APP_BASE_URL; ?>print_handler.php?type=prescription&id=<?php echo $prescription['id']; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes'); return false;"
                                    class="btn btn-xs btn-outline-info" 
@@ -318,7 +353,7 @@ if ($auto_print_prescription_id) {
     </div>
 </div>
 <style>
-    /* 样式部分保持不变，仅在最后新增一个用于视觉禁用效果的类 */
+    /* ========== 基础和原有样式 (保持不变或微调) ========== */
     .doctor-consultation-page .page-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; flex-wrap: wrap; gap:10px;}
     .doctor-consultation-page .page-header h2 { margin-bottom: 0; flex-grow: 1;}
     .doctor-consultation-page .page-header .header-info { display: flex; gap: 20px; font-size: 0.9em; color: var(--text-color-secondary); margin-left:auto; margin-right: 20px;}
@@ -337,32 +372,130 @@ if ($auto_print_prescription_id) {
     .btn-light { color: var(--text-color-primary); background-color: var(--bg-color-table-header); border-color: var(--border-color-light); }
     .btn-light:hover { background-color: var(--bg-color-table-row-hover); }
     .status-finalized, .status-consultation_completed, .status-completed, .status-dispensed, .status-administered { color: var(--status-active-color); }
-    .status-draft, .status-in_consultation, .status-awaiting_consultation, .status-pending, .status-awaiting_sample, .status-sampled, .status-awaiting_exam, .status-processing, .status-pending_pharmacy, .status-pending_nursing { color: #fd7e14; } /* 统一待处理为橙色 */
+    .status-draft, .status-in_consultation, .status-awaiting_consultation, .status-pending, .status-awaiting_sample, .status-sampled, .status-awaiting_exam, .status-processing, .status-pending_pharmacy, .status-pending_nursing { color: #fd7e14; }
     .status-cancelled, .status-refunded { color: var(--status-inactive-color); }
     .order-form fieldset { border-color: var(--link-color); }
-    .item-selection-group { max-height: 250px; overflow-y: auto; border: 1px solid var(--border-color-input); padding: 10px; border-radius: 4px; background-color: var(--bg-color-input); }
-    .item-selection-group .checkbox-item { display: block; margin-bottom: 8px; }
-    .item-selection-group .checkbox-item input[type="checkbox"] { margin-right: 8px; }
+    
+    /* ========== 检验/检查项目选择样式 ========== */
+    .item-selection-container { 
+        max-height: 250px; 
+        overflow-y: auto; 
+        border: 1px solid var(--border-color-input); 
+        padding: 10px; 
+        border-radius: 4px; 
+        background-color: var(--bg-color-input); 
+    }
+    .checkbox-item { 
+        display: flex;
+        align-items: center;
+        margin-bottom: 5px;
+        padding: 5px 8px;
+        border-radius: 4px;
+        transition: background-color 0.2s ease-in-out;
+    }
+    .checkbox-item:hover {
+        background-color: var(--bg-color-table-row-hover);
+        cursor: pointer;
+    }
+    .checkbox-item input[type="checkbox"] { 
+        margin-right: 10px; 
+        flex-shrink: 0;
+    }
+    .checkbox-item label {
+        margin-bottom: 0;
+        cursor: pointer;
+    }
+    
     .ordered-items-list { list-style: none; padding-left: 0; }
     .ordered-items-list li { background-color: var(--bg-color-table-row-even); padding: 8px 12px; margin-bottom: 5px; border-radius: 4px; border: 1px solid var(--border-color-light); font-size: 0.9em; }
     .ordered-items-list li em { color: var(--text-color-secondary); font-size: 0.9em; }
     
-    .prescription-item-row { display: flex; flex-wrap: nowrap; gap: 10px; align-items: flex-end; border-bottom: 1px dashed var(--border-color-light); padding-bottom: 15px; margin-bottom: 10px; }
-    .prescription-item-row:last-child { border-bottom: none; }
-    .prescription-item-row .form-group { margin-bottom: 0; display: flex; flex-direction: column; justify-content: flex-end; }
-    .prescription-item-row .form-group label { margin-bottom: 3px; font-size: 0.8em; color: var(--text-color-secondary); display: block; line-height: 1.2; white-space: nowrap; }
-    .prescription-item-row .drug-select-group { flex: 3 1 200px; min-width: 180px;}
-    .prescription-item-row .drug-quantity-group { flex: 0 1 130px; min-width: 110px; position: relative; padding-bottom: 1em; }
-    .prescription-item-row .drug-dosage-group { flex: 1 1 90px; min-width: 80px; }
-    .prescription-item-row .drug-frequency-group { flex: 1 1 90px; min-width: 80px; }
-    .prescription-item-row .drug-route-group { flex: 1 1 90px; min-width: 80px; }
-    .prescription-item-row .drug-notes-group { flex: 2 1 130px; min-width: 100px;}
-    .prescription-item-row .drug-action-group { flex: 0 0 40px; }
-    .prescription-item-row .form-control-sm, .prescription-item-row .drug-select-input { padding: 0.25rem 0.4rem; font-size: .875rem; line-height: 1.5; border-radius: 0.2rem; height: 31px; box-sizing: border-box; width: 100%; border: 1px solid var(--border-color-input); background-color: var(--bg-color-input); color: var(--text-color-primary); }
-     .prescription-item-row .input-with-unit { display: flex; align-items: center; height: 31px; }
-    .prescription-item-row .input-with-unit input[type="number"].drug-quantity-input { width: 55px; margin-right: 3px; }
-    .prescription-item-row .drug-unit { font-size: 0.85em; color: var(--text-color-secondary); white-space: nowrap; padding-left: 2px; line-height: 31px; }
-    .prescription-item-row .stock-warning { display: block; font-size: 0.75em; color: red; margin-top: 1px; line-height: 1; position: absolute; bottom: -2px; left: 0; width: 100%; }
+    /* ========== 处方和处置项目 Flexbox 布局 (根据用户提供的最终代码) ========== */
+    .prescription-item-row,
+    .disposal-item-row {
+        display: flex;
+        flex-wrap: nowrap; /* 不换行 */
+        gap: 12px; /* 统一间距 */
+        align-items: center; /* 垂直居中对齐所有元素 */
+        border-bottom: 1px dashed var(--border-color-light);
+        padding-bottom: 15px;
+        margin-bottom: 15px;
+    }
+    .prescription-item-row:last-child,
+    .disposal-item-row:last-child {
+        border-bottom: none;
+    }
+    .prescription-item-row .form-group,
+    .disposal-item-row .form-group {
+        margin-bottom: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .prescription-item-row .form-group label,
+    .disposal-item-row .form-group label {
+        margin-bottom: 4px;
+        font-size: 0.8em;
+        color: var(--text-color-secondary);
+        white-space: nowrap;
+    }
+    
+    /* --- 定义各列的伸缩规则 (处方) --- */
+    .prescription-item-row .drug-select-group { flex: 3 1 220px; min-width: 200px; }
+    .prescription-item-row .drug-quantity-group { flex: 0 1 120px; min-width: 110px; }
+    .prescription-item-row .drug-dosage-group { flex: 1 1 100px; min-width: 90px; }
+    .prescription-item-row .drug-frequency-group { flex: 1 1 100px; min-width: 90px; }
+    .prescription-item-row .drug-route-group { flex: 1 1 100px; min-width: 90px; }
+    .prescription-item-row .drug-notes-group { flex: 2 1 150px; min-width: 120px; }
+    
+    /* --- 定义各列的伸缩规则 (处置) --- */
+    .disposal-item-row .disposal-select-group { flex: 3 1 220px; min-width: 200px; }
+    .disposal-item-row .disposal-quantity-group { flex: 0 1 120px; min-width: 110px; }
+    .disposal-item-row .disposal-notes-group { flex: 2 1 292px; min-width: 120px; } /* 调整以匹配布局 */
+
+    /* --- 统一动作按钮组 --- */
+    .prescription-item-row .drug-action-group,
+    .disposal-item-row .disposal-action-group {
+        flex: 0 0 40px;
+        padding-top: 18px; /* 微调删除按钮位置 */
+    }
+
+    /* --- 统一所有输入框和选择框的样式 --- */
+    .prescription-item-row select,
+    .prescription-item-row input[type="text"],
+    .prescription-item-row input[type="number"],
+    .disposal-item-row select,
+    .disposal-item-row input[type="text"],
+    .disposal-item-row input[type="number"] {
+        height: 34px; /* 固定高度 */
+        padding: 0.375rem 0.75rem;
+        font-size: .9rem;
+        line-height: 1.5;
+        border-radius: 0.25rem;
+        box-sizing: border-box;
+        width: 100%;
+        border: 1px solid var(--border-color-input);
+        background-color: var(--bg-color-input);
+        color: var(--text-color-primary);
+        transition: border-color .15s ease-in-out, box-shadow .15s ease-in-out;
+    }
+    .prescription-item-row .input-with-unit {
+        display: flex;
+        align-items: center;
+        height: 34px;
+    }
+    /* 修正数量输入框样式 */
+    .prescription-item-row .input-with-unit input[type="number"] {
+        width: 65px;
+        text-align: center;
+        /* 移除此处的边框，让父容器处理 */
+    }
+    .prescription-item-row .drug-unit {
+        font-size: 0.9em;
+        color: var(--text-color-secondary);
+        padding-left: 5px;
+    }
+
+    /* ========== 其他已有样式 (保持不变) ========== */
     .prescription-summary { border: 1px solid var(--border-color-input); border-radius: 5px; padding:10px; margin-bottom:15px; }
     .prescription-summary > p { margin: 5px 0; font-size: 0.95em;}
     .drug-details-list li { background-color: transparent; border:none; padding-left: 15px; font-size:0.9em; margin-bottom:3px;}
@@ -381,21 +514,53 @@ if ($auto_print_prescription_id) {
     .icd-search-results-popup li .icd-code { font-weight: bold; color: var(--link-color); margin-right: 8px; }
     .icd-search-results-popup li .icd-name { color: var(--text-color-primary); }
     .icd-search-results-popup .text-muted { padding: 10px; text-align: center; }
-
-    /* 新增：用于模拟按钮禁用效果的CSS类 */
-    .btn-disabled-visual {
-        opacity: 0.65;
-        cursor: not-allowed;
-    }
+    .btn-disabled-visual { opacity: 0.65; cursor: not-allowed; }
+    .toast-container { position: fixed; top: 20px; right: 20px; z-index: 1050; }
+    .toast { display: flex; align-items: center; min-width: 250px; max-width: 350px; margin-bottom: 10px; background-color: #fff; color: #333; border: 1px solid #ddd; border-radius: 4px; box-shadow: 0 2px 10px rgba(0,0,0,0.1); padding: 10px 15px; opacity: 0; transform: translateX(100%); transition: all 0.4s ease-in-out; }
+    .toast.show { opacity: 1; transform: translateX(0); }
+    .toast.toast-success { background-color: #d4edda; color: #155724; border-color: #c3e6cb;}
+    .toast.toast-error { background-color: #f8d7da; color: #721c24; border-color: #f5c6cb;}
+    .toast.toast-info { background-color: #cce5ff; color: #004085; border-color: #b8daff;}
+    html[data-theme='dark'] .toast { background-color: #444; color: #eee; border-color: #555; }
+    html[data-theme='dark'] .toast.toast-success { background-color: #2a4b31; color: #c3e6cb; border-color: #3e6a47; }
+    html[data-theme='dark'] .toast.toast-error { background-color: #5a2c30; color: #f5c6cb; border-color: #843534; }
+    html[data-theme='dark'] .toast.toast-info { background-color: #203e5f; color: #b8daff; border-color: #385d8a; }
 </style>
 <script>
-    // 全局变量定义（保持不变）
+    // 全局变量定义
     const icdCodesData = <?php echo $js_icd_codes_list; ?>;
     let prescriptionItemIndex = 0; 
     let disposalItemIndex = 0; 
     let icdCodeHasBeenSelected = <?php echo !empty($preliminary_diagnosis_icd_code_val) ? 'true' : 'false'; ?>;
 
-    // 开立项目表单的显示/隐藏逻辑（保持不变）
+    /**
+     * 新增：显示全局Toast提示
+     * @param {string} message - 提示信息
+     * @param {string} type - 提示类型 ('success', 'error', 'info')
+     * @param {number} duration - 显示时长 (毫秒)
+     */
+    function showToast(message, type = 'info', duration = 4000) {
+        const container = document.getElementById('toast-container');
+        if (!container) return;
+
+        const toast = document.createElement('div');
+        toast.className = `toast toast-${type}`;
+        toast.textContent = message;
+
+        container.appendChild(toast);
+
+        // 动画显示
+        setTimeout(() => toast.classList.add('show'), 10);
+
+        // 自动隐藏
+        setTimeout(() => {
+            toast.classList.remove('show');
+            // 在动画结束后从DOM中移除
+            toast.addEventListener('transitionend', () => toast.remove());
+        }, duration);
+    }
+    
+    // 开立项目表单的显示/隐藏逻辑
     function toggleOrderForm(formId) {
         const forms = ['labOrderForm', 'imagingOrderForm', 'prescriptionOrderForm', 'disposalOrderForm']; 
         forms.forEach(id => {
@@ -410,52 +575,225 @@ if ($auto_print_prescription_id) {
         });
     }
     
-    // 处方和处置项目动态增删改的函数保持不变
+    // ================= 处方逻辑 =================
+
+    /**
+     * 优化：切换处方行内相关输入框的可用状态
+     * @param {HTMLElement} row - 处方行的DOM元素
+     * @param {boolean} enabled - 是否启用
+     */
+    function togglePrescriptionRowInputs(row, enabled) {
+        const inputs = row.querySelectorAll('.drug-quantity-input, .drug-dosage-input, .drug-frequency-input, .drug-route-input, .drug-notes-input');
+        inputs.forEach(input => {
+            input.disabled = !enabled;
+            if (!enabled) {
+                input.value = (input.classList.contains('drug-quantity-input')) ? '1' : '';
+            }
+        });
+        // 更新单位显示
+        const unitSpan = row.querySelector('.drug-unit');
+        if (unitSpan && !enabled) {
+            unitSpan.textContent = '';
+        }
+    }
+
+    /**
+     * 优化：检查所有处方行的状态，并更新提交按钮和整体备注的可用性
+     */
+    function updateOverallPrescriptionState() {
+        const submitButton = document.getElementById('submitPrescriptionBtn');
+        const mainNotes = document.getElementById('prescription_main_notes');
+        if (!submitButton || !mainNotes) return;
+
+        const allRows = document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row');
+        let isAnyDrugValid = false; // 是否至少有一个有效的药品行
+        let isAllStockSufficient = true; // 是否所有药品的库存都充足
+
+        allRows.forEach(row => {
+            const drugSelect = row.querySelector('.drug-select-input');
+            if (drugSelect && drugSelect.value !== "") {
+                isAnyDrugValid = true; // 只要有一个选择了药品，就认为处方有效
+                
+                // 检查库存
+                const quantityInput = row.querySelector('.drug-quantity-input');
+                const selectedOption = drugSelect.options[drugSelect.selectedIndex];
+                const stock = parseInt(selectedOption.dataset.stock || '0');
+                const quantity = parseInt(quantityInput.value) || 0;
+                if (quantity > stock) {
+                    isAllStockSufficient = false;
+                }
+            }
+        });
+
+        // 根据检查结果更新UI
+        submitButton.disabled = !isAnyDrugValid || !isAllStockSufficient;
+        mainNotes.disabled = !isAnyDrugValid;
+    }
+    
+    /**
+     * 优化：当选择药品后，更新行内信息并检查库存
+     * @param {Event} event - change事件对象
+     */
+    function handleDrugSelectChange(event) {
+        const selectElement = event.target;
+        const row = selectElement.closest('.prescription-item-row');
+        const selectedOption = selectElement.options[selectElement.selectedIndex];
+        
+        if (selectedOption && selectedOption.value !== "") {
+            // 启用相关输入框
+            togglePrescriptionRowInputs(row, true);
+            
+            // 填充默认信息
+            row.querySelector('.drug-unit').textContent = selectedOption.dataset.unit || '';
+            row.querySelector('.drug-frequency-input').value = selectedOption.dataset.frequency_default || '';
+            row.querySelector('.drug-route-input').value = selectedOption.dataset.route_default || '';
+            
+            // 检查库存
+            checkStock(row);
+        } else {
+            // 如果取消选择，禁用输入框并清空
+            togglePrescriptionRowInputs(row, false);
+        }
+        updateOverallPrescriptionState();
+    }
+
+    /**
+     * 优化：检查单个药品的库存
+     * @param {HTMLElement} row - 处方行的DOM元素
+     */
+    function checkStock(row) {
+        const drugSelect = row.querySelector('.drug-select-input');
+        const quantityInput = row.querySelector('.drug-quantity-input');
+        const selectedOption = drugSelect.options[drugSelect.selectedIndex];
+
+        if (selectedOption && selectedOption.value !== "") {
+            const stock = parseInt(selectedOption.dataset.stock || '0');
+            const quantity = parseInt(quantityInput.value);
+            const drugName = selectedOption.text.split('(')[0].trim();
+
+            if (quantity > stock) {
+                showToast(`"${drugName}" 库存不足 (仅剩 ${stock})`, 'error');
+            }
+        }
+        updateOverallPrescriptionState();
+    }
+
+    /**
+     * 优化：添加一个新的处方药品行
+     */
     function addPrescriptionItem() {
         prescriptionItemIndex++;
         const container = document.getElementById('prescriptionItemsContainer');
-        const newItemRow = document.createElement('div');
-        newItemRow.classList.add('prescription-item-row');
-        let drugOptionsHTML = '<option value="">--选择药品--</option>';
-        <?php if(!empty($drug_options)): foreach($drug_options as $drug): ?>
-            drugOptionsHTML += `<option value="<?php echo $drug['id']; ?>" data-price="<?php echo $drug['price']; ?>" data-unit="<?php echo htmlspecialchars($drug['unit'] ?? ''); ?>" data-strength="<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>" data-dosage_form_default="<?php echo htmlspecialchars($drug['dosage_form'] ?? ''); ?>" data-route_default="<?php echo htmlspecialchars($drug['route_of_administration'] ?? ''); ?>" data-frequency_default="<?php echo htmlspecialchars($drug['frequency'] ?? ''); ?>" data-stock="<?php echo htmlspecialchars($drug['stock'] ?? 0); ?>"><?php echo htmlspecialchars($drug['name']); ?> (<?php echo htmlspecialchars($drug['strength'] ?? ''); ?>) - 库存:<?php echo htmlspecialchars($drug['stock'] ?? 0);?></option>`;
-        <?php endforeach; endif; ?>
-        newItemRow.innerHTML = `
-            <div class="form-group drug-select-group"> <label>药品名称:</label> <select name="prescription_items[${prescriptionItemIndex}][drug_id]" class="drug-select-input form-control-sm" onchange="updateDrugInfo(this, ${prescriptionItemIndex})"> ${drugOptionsHTML} </select> </div>
-            <div class="form-group drug-quantity-group"><label>数量:</label><div class="input-with-unit"><input type="number" name="prescription_items[${prescriptionItemIndex}][quantity]" min="1" value="1" class="form-control-sm drug-quantity-input" data-row-index="${prescriptionItemIndex}" oninput="checkStock(this, ${prescriptionItemIndex})"> <span class="drug-unit" id="drug-unit-${prescriptionItemIndex}"></span></div><span class="stock-warning" id="stock-warning-${prescriptionItemIndex}"></span></div>
-            <div class="form-group drug-dosage-group"><label>单次剂量:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][dosage]" placeholder="如: 1片" class="form-control-sm drug-dosage-input"></div>
-            <div class="form-group drug-frequency-group"><label>频次:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][frequency]" placeholder="如: Tid" class="form-control-sm drug-frequency-input"></div>
-            <div class="form-group drug-route-group"><label>途径:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][route]" placeholder="如: 口服" class="form-control-sm drug-route-input"></div>
-            <div class="form-group drug-notes-group"><label>备注:</label><input type="text" name="prescription_items[${prescriptionItemIndex}][notes]" class="form-control-sm"></div>
-            <div class="form-group drug-action-group"><button type="button" class="btn btn-danger btn-xs remove-prescription-item" onclick="removePrescriptionItem(this)">&times;</button></div>
-        `;
-        container.appendChild(newItemRow);
+        const newRow = container.querySelector('.prescription-item-row').cloneNode(true);
+        
+        // 重置新行的ID和name
+        newRow.querySelectorAll('[name]').forEach(el => {
+            el.name = el.name.replace(/\[\d+\]/, `[${prescriptionItemIndex}]`);
+        });
+        // 清空并禁用输入
+        newRow.querySelector('.drug-select-input').value = '';
+        togglePrescriptionRowInputs(newRow, false);
+
+        // 显示移除按钮
+        const removeBtn = newRow.querySelector('.remove-prescription-item');
+        removeBtn.style.display = 'inline-block';
+        
+        container.appendChild(newRow);
+        updateOverallPrescriptionState();
     }
-    function removePrescriptionItem(button) { const itemRow = button.closest('.prescription-item-row'); if (document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row').length > 1) { if (itemRow) { itemRow.remove(); } } else { const select = itemRow.querySelector('.drug-select-input'); const quantity = itemRow.querySelector('.drug-quantity-input'); const dosage = itemRow.querySelector('.drug-dosage-input'); const frequency = itemRow.querySelector('.drug-frequency-input'); const route = itemRow.querySelector('.drug-route-input'); const notes = itemRow.querySelector('input[name*="[notes]"]'); if(select) select.value = ""; if(quantity) quantity.value = "1"; if(dosage) dosage.value = ""; if(frequency) frequency.value = ""; if(route) route.value = ""; if(notes) notes.value = ""; } checkAllStocksAndUpdateSubmitButton(); }
-    function updateDrugInfo(selectElement, rowIndex) { const selectedOption = selectElement.options[selectElement.selectedIndex]; const row = selectElement.closest('.prescription-item-row'); const unitSpan = row.querySelector(`#drug-unit-${rowIndex}`); const dosageInput = row.querySelector('.drug-dosage-input'); const frequencyInput = row.querySelector('.drug-frequency-input'); const routeInput = row.querySelector('.drug-route-input'); const quantityInput = row.querySelector('.drug-quantity-input'); if (unitSpan && selectedOption && selectedOption.value !== "") { unitSpan.textContent = selectedOption.dataset.unit || ''; if(dosageInput) dosageInput.value = ''; if(frequencyInput) frequencyInput.value = selectedOption.dataset.frequency_default || ''; if(routeInput) routeInput.value = selectedOption.dataset.route_default || ''; checkStock(quantityInput, rowIndex); } else if (unitSpan) { unitSpan.textContent = ''; if(dosageInput) dosageInput.value = ''; if(frequencyInput) frequencyInput.value = ''; if(routeInput) routeInput.value = ''; const stockWarningSpan = row.querySelector(`#stock-warning-${rowIndex}`); if(stockWarningSpan) stockWarningSpan.textContent = ''; checkAllStocksAndUpdateSubmitButton(); } }
-    function checkStock(quantityInput, rowIndex) { const row = quantityInput.closest('.prescription-item-row'); const drugSelect = row.querySelector('.drug-select-input'); const selectedOption = drugSelect.options[drugSelect.selectedIndex]; const stockWarningSpan = row.querySelector(`#stock-warning-${rowIndex}`); if (selectedOption && selectedOption.value !== "" && stockWarningSpan) { const stock = parseInt(selectedOption.dataset.stock || '0'); const quantity = parseInt(quantityInput.value); if (quantity > stock) { stockWarningSpan.textContent = `库存不足 (仅剩 ${stock})`; } else { stockWarningSpan.textContent = ''; } } else if (stockWarningSpan) { stockWarningSpan.textContent = ''; } checkAllStocksAndUpdateSubmitButton(); }
-    function checkAllStocksAndUpdateSubmitButton() { const submitButton = document.getElementById('submitPrescriptionBtn'); if (!submitButton) return; let allItemsStockSufficient = true; const allDrugRows = document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row'); if (allDrugRows.length === 0) { allItemsStockSufficient = false; } else { allDrugRows.forEach(row => { const drugSelect = row.querySelector('.drug-select-input'); const quantityInput = row.querySelector('.drug-quantity-input'); const selectedOption = drugSelect.options[drugSelect.selectedIndex]; if (!selectedOption || selectedOption.value === "") { allItemsStockSufficient = false; return; } if (!quantityInput || parseInt(quantityInput.value) <=0 ) { allItemsStockSufficient = false; return; } const stock = parseInt(selectedOption.dataset.stock || '0'); const quantity = parseInt(quantityInput.value); if (quantity > stock) { allItemsStockSufficient = false; } }); } submitButton.disabled = !allItemsStockSufficient; }
+
+    /**
+     * 优化：移除一个处方药品行
+     * @param {Event} event - click事件对象
+     */
+    function removePrescriptionItem(event) {
+        const button = event.target;
+        const itemRow = button.closest('.prescription-item-row');
+        const container = document.getElementById('prescriptionItemsContainer');
+        
+        if (container.querySelectorAll('.prescription-item-row').length > 1) {
+            itemRow.remove();
+        } else {
+            // 如果是最后一行，则重置它而不是删除
+            itemRow.querySelector('.drug-select-input').value = '';
+            togglePrescriptionRowInputs(itemRow, false);
+        }
+        updateOverallPrescriptionState();
+    }
+
+    // ================= 处置逻辑 =================
+    
+    /**
+     * 新增：切换处置行内相关输入框的可用状态
+     * @param {HTMLElement} row - 处置行的DOM元素
+     * @param {boolean} enabled - 是否启用
+     */
+    function toggleDisposalRowInputs(row, enabled) {
+        const inputs = row.querySelectorAll('.disposal-quantity-input, .disposal-notes-input');
+        inputs.forEach(input => {
+            input.disabled = !enabled;
+            if (!enabled) {
+                input.value = (input.classList.contains('disposal-quantity-input')) ? '1' : '';
+            }
+        });
+    }
+
+    /**
+     * 新增：当选择处置项目后，更新行内信息
+     * @param {Event} event - change事件对象
+     */
+    function handleDisposalSelectChange(event) {
+        const selectElement = event.target;
+        const row = selectElement.closest('.disposal-item-row');
+        const selectedOption = selectElement.options[selectElement.selectedIndex];
+        
+        if (selectedOption && selectedOption.value !== "") {
+            toggleDisposalRowInputs(row, true);
+        } else {
+            toggleDisposalRowInputs(row, false);
+        }
+    }
+
+    /**
+     * 新增：添加一个新的处置项目行
+     */
     function addDisposalItem() {
         disposalItemIndex++;
         const container = document.getElementById('disposalItemsContainer');
-        const newItemRow = document.createElement('div');
-        newItemRow.classList.add('disposal-item-row');
-        let disposalOptionsHTML = '<option value="">--选择处置项目--</option>';
-        <?php if(!empty($disposal_items_options)): foreach($disposal_items_options as $item): ?>
-            disposalOptionsHTML += `<option value="<?php echo $item['id']; ?>" data-price="<?php echo $item['price']; ?>"><?php echo htmlspecialchars($item['name']); ?> (<?php echo number_format($item['price'], 2); ?>元)</option>`;
-        <?php endforeach; endif; ?>
-        newItemRow.innerHTML = `
-            <div class="form-group disposal-select-group"><label>处置项目:</label><select name="disposal_orders[${disposalItemIndex}][item_id]" class="disposal-select-input form-control-sm" onchange="updateDisposalItemInfo(this, ${disposalItemIndex})">${disposalOptionsHTML}</select></div>
-            <div class="form-group disposal-quantity-group"><label>数量:</label><input type="number" name="disposal_orders[${disposalItemIndex}][quantity]" value="1" min="1" class="form-control-sm disposal-quantity-input"></div>
-            <div class="form-group disposal-notes-group"><label>备注:</label><input type="text" name="disposal_orders[${disposalItemIndex}][notes]" class="form-control-sm"></div>
-            <div class="form-group disposal-action-group"><button type="button" class="btn btn-danger btn-xs remove-disposal-item" onclick="removeDisposalItem(this)">&times;</button></div>
-        `;
-        container.appendChild(newItemRow);
+        const newRow = container.querySelector('.disposal-item-row').cloneNode(true);
+        
+        newRow.querySelectorAll('[name]').forEach(el => {
+            el.name = el.name.replace(/\[\d+\]/, `[${disposalItemIndex}]`);
+        });
+        
+        newRow.querySelector('.disposal-select-input').value = '';
+        toggleDisposalRowInputs(newRow, false);
+        
+        const removeBtn = newRow.querySelector('.remove-disposal-item');
+        removeBtn.style.display = 'inline-block';
+        
+        container.appendChild(newRow);
     }
-    function removeDisposalItem(button) { const itemRow = button.closest('.disposal-item-row'); if (document.querySelectorAll('#disposalItemsContainer .disposal-item-row').length > 1) { if (itemRow) { itemRow.remove(); } } else { const select = itemRow.querySelector('.disposal-select-input'); const quantity = itemRow.querySelector('.disposal-quantity-input'); const notes = itemRow.querySelector('input[name*="[notes]"]'); if(select) select.value = ""; if(quantity) quantity.value = "1"; if(notes) notes.value = ""; } }
-    function updateDisposalItemInfo(selectElement, rowIndex) { /* Placeholder */ }
-    
-    // ICD诊断搜索相关逻辑（保持不变，但会与新逻辑交互）
+
+    /**
+     * 新增：移除一个处置项目行
+     * @param {Event} event - click事件对象
+     */
+    function removeDisposalItem(event) {
+        const button = event.target;
+        const itemRow = button.closest('.disposal-item-row');
+        const container = document.getElementById('disposalItemsContainer');
+        
+        if (container.querySelectorAll('.disposal-item-row').length > 1) {
+            itemRow.remove();
+        } else {
+            itemRow.querySelector('.disposal-select-input').value = '';
+            toggleDisposalRowInputs(itemRow, false);
+        }
+    }
+
+
+    // ================= ICD诊断搜索逻辑 (保持不变) =================
     const diagnosisNameInputEl = document.getElementById('diagnosisNameInput');
     const selectedIcdCodeDisplayEl = document.getElementById('selectedIcdCodeDisplay');
     const diagnosisIcdCodeHiddenFieldEl = document.getElementById('preliminary_diagnosis_icd_code');
@@ -483,7 +821,7 @@ if ($auto_print_prescription_id) {
                         if(diagnosisIcdCodeHiddenFieldEl) diagnosisIcdCodeHiddenFieldEl.value = this.dataset.code;
                         icdSearchResultsPopupEl.style.display = 'none';
                         icdCodeHasBeenSelected = true; 
-                        updateActionButtonsState(); // 优化点：选择ICD后，更新按钮状态
+                        updateActionButtonsState();
                     });
                     ul.appendChild(li);
                     resultsFound++;
@@ -507,7 +845,7 @@ if ($auto_print_prescription_id) {
                             if(diagnosisIcdCodeHiddenFieldEl) diagnosisIcdCodeHiddenFieldEl.value = this.dataset.code;
                             icdSearchResultsPopupEl.style.display = 'none';
                             icdCodeHasBeenSelected = true; 
-                            updateActionButtonsState(); // 优化点：选择ICD后，更新按钮状态
+                            updateActionButtonsState();
                         });
                         ul.appendChild(li);
                         resultsFound++;
@@ -520,51 +858,88 @@ if ($auto_print_prescription_id) {
         else if (searchTermLower !== '') { icdSearchResultsPopupEl.innerHTML = '<p class="text-muted" style="padding:10px;">未找到匹配的ICD编码。</p>'; icdSearchResultsPopupEl.style.display = 'block'; } 
         else { icdSearchResultsPopupEl.style.display = 'none'; }
     }
-
-    if (diagnosisNameInputEl) {
-        diagnosisNameInputEl.addEventListener('input', function() {
-            const currentValue = this.value.trim();
-            if (currentValue === '') {
-                selectedIcdCodeDisplayEl.textContent = 'ICD';
-                diagnosisIcdCodeHiddenFieldEl.value = '';
-                icdCodeHasBeenSelected = false;
-                populateIcdResults('', true);
-            } else if (!icdCodeHasBeenSelected) {
-                populateIcdResults(currentValue);
-            }
-            updateActionButtonsState(); // 优化点：诊断输入时，实时更新按钮状态
-        });
-        diagnosisNameInputEl.addEventListener('focus', function() {
-            if (this.value.trim() === '' && !icdCodeHasBeenSelected) { populateIcdResults('', true); } 
-            else if (!icdCodeHasBeenSelected) { populateIcdResults(this.value); }
-        });
-    }
-
-    document.addEventListener('click', function(event) {
-        if (icdSearchResultsPopupEl && diagnosisNameInputEl) {
-            if (!icdSearchResultsPopupEl.contains(event.target) && event.target !== diagnosisNameInputEl && !diagnosisNameInputEl.contains(event.target)) {
-                icdSearchResultsPopupEl.style.display = 'none';
-            }
-        }
-    });
     
-    // ======== 核心优化逻辑：在页面加载完成后执行 ========
+    // ================= 页面初始化和事件绑定 =================
     document.addEventListener('DOMContentLoaded', () => {
-        // --- 原有逻辑（保持不变） ---
-        const firstDrugSelect = document.querySelector('.drug-select-input');
-        if (firstDrugSelect) { 
-            updateDrugInfo(firstDrugSelect, 0);
-            if (document.querySelectorAll('#prescriptionItemsContainer .prescription-item-row').length <= 1) {
-                const firstRemoveButton = firstDrugSelect.closest('.prescription-item-row').querySelector('.remove-prescription-item');
-                if(firstRemoveButton) firstRemoveButton.style.display = 'none';
-            }
-        }
-        checkAllStocksAndUpdateSubmitButton(); 
 
-        const firstDisposalRemoveButton = document.querySelector('#disposalItemsContainer .disposal-item-row .remove-disposal-item');
-        if (firstDisposalRemoveButton && document.querySelectorAll('#disposalItemsContainer .disposal-item-row').length <= 1) {
-            firstDisposalRemoveButton.style.display = 'none';
+        // --- 处方和处置的事件委托绑定 ---
+        const prescriptionContainer = document.getElementById('prescriptionItemsContainer');
+        if(prescriptionContainer) {
+            prescriptionContainer.addEventListener('change', function(event) {
+                if (event.target.classList.contains('drug-select-input')) {
+                    handleDrugSelectChange(event);
+                }
+            });
+            prescriptionContainer.addEventListener('input', function(event) {
+                if (event.target.classList.contains('drug-quantity-input')) {
+                    checkStock(event.target.closest('.prescription-item-row'));
+                }
+            });
+            prescriptionContainer.addEventListener('click', function(event) {
+                if (event.target.classList.contains('remove-prescription-item')) {
+                    removePrescriptionItem(event);
+                }
+            });
         }
+        
+        const disposalContainer = document.getElementById('disposalItemsContainer');
+        if(disposalContainer) {
+            disposalContainer.addEventListener('change', function(event) {
+                if (event.target.classList.contains('disposal-select-input')) {
+                    handleDisposalSelectChange(event);
+                }
+            });
+            disposalContainer.addEventListener('click', function(event) {
+                if (event.target.classList.contains('remove-disposal-item')) {
+                    removeDisposalItem(event);
+                }
+            });
+        }
+        
+        // --- 初始化第一个处方和处置行的按钮状态 ---
+        const firstPrescriptionRow = document.querySelector('#prescriptionItemsContainer .prescription-item-row');
+        if (firstPrescriptionRow) {
+            const firstRemoveBtn = firstPrescriptionRow.querySelector('.remove-prescription-item');
+            if (firstRemoveBtn) firstRemoveBtn.style.display = 'none';
+            // 确保初始状态是禁用的
+            togglePrescriptionRowInputs(firstPrescriptionRow, false);
+        }
+        updateOverallPrescriptionState();
+
+        const firstDisposalRow = document.querySelector('#disposalItemsContainer .disposal-item-row');
+        if(firstDisposalRow) {
+            const firstRemoveBtn = firstDisposalRow.querySelector('.remove-disposal-item');
+            if(firstRemoveBtn) firstRemoveBtn.style.display = 'none';
+            toggleDisposalRowInputs(firstDisposalRow, false);
+        }
+        
+        // --- ICD诊断搜索事件绑定 ---
+        if (diagnosisNameInputEl) {
+            diagnosisNameInputEl.addEventListener('input', function() {
+                const currentValue = this.value.trim();
+                if (currentValue === '') {
+                    selectedIcdCodeDisplayEl.textContent = 'ICD';
+                    diagnosisIcdCodeHiddenFieldEl.value = '';
+                    icdCodeHasBeenSelected = false;
+                    populateIcdResults('', true);
+                } else if (!icdCodeHasBeenSelected) {
+                    populateIcdResults(currentValue);
+                }
+                updateActionButtonsState();
+            });
+            diagnosisNameInputEl.addEventListener('focus', function() {
+                if (this.value.trim() === '' && !icdCodeHasBeenSelected) { populateIcdResults('', true); } 
+                else if (!icdCodeHasBeenSelected) { populateIcdResults(this.value); }
+            });
+        }
+        document.addEventListener('click', function(event) {
+            if (icdSearchResultsPopupEl && diagnosisNameInputEl) {
+                if (!icdSearchResultsPopupEl.contains(event.target) && event.target !== diagnosisNameInputEl && !diagnosisNameInputEl.contains(event.target)) {
+                    icdSearchResultsPopupEl.style.display = 'none';
+                }
+            }
+        });
+
         if (diagnosisIcdCodeHiddenFieldEl && diagnosisIcdCodeHiddenFieldEl.value) {
             icdCodeHasBeenSelected = true; 
             if (selectedIcdCodeDisplayEl) { selectedIcdCodeDisplayEl.textContent = diagnosisIcdCodeHiddenFieldEl.value; }
@@ -574,114 +949,78 @@ if ($auto_print_prescription_id) {
         } else {
             if(selectedIcdCodeDisplayEl) selectedIcdCodeDisplayEl.textContent = 'ICD';
         }
+
+        // --- 自动打印逻辑 ---
         const autoPrintPrescriptionId = <?php echo json_encode($auto_print_prescription_id); ?>;
         if (autoPrintPrescriptionId) {
-            console.log('Attempting to auto-print prescription for ID:', autoPrintPrescriptionId);
+            console.log('正在尝试自动打印处方 ID:', autoPrintPrescriptionId);
             const printUrl = `<?php echo APP_BASE_URL; ?>print_handler.php?type=prescription&id=${autoPrintPrescriptionId}`;
             setTimeout(() => {
                 const printWindow = window.open(printUrl, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
                 if (!printWindow) {
-                    alert('无法打开打印窗口，请检查浏览器是否阻止了弹出窗口。您可以稍后在已开具项目列表中补打。');
+                    showToast('无法打开打印窗口，请检查浏览器是否阻止了弹出窗口。', 'error');
                 }
             }, 500);
         }
 
-        // --- 新增：病历必填项校验与操作按钮控制 ---
-
-        // 1. 定义需要校验的必填项ID和需要控制的操作按钮ID
+        // --- 病历必填项校验与操作按钮控制 ---
         const requiredFieldIds = ['chief_complaint', 'history_present_illness', 'diagnosisNameInput'];
-        const actionButtonIds = [
-            'btnOpenLabOrder', 
-            'btnOpenImagingOrder', 
-            'btnOpenPrescription', 
-            'btnOpenDisposal', 
-            'btnPrintMedicalRecord'
-        ];
-
-        // 2. 获取所有相关的DOM元素
+        const actionButtonIds = ['btnOpenLabOrder', 'btnOpenImagingOrder', 'btnOpenPrescription', 'btnOpenDisposal', 'btnPrintMedicalRecord'];
         const requiredFields = requiredFieldIds.map(id => document.getElementById(id)).filter(el => el !== null);
         const actionButtons = actionButtonIds.map(id => document.getElementById(id)).filter(el => el !== null);
         const icdCodeField = document.getElementById('preliminary_diagnosis_icd_code');
 
-        /**
-         * 核心校验函数：检查所有必填项是否已填写
-         * @returns {{isValid: boolean, firstInvalidField: HTMLElement|null}} 包含校验结果和第一个未通过校验字段的对象
-         */
         function validateRequiredFields() {
             let firstInvalidField = null;
-
-            // 依次检查每个必填输入框
             for (const field of requiredFields) {
                 if (field.value.trim() === '') {
                     firstInvalidField = field;
                     break; 
                 }
             }
-            
-            // 特别检查诊断ICD编码是否已选择
             if (!firstInvalidField && (!icdCodeField || icdCodeField.value.trim() === '')) {
-                // 如果其他都填了，但ICD编码为空，则问题出在诊断输入框
                 firstInvalidField = document.getElementById('diagnosisNameInput');
             }
-
-            return {
-                isValid: firstInvalidField === null,
-                firstInvalidField: firstInvalidField
-            };
+            return { isValid: firstInvalidField === null, firstInvalidField: firstInvalidField };
         }
 
-        /**
-         * 更新操作按钮状态的函数：根据校验结果，切换按钮的视觉样式（可用/不可用）
-         */
         function updateActionButtonsState() {
             const { isValid } = validateRequiredFields();
             const disabledClass = 'btn-disabled-visual';
-
             actionButtons.forEach(button => {
                 if (isValid) {
                     button.classList.remove(disabledClass);
-                    button.title = ''; // 移除提示
+                    button.title = ''; 
                 } else {
                     button.classList.add(disabledClass);
-                    button.title = '请先完善主诉、现病史和诊断信息'; // 添加鼠标悬浮提示
+                    button.title = '请先完善主诉、现病史和诊断信息';
                 }
             });
         }
 
-        /**
-         * 为单个操作按钮设置点击事件处理
-         * @param {string} buttonId - 按钮的HTML ID
-         * @param {function} actionCallback - 当校验通过时要执行的回调函数
-         */
         function setupActionButton(buttonId, actionCallback) {
             const button = document.getElementById(buttonId);
             if (button) {
                 button.addEventListener('click', (event) => {
                     const { isValid, firstInvalidField } = validateRequiredFields();
                     if (isValid) {
-                        actionCallback(); // 校验通过，执行按钮的原始功能
+                        actionCallback(); 
                     } else {
-                        event.preventDefault(); // 阻止任何默认事件
-                        firstInvalidField.focus(); // 聚焦到第一个未填写的输入框
-
-                        // 添加短暂的视觉提示，告知用户需要在此处输入
+                        event.preventDefault(); 
+                        firstInvalidField.focus();
                         const originalBoxShadow = firstInvalidField.style.boxShadow;
                         firstInvalidField.style.transition = 'box-shadow 0.3s ease-in-out';
                         firstInvalidField.style.boxShadow = '0 0 5px rgba(255, 0, 0, 0.7)';
-                        setTimeout(() => {
-                            firstInvalidField.style.boxShadow = originalBoxShadow;
-                        }, 2000);
+                        setTimeout(() => { firstInvalidField.style.boxShadow = originalBoxShadow; }, 2000);
                     }
                 });
             }
         }
 
-        // 4. 为所有必填项输入框添加事件监听，以便在用户输入时实时更新按钮状态
         requiredFields.forEach(field => {
             field.addEventListener('input', updateActionButtonsState);
         });
 
-        // 5. 为所有需要校验的操作按钮绑定上面定义的处理逻辑
         setupActionButton('btnOpenLabOrder', () => toggleOrderForm('labOrderForm'));
         setupActionButton('btnOpenImagingOrder', () => toggleOrderForm('imagingOrderForm'));
         setupActionButton('btnOpenPrescription', () => toggleOrderForm('prescriptionOrderForm'));
@@ -690,9 +1029,6 @@ if ($auto_print_prescription_id) {
             window.open('<?php echo APP_BASE_URL; ?>print_handler.php?type=medical_record&appointment_id=<?php echo $appointment_id_val; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
         });
 
-        // 6. 页面加载时，立即执行一次状态更新，以设置按钮的初始状态
-        updateActionButtonsState();
-
-        // --- 结束：新增逻辑 ---
+        updateActionButtonsState(); // 页面加载时，立即执行一次状态更新
     });
 </script>
