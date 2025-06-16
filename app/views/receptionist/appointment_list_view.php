@@ -95,10 +95,10 @@ $gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
                             <td><span class="payment-status-<?php echo htmlspecialchars($appt['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$appt['payment_status']] ?? $appt['payment_status']); ?></span></td>
                             <td class="actions-cell">
                                 <?php if ($appt['payment_status'] === 'paid'): // 只有已支付的才允许补打 ?>
-                                    <a href="<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=<?php echo $appt['id']; ?>" 
-                                       target="_blank" 
-                                       class="btn btn-xs btn-outline-info" 
-                                       title="补打挂号凭条">补打凭条</a>
+<a href="#" 
+   onclick="window.open('<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=<?php echo $appt['id']; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes'); return false;"
+   class="btn btn-xs btn-outline-info" 
+   title="补打挂号凭条">补打凭条</a>
                                 <?php endif; ?>
 
                                 <?php if ($appt['status'] === 'pending_payment' && $appt['payment_status'] === 'pending'): ?>
