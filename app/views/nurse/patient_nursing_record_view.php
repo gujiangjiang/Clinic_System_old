@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/views/nurse/patient_nursing_record_view.php
-// 描述: 患者护理记录页面 (版本4 - 显示患者唯一ID)
+// 描述: 患者护理记录页面 (版本5 - 优化时间选择框样式)
 
 // 由 NurseController 中的 nurse_patient_record_page 函数加载
 // 控制器应传递:
@@ -116,7 +116,7 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
             <h5 style="margin-top:10px;">处方信息:</h5>
             <?php foreach($ordered_prescriptions as $prescription): ?>
                 <div class="prescription-summary-nurse">
-                    <p><strong>处方号 #<?php echo htmlspecialchars($prescription['prescription_no'] ?? ('#' . $prescription['id'])); ?></strong> - 状态: <?php echo htmlspecialchars($status_map_nurse[$prescription['status']] ?? $prescription['status']); ?> (支付: <?php echo htmlspecialchars($payment_status_map_nurse[$prescription['payment_status']] ?? $prescription['payment_status']); ?>)</p>
+                    <p><strong>处方号 <?php echo htmlspecialchars($prescription['prescription_no'] ?? ('#' . $prescription['id'])); ?></strong> - 状态: <?php echo htmlspecialchars($status_map_nurse[$prescription['status']] ?? $prescription['status']); ?> (支付: <?php echo htmlspecialchars($payment_status_map_nurse[$prescription['payment_status']] ?? $prescription['payment_status']); ?>)</p>
                     <ul class="drug-details-list-nurse">
                         <?php foreach($prescription['details'] as $detail): ?>
                             <li><?php echo htmlspecialchars($detail['drug_name_at_order']); ?> (<?php echo htmlspecialchars($detail['strength_at_order']); ?>) x <?php echo htmlspecialchars($detail['quantity']); ?><?php echo htmlspecialchars($detail['unit_at_order']); ?> - 用法: <?php echo htmlspecialchars($detail['dosage'] ?? ''); ?> <?php echo htmlspecialchars($detail['frequency'] ?? ''); ?> <?php echo htmlspecialchars($detail['route'] ?? ''); ?></li>
@@ -153,6 +153,56 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
     
     </div>
 <style>
+    /* ========== 样式优化开始 ========== */
+    /*
+     * 目标: 统一 '记录时间' (datetime-local) 输入框的样式，使其与其他输入框外观一致，同时保持动态宽度并显示日历图标。
+     * 方法: 在此文件内添加特定CSS规则，覆盖浏览器默认样式，并应用项目通用样式。
+     * 这样做可以避免修改全局CSS文件，严格遵循用户的修改范围要求。
+    */
+    
+    /* 1. 为 datetime-local 输入框应用统一样式 */
+    .form-group input[type="datetime-local"].form-control {
+        /*
+         * 关键改动 (1): 确保输入框宽度能动态适应其容器，与其他输入框保持一致。
+         */
+        width: 100%;
+        box-sizing: border-box; /* 确保 padding 和 border 不会影响总宽度 */
+
+        /*
+         * 关键改动 (2): 不再使用 'appearance: none'。
+         * 这可以使浏览器默认的日历图标重新显示。
+         * 同时，我们依然强制应用自定义样式以确保外观统一。
+         */
+
+        /* 从 style.css 复制通用输入框的核心样式以确保视觉统一 */
+        padding: 0.625rem 0.75rem; /* 内边距 */
+        font-size: 0.95em;         /* 字体大小 */
+        line-height: 1.5;          /* 行高 */
+        height: calc(1.5em + 1.25rem + 2px); /* 与其他输入框统一高度 */
+        background-color: var(--bg-color-input); /* 背景色 */
+        border: 1px solid var(--border-color-input); /* 边框 */
+        border-radius: 0.25rem;    /* 圆角 */
+        color: var(--text-color-primary);      /* 文字颜色 */
+        font-family: inherit;      /* 继承字体 */
+    }
+
+    /*
+     * 关键改动 (3): 之前隐藏日历图标的规则已被删除。
+     * .form-group input[type="datetime-local"].form-control::-webkit-calendar-picker-indicator {
+     * display: none; 
+     * }
+     * 以上代码块已被删除，以满足显示图标的需求。
+    */
+    
+    /* 2. 确保聚焦时的效果 (边框和阴影) 与其他输入框保持一致 */
+    .form-group input[type="datetime-local"].form-control:focus {
+        border-color: var(--border-color-input-focus);
+        outline: 0;
+        box-shadow: 0 0 0 .2rem var(--shadow-color-input-focus);
+    }
+    /* ========== 样式优化结束 ========== */
+
+
     .patient-info-bar-nurse { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 10px; background-color: var(--bg-color-table-row-even); border-radius: 6px; margin-bottom: 20px; font-size: 0.9em; }
     .patient-info-bar-nurse .info-item { margin-right: 15px; }
     .form-grid-col-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 15px; }
