@@ -57,7 +57,7 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
 
     <?php if ($appointment_id_for_vitals): ?>
     <fieldset class="form-fieldset">
-        <legend>记录新生命体征 (本次就诊: #<?php echo $appointment_id_for_vitals; ?>)</legend>
+        <legend>记录新生命体征 (本次就诊：<?php echo htmlspecialchars($current_appointment_details['department_name'] ?? 'N/A'); ?> <?php echo htmlspecialchars($current_appointment_details['full_outpatient_id'] ?? 'N/A'); ?>)</legend>
         <form action="<?php echo APP_BASE_URL; ?>index.php?page=nurse_save_vital_signs_action" method="POST" class="form-styled">
             <input type="hidden" name="patient_id" value="<?php echo $patient_id_val; ?>">
             <input type="hidden" name="appointment_id" value="<?php echo $appointment_id_for_vitals; ?>">
