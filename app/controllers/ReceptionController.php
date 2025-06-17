@@ -353,17 +353,32 @@ function reception_process_registration(PDO $pdo): void {
 
 /**
  * 确认患者的初始挂号费已缴费。
+ * [已修改] 现在会在消息中显示更友好的“门诊号”，而不是内部使用的“挂号单ID”。
  * @param PDO $pdo PDO数据库连接对象。
  */
 function reception_confirm_payment(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_for_payment'])) {
         $appointment_id = (int)$_POST['appointment_id_for_payment'];
+        
+        // 为了在消息中显示门诊号，在操作前先获取挂号详情
+        // 这里假设存在一个可以根据ID获取挂号详情的函数，例如 getAppointmentDetailsByIdWithPatient
+        $appointment_details = null;
+        // 检查函数是否存在，以确保代码健壮性
+        if (function_exists('getAppointmentDetailsByIdWithPatient')) {
+             $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
+        }
+        // 如果成功获取到详情，则使用门诊号作为显示标识；否则，回退到显示原始ID
+        $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
+
+        // 调用模型函数确认支付
         if (function_exists('confirmAppointmentPayment') && confirmAppointmentPayment($pdo, $appointment_id)) {
-            $_SESSION['appointment_success_message'] = "挂号单 (ID: " . htmlspecialchars($appointment_id) . ") 缴费已确认！患者可以就诊。";
+            // 使用获取到的门诊号来构造成功消息，对用户更友好
+            $_SESSION['appointment_success_message'] = "门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。";
             unset($_SESSION['appointment_for_payment_confirmation']); 
             $_SESSION['auto_print_receipt_id'] = $appointment_id; // 设置会话变量以触发打印
         } else {
-            $_SESSION['appointment_error_message'] = "确认缴费失败。可能已缴费或预约不存在。";
+            // 失败消息中同样使用门诊号，方便定位问题
+            $_SESSION['appointment_error_message'] = "确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。";
         }
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
@@ -392,15 +407,29 @@ function reception_appointment_list(PDO $pdo): void {
 
 /**
  * 处理取消挂号的请求。
+ * [已修改] 现在会在消息中显示更友好的“门诊号”，而不是内部使用的“挂号预约ID”。
  * @param PDO $pdo PDO数据库连接对象。
  */
 function reception_cancel_appointment_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_to_cancel'])) {
         $appointment_id = (int)$_POST['appointment_id_to_cancel'];
+
+        // 在执行取消操作之前，先获取挂号详情，以便在消息中使用门诊号
+        // 这样做可以确保即使记录状态被改变，我们依然能向用户展示准确的信息
+        $appointment_details = null;
+        if (function_exists('getAppointmentDetailsByIdWithPatient')) {
+             $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
+        }
+        // 如果成功获取到详情，则使用门诊号；否则，回退显示原始ID
+        $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
+
+        // 调用模型函数执行取消操作
         if (function_exists('cancelAppointment') && cancelAppointment($pdo, $appointment_id)) {
-            $_SESSION['success_message'] = "挂号预约 ID " . htmlspecialchars($appointment_id) . " 已成功取消。";
+            // 使用门诊号来显示成功消息
+            $_SESSION['success_message'] = "门诊号为 " . $display_identifier . " 的挂号已成功取消。";
         } else {
-            $_SESSION['error_message'] = "取消挂号失败。可能该预约状态不允许取消，或预约不存在。";
+            // 失败消息中也使用门诊号
+            $_SESSION['error_message'] = "取消门诊号为 " . $display_identifier . " 的挂号失败。可能该预约状态不允许取消，或预约不存在。";
         }
     }
     // 重定向回挂号列表，并尝试保留之前的搜索条件
@@ -412,22 +441,37 @@ function reception_cancel_appointment_action(PDO $pdo): void {
 
 /**
  * 处理退费请求。
+ * [已修改] 现在会在消息中显示更友好的“门诊号”，而不是内部ID。
  * @param PDO $pdo PDO数据库连接对象。
  */
 function reception_process_refund_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_for_refund'])) {
         $appointment_id = (int)$_POST['appointment_id_for_refund'];
         $operator_id = get_current_user_id(); // 获取当前操作员ID
+
         if ($operator_id === null) {
             $_SESSION['error_message'] = "无法确定操作员身份，退费失败。";
         } else {
+            // 在执行退费操作前，先获取挂号详情，以便在消息中使用门诊号
+            $appointment_details = null;
+            if (function_exists('getAppointmentDetailsByIdWithPatient')) {
+                 $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
+            }
+            // 如果成功获取到详情，则使用门诊号作为显示标识；否则，回退到显示原始ID
+            $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
+
+            // 调用模型函数处理退费
             if (function_exists('processRefundForAppointment') && processRefundForAppointment($pdo, $appointment_id, $operator_id)) {
-                $_SESSION['success_message'] = "挂号预约 ID " . htmlspecialchars($appointment_id) . " 已成功办理退费。";
+                // 使用门诊号来构造成功消息
+                $_SESSION['success_message'] = "门诊号为 " . $display_identifier . " 的挂号已成功办理退费。";
             } else {
-                $_SESSION['error_message'] = "办理退费失败。可能该预约不符合退费条件，或操作已执行。";
+                // 失败消息中同样使用门诊号，方便用户理解和定位问题
+                $_SESSION['error_message'] = "为门诊号 " . $display_identifier . " 办理退费失败。可能该预约不符合退费条件，或操作已执行。";
             }
         }
     }
+    
+    // 重定向回挂号列表，并尝试保留之前的搜索条件
     $redirect_url = APP_BASE_URL . 'index.php?page=reception_appointments' . 
                     (isset($_POST['search_params_query']) ? '&' . http_build_query(json_decode($_POST['search_params_query'], true)) : '');
     header('Location: ' . $redirect_url);
