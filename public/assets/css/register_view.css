@@ -1,0 +1,21 @@
+.reception-content h2 { margin-bottom: 20px; }
+.form-fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
+.form-fieldset legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
+.form-inline.search-patient-form { display: flex; align-items: flex-end; gap: 10px; flex-wrap: wrap; }
+.form-inline.search-patient-form .form-group { margin-bottom: 0; flex-grow: 1; }
+.form-inline.search-patient-form input[type="text"] { min-width: 200px; max-width: 300px; }
+.form-inline.search-patient-form button { flex-shrink: 0; }
+.form-styled.patient-registration-form .form-grid-reception { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px 15px; }
+.form-styled.patient-registration-form .form-group-full-width-reception { grid-column: 1 / -1; }
+.form-styled.patient-registration-form .form-grid-reception .form-group input,
+.form-styled.patient-registration-form .form-grid-reception .form-group select { width: 100%; max-width: 100%; }
+.form-actions { text-align: center; margin-top: 20px; }
+.btn-lg { padding: 12px 25px; font-size: 1.1em; }
+.payment-confirmation-section { margin-top: 30px; background-color: var(--bg-color-table-row-even); }
+.payment-confirmation-section p { margin-bottom: 15px; }
+.validation-message { font-size: 0.8em; display: block; margin-top: 0.25rem;} 
+.validation-message.error { color: red; } 
+.validation-message.success { color: green; }
+.dob-age-group { display: flex; gap: 10px; align-items: center; }
+.dob-age-group input[type="date"] { flex-grow: 1; }
+.dob-age-group input[type="text"].form-control-age-display { flex-grow: 0; width: 70px; text-align: center; background-color: var(--bg-color-input-disabled); color: var(--text-color-input-disabled); border-color: var(--border-color-input-disabled); cursor: default; }
