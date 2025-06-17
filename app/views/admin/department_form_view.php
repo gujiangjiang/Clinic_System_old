@@ -21,10 +21,11 @@ $current_is_active = isset($form_data['is_active_submitted']) ?
                         (isset($form_data['is_active']) ? true : false) : 
                         ($is_edit_mode ? (bool)($department['is_active'] ?? true) : true);
 
-$department_types = [ 
-    'outpatient' => '门诊科室',
-    'emergency' => '急诊科室'
-];
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$department_types = StatusHelper::get_pepartment_type_map();
 
 ?>
 <div class="admin-content">

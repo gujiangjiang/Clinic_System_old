@@ -8,21 +8,14 @@
 // $pending_imaging_orders (根据当前筛选状态获取的检查单列表)
 // $current_status_filter (当前激活的筛选器键名, e.g., 'awaiting_exam', 'processing', 'completed')
 
-$status_map_display = [
-    'awaiting_exam' => '等待检查',    // 已缴费，等待影像科处理的第一步
-    'processing' => '检查中',       // 正在进行检查
-    'completed' => '已完成',       // 检查完成，报告已出
-    'cancelled' => '已取消',       // 申请被取消
-    'pending' => '待收费'         // 影像科通常不直接处理此状态
-];
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
 
-// 定义筛选器
-$status_filters_imaging = [
-    'awaiting_exam' => '等待检查',
-    'processing' => '检查中',
-    'completed' => '今日已完成' 
-];
+// 从Helper获取映射数组
+$status_map_display = StatusHelper::get_workflow_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+$status_filters_imaging = StatusHelper::get_status_filters_map('imaging');
+
 $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
 
 ?>

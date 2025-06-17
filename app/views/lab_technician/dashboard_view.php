@@ -8,23 +8,14 @@
 // $pending_lab_orders (根据当前筛选状态获取的检验单列表)
 // $current_status_filter (当前激活的筛选器键名)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
 
-$status_map_display = [
-    'awaiting_sample' => '等待采样', // 已缴费，等待检验科处理的第一步
-    'sampled' => '已采样/待检验',   // 已采样，等待开始实际检验过程
-    'processing' => '检验中',       // 正在进行检验
-    'completed' => '已完成',       // 检验完成，结果已出
-    'cancelled' => '已取消',       // 申请被取消
-    'pending' => '待收费'         // 理论上检验科不应直接看到此状态
-];
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+// 从Helper获取映射数组
+$status_map_display = StatusHelper::get_workflow_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+$status_filters_lab = StatusHelper::get_status_filters_map('lab');
 
-// 定义筛选器
-$status_filters_lab = [
-    'awaiting_sample' => '等待采样',
-    'sampled_and_processing' => '检验中', // 合并 'sampled' 和 'processing'
-    'completed' => '今日已完成' // 通常只看当天的已完成，或可加日期选择
-];
 $current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
 
 ?>

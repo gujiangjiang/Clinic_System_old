@@ -11,31 +11,20 @@
 // $ordered_lab_tests, $ordered_imaging_exams, $ordered_prescriptions, $ordered_disposal_items_for_view
 // $medical_record_for_display
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$status_map_nurse = StatusHelper::get_workflow_status_map();
+$payment_status_map_nurse = StatusHelper::get_payment_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+
 $patient_name = htmlspecialchars($patient['name'] ?? '未知患者');
 $patient_id_val = htmlspecialchars($patient['id'] ?? '');
 $patient_uid_display = htmlspecialchars($patient['patient_uid'] ?? 'N/A'); // 获取患者UID
 $appointment_id_for_vitals = htmlspecialchars($current_appointment_details['appointment_id'] ?? ($current_appointment_details['id'] ?? null)); 
 
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['gender'];
-
-// 确保 $status_map 在此视图中可用 (与医生端 consultation_view.php 一致)
-$status_map_nurse = [ 
-    'pending_payment' => '等待缴费', 'awaiting_consultation' => '等待就诊',
-    'in_consultation' => '就诊中', 'consultation_completed' => '就诊完毕',
-    'cancelled' => '已取消', 'refunded' => '已退费', 'pending' => '待处理/待收费', 
-    'awaiting_sample' => '待采样', 'sampled' => '已采样', 
-    'awaiting_exam' => '待检查', 
-    'awaiting_execution' => '待执行', 
-    'processing' => '处理中', 'completed' => '已完成',
-    'pending_pharmacy' => '待药房发药', 'dispensed' => '已发药',
-    'pending_nursing' => '待执行', 'administered' => '已执行'
-];
-$payment_status_map_nurse = [
-    'pending' => '待支付', 'paid' => '已支付',
-    'refund_requested' => '退费申请中', 'refunded' => '已退费',
-    'not_applicable' => '不适用'
-];
 
 ?>
 <div class="nurse-content patient-nursing-record-container">

@@ -2,6 +2,13 @@
 // 文件路径: app/views/print_templates/medical_record_template.php
 // 描述: 门急诊病历打印模板 (版本5 - 显示医院第二名称)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$marital_status_map = StatusHelper::get_marital_status_map();
+
+
 $appointment = $data_for_template['appointment'] ?? null;
 $medical_record = $data_for_template['medical_record'] ?? null;
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
@@ -39,14 +46,6 @@ if (!empty($appointment['date_of_birth']) && $appointment['date_of_birth'] !== '
 
 $age_display = htmlspecialchars($appointment['patient_age'] ?? '未知');
 
-// 婚姻状况中文映射
-$marital_status_map = [
-    'single' => '未婚', 
-    'married' => '已婚', 
-    'divorced' => '离异', 
-    'widowed' => '丧偶', 
-    'unknown' => '未知'
-];
 $marital_status_key = $appointment['marital_status'] ?? 'unknown'; // 从 $appointment 获取键名
 $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_key] ?? $marital_status_key);
 

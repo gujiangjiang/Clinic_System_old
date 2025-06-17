@@ -2,10 +2,12 @@
 // 文件路径: app/views/admin/departments_list_view.php
 // 描述: 显示科室列表的视图 (版本4 - 添加显示挂号费)
 
-$department_type_map = [
-    'outpatient' => '门诊',
-    'emergency' => '急诊'
-];
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$department_type_map = StatusHelper::get_pepartment_type_map();
+
 ?>
 
 <div class="admin-content">

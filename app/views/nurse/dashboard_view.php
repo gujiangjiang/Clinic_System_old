@@ -2,16 +2,16 @@
 // 文件路径: app/views/nurse/dashboard_view.php
 // 描述: 护士工作台 - 患者查询及待执行处置列表 (版本6 - 仅从待执行处置列表移除患者ID显示)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$status_map_display_nurse = StatusHelper::get_workflow_status_map();
+$gender_map_display_nurse = StatusHelper::get_gender_map();
+
 $current_search_term = $search_term ?? '';
 $current_search_type = $search_type ?? 'outpatient_id';
 
-$status_map_display_nurse = [
-    'awaiting_execution' => '等待执行',
-    'completed' => '已完成',
-    'cancelled' => '已取消',
-    'pending' => '待收费' 
-];
-$gender_map_display_nurse = ['male' => '男', 'female' => '女', 'other' => '其他'];
 
 ?>
 <div class="nurse-content dashboard-container">

@@ -1,34 +1,18 @@
 <?php
 // 文件路径: app/views/receptionist/appointment_list_view.php
-// 描述: 挂号记录查询与管理视图 (版本6 - 显示首次挂号的科室信息)
+// 描述: 挂号记录查询与管理视图
 
-// 由 ReceptionController 中的 reception_appointment_list 函数加载
-// 控制器应传递:
-// $page_title
-// $appointments (查询到的挂号记录列表)
-// $search_params (当前的搜索参数，用于回填表单)
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
 
-$search_date = $search_params['date'] ?? date('Y-m-d'); // 默认查询当天
-$search_query = $search_params['query'] ?? ''; // 用于患者姓名、门诊号、身份证号的模糊查询
+// 控制器应传递: $page_title, $appointments, $search_params
+$search_date = $search_params['date'] ?? date('Y-m-d');
+$search_query = $search_params['query'] ?? '';
 
-$status_map = [
-    'pending_payment' => '等待缴费',
-    'awaiting_consultation' => '等待就诊',
-    'in_consultation' => '就诊中',
-    'consultation_completed' => '就诊完毕',
-    'treatment_completed' => '治疗完毕',
-    'cancelled' => '已取消',
-    'refund_requested' => '退费申请中',
-    'refunded' => '已退费'
-];
-$payment_status_map = [
-    'pending' => '待支付',
-    'paid' => '已支付',
-    'refund_requested' => '退费申请中',
-    'refunded' => '已退费',
-    'not_applicable' => '不适用'
-];
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+// 从Helper获取映射数组
+$status_map = StatusHelper::get_workflow_status_map();
+$payment_status_map = StatusHelper::get_payment_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
 ?>
 <div class="reception-content appointment-list-container">
     <h2><?php echo htmlspecialchars($page_title ?? '挂号记录管理'); ?></h2>

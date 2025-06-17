@@ -9,6 +9,13 @@
 // $is_readonly_mode (布尔值，指示当前是否为只读查看模式)
 // $allow_form_submission (布尔值，指示表单是否可提交) - 在v5控制器中被 $can_really_edit 替代
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$status_map_display = StatusHelper::get_workflow_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+
 // [修改] 优先使用 order_no 显示，ID仅用于表单提交
 $display_order_no = htmlspecialchars($lab_order_details['order_no'] ?? '#' . $lab_order_details['id']);
 $internal_order_id = htmlspecialchars($lab_order_details['id'] ?? ''); 
@@ -24,18 +31,7 @@ $ordered_lab_test_id_for_form = htmlspecialchars($lab_order_details['id'] ?? '')
 $is_readonly = $is_readonly_mode ?? ($current_status === 'completed' && !(isset($_GET['edit']) && $_GET['edit'] === 'true'));
 $allow_form_submission = $can_really_edit ?? (!$is_readonly || (isset($_GET['edit']) && $_GET['edit'] === 'true'));
 
-
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender']] ?? $lab_order_details['patient_gender'];
-
-$status_map_display = [
-    'awaiting_sample' => '等待采样',
-    'sampled' => '已采样/待检验',
-    'processing' => '检验中',
-    'completed' => '已完成',
-    'cancelled' => '已取消',
-    'pending' => '待收费' 
-];
 
 ?>
 <div class="lab-technician-content enter-result-container">

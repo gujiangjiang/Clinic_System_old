@@ -11,6 +11,11 @@
 $display_prescription_no = htmlspecialchars($prescription_details_full['prescription_no'] ?? '#' . $prescription_details_full['id']);
 $internal_prescription_id = htmlspecialchars($prescription_details_full['id'] ?? ''); // 这个是数据库的数字ID
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+$gender_map_display = StatusHelper::get_gender_map();
+$payment_status_map = StatusHelper::get_payment_status_map();
+
 $patient_name = htmlspecialchars($prescription_details_full['patient_name'] ?? '未知患者');
 $prescription_id = htmlspecialchars($prescription_details_full['prescription_no'] ?? '#' . $prescription_details_full['id']);
 $outpatient_id = htmlspecialchars($prescription_details_full['full_outpatient_id'] ?? 'N/A');
@@ -18,7 +23,6 @@ $doctor_name = htmlspecialchars($prescription_details_full['doctor_name'] ?? '�
 $prescription_date = htmlspecialchars(format_datetime_for_display($prescription_details_full['created_at'] ?? 'now'));
 $total_price = number_format((float)($prescription_details_full['total_price'] ?? 0), 2);
 
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$prescription_details_full['patient_gender']] ?? $prescription_details_full['patient_gender'];
 
 $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && $prescription_details_full['payment_status'] === 'paid');

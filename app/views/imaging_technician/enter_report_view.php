@@ -10,6 +10,14 @@
 // $allow_form_submission (布尔值，指示表单是否可提交，通常与 $is_readonly_mode 相反或特定条件)
 
 // [修改] 优先使用 order_no 显示，ID仅用于表单提交
+
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$status_map_display = StatusHelper::get_workflow_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+
 $display_order_no = htmlspecialchars($imaging_order_details['order_no'] ?? '#' . $imaging_order_details['id']);
 $internal_order_id = htmlspecialchars($imaging_order_details['id'] ?? ($imaging_order_details['ordered_imaging_exam_id'] ?? ''));
 
@@ -22,13 +30,7 @@ $ordered_imaging_exam_id_for_form = htmlspecialchars($imaging_order_details['id'
 $is_readonly = $is_readonly_mode ?? false; 
 $allow_form_submission = $allow_form_submission ?? !$is_readonly;
 
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
 $patient_gender_display = $gender_map_display[$imaging_order_details['patient_gender']] ?? $imaging_order_details['patient_gender'];
-
-$status_map_display = [ 
-    'awaiting_exam' => '等待检查', 'processing' => '检查中',
-    'completed' => '已完成', 'cancelled' => '已取消', 'pending' => '待收费'
-];
 
 ?>
 <div class="imaging-technician-content enter-report-container">

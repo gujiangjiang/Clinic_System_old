@@ -2,6 +2,10 @@
 // 文件路径: app/views/print_templates/prescription_template.php
 // 描述: 处方单打印模板 (版本4 - 添加显示医院第二名称)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+$gender_map_display = StatusHelper::get_gender_map();
+
 $prescription = $data_for_template['prescription'] ?? null;
 $appointment = $data_for_template['appointment'] ?? null; 
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
@@ -36,7 +40,7 @@ if (!empty($dob_source) && $dob_source !== '0000-00-00') {
 $qr_code_data_uri = null; 
 
 $prescription_title = ($department_type === 'emergency') ? '急诊处方' : '门诊处方';
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+
 $patient_gender_display = $gender_map_display[$patient_gender_display_key] ?? $patient_gender_display_key;
 
 // 临床诊断现在应该由 print_handler.php 正确填充到 $prescription['clinical_diagnosis']

@@ -2,6 +2,9 @@
 // 文件路径: app/views/doctor/consultation_view.php (重构后)
 // 描述: 医生工作站 - 患者就诊页面 (主视图文件)
 
+// 引入统一的状态映射助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
 // --- 数据准备 ---
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
 $patient_uid_display = htmlspecialchars($appointment_details['patient_uid'] ?? 'N/A');
@@ -18,12 +21,12 @@ $doctor_title_display = !empty($doctor_info['title']) ? htmlspecialchars($doctor
 $medical_record_status = $medical_record['status'] ?? 'draft';
 $is_record_finalized = ($medical_record_status === 'finalized');
 
-$gender_display_map = ['male' => '男', 'female' => '女', 'other' => '其他'];
-$patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patient_gender_from_db;
+// 从 Helper 获取映射数据
+$gender_display_map = StatusHelper::get_gender_map();
+$status_map = StatusHelper::get_workflow_status_map(); // 使用最全的工作流状态
+$payment_status_map = StatusHelper::get_payment_status_map();
 
-// 状态映射数组
-$status_map = [ 'pending_payment' => '等待缴费', 'awaiting_consultation' => '等待就诊', /* ... 其他状态 */ ];
-$payment_status_map = [ 'pending' => '待支付', 'paid' => '已支付', /* ... 其他状态 */ ];
+$patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patient_gender_from_db;
 
 $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), ['awaiting_consultation', 'in_consultation']);
 

@@ -15,24 +15,16 @@
 //   'initial_department_name' (患者首次挂号时的科室名称)
 //   'initial_department_type' (患者首次挂号时的科室类型: 'outpatient' 或 'emergency')
 
-$gender_map = ['male' => '男', 'female' => '女', 'other' => '其他'];
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+$gender_map = StatusHelper::get_gender_map();
+$status_filters = StatusHelper::get_status_filters_map('doctor');
+$department_type_display_map_for_sequence = StatusHelper::get_pepartment_type_map();
 
 $current_filter = $status_filter_param ?? 'pending'; 
 
-$status_filters = [
-    'pending' => '未诊患者', 
-    'in_consultation' => '就诊中',
-    'completed_today' => '今日已诊' 
-];
-
 // 视图接收的患者列表变量，应与控制器传递的名称一致
 $patients_to_display = $patients_awaiting ?? []; 
-
-// 科室类型显示映射 (仅用于就诊序号列)
-$department_type_display_map_for_sequence = [
-    'outpatient' => '门诊',
-    'emergency' => '急诊'
-];
 
 // 当前工作科室的类型，用于页面顶部的显示 (如果控制器传递了 $current_working_department_type)
 // 如果未传递，则默认为空字符串或一个通用值，但这不影响就诊序号列的显示

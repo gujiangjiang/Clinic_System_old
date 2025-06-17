@@ -2,6 +2,12 @@
 // 文件路径: app/views/print_templates/registration_receipt_template.php
 // 描述: 挂号凭条打印模板 (版本8 - 显示医院第二名称)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+
+// 从Helper获取映射数组
+$department_type_display_map_for_receipt = StatusHelper::get_pepartment_type_map();
+
 $appointment = $data_for_template['appointment'] ?? null;
 $hospital_settings = $data_for_template['hospital_settings'] ?? [];
 $current_print_time = $data_for_template['current_date_time_for_print'] ?? date('Y-m-d H:i:s');
@@ -28,12 +34,6 @@ $registration_fee_to_display = isset($appointment['registration_fee_at_order']) 
 
 // 获取科室就诊序号
 $department_visit_sequence_display = htmlspecialchars($appointment['department_visit_sequence'] ?? 'N/A');
-
-// 科室类型显示映射 (用于首次挂号科室)
-$department_type_display_map_for_receipt = [
-    'outpatient' => '门诊',
-    'emergency' => '急诊'
-];
 
 // 关键修改：使用 initial_department_name 和 initial_department_type 显示首次挂号科室
 $initial_dept_name_display = htmlspecialchars($appointment['initial_department_name'] ?? '未知科室');

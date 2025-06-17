@@ -1,6 +1,9 @@
 <?php
 // 文件路径: app/views/receptionist/billing_view.php
-// 描述: 患者收费与退费界面视图 (版本38 - 新增就诊级别已支付总计)
+// 描述: 患者收费与退费界面视图 (已使用Helper)
+
+// 引入统一的状态映射助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
 
 // --- PHP变量初始化和数据准备 ---
 $search_term = $search_term ?? ''; // 当前搜索框中的内容
@@ -15,34 +18,9 @@ $id_card_to_show = trim($patient_info_for_billing['id_card_number'] ?? '');
 $patient_id_card_display = !empty($id_card_to_show) ? htmlspecialchars($id_card_to_show) : 'N/A';
 $current_outpatient_id_display = htmlspecialchars($patient_info_for_billing['current_appointment_for_search']['full_outpatient_id'] ?? ($patient_info_for_billing['full_outpatient_id'] ?? ''));
 
-// 项目类型中文映射
-$type_map = [
-    'registration' => '挂号费',
-    'lab_test' => '检验费',
-    'imaging_exam' => '检查费',
-    'prescription' => '药品费',
-    'disposal' => '处置费'
-];
-
-// 工作流状态码中文映射字典
-$workflow_status_map = [
-    'pending_payment' => '待支付',
-    'awaiting_consultation' => '待接诊',
-    'in_consultation' => '问诊中',
-    'consultation_completed' => '问诊完成',
-    'treatment_completed' => '治疗完成',
-    'cancelled' => '已取消',
-    'refund_requested' => '退费申请中',
-    'refunded' => '已退费',
-    'awaiting_sample' => '待采样',
-    'sampled' => '已采样',
-    'processing' => '处理中',
-    'completed' => '已完成',
-    'awaiting_exam' => '待检查',
-    'pending_pharmacy' => '待发药',
-    'dispensed' => '已发药',
-    'awaiting_execution' => '待执行'
-];
+// 从 Helper 获取映射数据
+$type_map = StatusHelper::get_item_type_map();
+$workflow_status_map = StatusHelper::get_workflow_status_map();
 
 // 定义哪些工作流状态允许退费 (对于已支付的项目)
 $refundable_workflow_statuses = [
@@ -93,6 +71,7 @@ if ($patient_info_for_billing && !empty($items_grouped_by_appointment)) {
 $independent_refund_forms_html = '';
 
 ?>
+
 <div class="reception-content billing-container">
     <h2><?php echo htmlspecialchars($page_title); ?></h2>
 

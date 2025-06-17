@@ -8,26 +8,15 @@
 // $prescriptions_list (根据当前筛选状态获取的处方列表)
 // $current_status_filter (当前激活的筛选器键名, e.g., 'pending_dispense', 'dispensed_today')
 
-$status_map_display = [
-    'pending_pharmacy' => '等待发药',
-    'dispensed' => '已发药',
-    'pending_nursing' => '待执行',
-    'administered' => '已执行',
-    'cancelled' => '已取消',
-];
-$payment_status_map_display = [
-    'pending' => '待支付',
-    'paid' => '已支付',
-    'refund_requested' => '退费申请中',
-    'refunded' => '已退费',
-];
-$gender_map_display = ['male' => '男', 'female' => '女', 'other' => '其他'];
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
 
-// 定义筛选器
-$status_filters_pharmacist = [
-    'pending_dispense' => '待发药 (已缴费)',
-    'dispensed_today' => '今日已发药' 
-];
+// 从Helper获取映射数组
+$status_map_display = StatusHelper::get_workflow_status_map();
+$payment_status_map_display = StatusHelper::get_payment_status_map();
+$gender_map_display = StatusHelper::get_gender_map();
+$status_filters_pharmacist = StatusHelper::get_status_filters_map('pharmacist');
+
 $current_filter = $current_status_filter ?? 'pending_dispense'; // 默认筛选
 
 ?>
