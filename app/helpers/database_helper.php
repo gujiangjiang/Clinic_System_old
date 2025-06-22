@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (已添加对独立ICD数据库和病历嘱托的支持)
+// 描述: 数据库连接和初始化辅助函数 (已集成新的患者ID流水号表)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -27,6 +27,22 @@ function get_pdo_connection() {
                 // 如果数据库已存在，则执行结构迁移逻辑
                 $pdo_instance->beginTransaction();
                 try {
+                    // =================================================================
+                    // [核心修改] 检查并创建新的 patient_id_sequences 表
+                    // =================================================================
+                    $stmt_pid_seq_check = $pdo_instance->query("SELECT name FROM sqlite_master WHERE type='table' AND name='patient_id_sequences'");
+                    if ($stmt_pid_seq_check->fetch() === false) {
+                        // [修复] 移除SQLite不支持的COMMENT语法
+                        $pdo_instance->exec("
+                            CREATE TABLE `patient_id_sequences` (
+                                `sequence_year` INT(4) NOT NULL,                -- 年份，例如 2025
+                                `patient_type` TINYINT(1) NOT NULL,             -- 患者类型: 1=有身份证, 2=无身份证
+                                `last_sequence` INT(11) NOT NULL DEFAULT 0,     -- 该年度该类型的最后一个流水号
+                                PRIMARY KEY (`sequence_year`, `patient_type`)
+                            )
+                        ");
+                        error_log("数据库迁移：已创建新的 patient_id_sequences 表用于生成患者ID。");
+                    }
                     // 检查 medical_records 表, 新增 doctor_advice 字段
                     $cols_medical_records = $pdo_instance->query("PRAGMA table_info(medical_records)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('doctor_advice', $cols_medical_records)) {
@@ -41,16 +57,6 @@ function get_pdo_connection() {
                         $current_hospital_name_row = $current_hospital_name_stmt->fetch(PDO::FETCH_ASSOC);
                         $default_copyright = ($current_hospital_name_row && !empty($current_hospital_name_row['hospital_name'])) ? SQLite3::escapeString($current_hospital_name_row['hospital_name'] . ' 版权所有') : '版权所有，翻版必究。';
                         $pdo_instance->exec("ALTER TABLE settings ADD COLUMN copyright_text TEXT NULLABLE DEFAULT '" . $default_copyright . "'");
-                    }
-                    if (!in_array('last_no_id_patient_date', $columns_settings)) {
-                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_no_id_patient_date TEXT NULLABLE");
-                    }
-                    if (!in_array('last_no_id_patient_sequence', $columns_settings)) {
-                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_no_id_patient_sequence INTEGER DEFAULT 0");
-                    }
-                    if (!in_array('last_patient_uid_sequence', $columns_settings)) {
-                        $pdo_instance->exec("ALTER TABLE settings ADD COLUMN last_patient_uid_sequence INTEGER DEFAULT 0");
-                        error_log("数据库迁移：已向 settings 表添加 last_patient_uid_sequence 字段。");
                     }
 
                     // 检查 departments 表的列
@@ -281,6 +287,7 @@ function initialize_database_schema(PDO $pdo) {
     try {
         $pdo->beginTransaction();
         // 如果是重新初始化，按依赖反向顺序删除现有表
+        // [核心修改] 将 patient_id_sequences 加入删除列表
         $tables_to_drop = [
             'notifications', 'prescription_details', 'prescriptions', 
             'ordered_imaging_exams', 'ordered_lab_tests', 
@@ -290,7 +297,8 @@ function initialize_database_schema(PDO $pdo) {
             'disposal_items', 
             'vital_signs', 'medical_records', 'appointments', 
             'patients', 'doctor_departments', 'users', 
-            'departments', 'settings', 'drugs', 'drug_categories'
+            'departments', 'settings', 'drugs', 'drug_categories',
+            'patient_id_sequences', 'daily_sequences'
         ];
         foreach($tables_to_drop as $table){
             $pdo->exec("DROP TABLE IF EXISTS {$table}");
@@ -311,16 +319,26 @@ function initialize_database_schema(PDO $pdo) {
                 admin_password_hash TEXT NULLABLE, 
                 initial_setup_complete INTEGER DEFAULT 0, 
                 copyright_text TEXT NULLABLE DEFAULT '" . SQLite3::escapeString($default_copyright_for_init) . "',
-                last_no_id_patient_date TEXT NULLABLE,      
-                last_no_id_patient_sequence INTEGER DEFAULT 0, 
-                last_patient_uid_sequence INTEGER DEFAULT 0, -- 新增：有身份证患者全局序列
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP, 
                 updated_at TEXT DEFAULT CURRENT_TIMESTAMP 
             )
         ");
+        // [核心修改] 移除了 settings 表中的 last_..._sequence 等废弃字段
         $insert_stmt = $pdo->prepare("INSERT INTO settings (admin_username, initial_setup_complete) VALUES (?, ?)");
         $insert_stmt->execute(['admin', 0]);
-
+        
+        // =================================================================
+        // [核心修改] 在初始化时直接创建 patient_id_sequences 表
+        // =================================================================
+        // [修复] 移除SQLite不支持的COMMENT语法
+        $pdo->exec("
+            CREATE TABLE `patient_id_sequences` (
+                `sequence_year` INT(4) NOT NULL,                  -- 年份，例如 2025
+                `patient_type` TINYINT(1) NOT NULL,               -- 患者类型: 1=有身份证, 2=无身份证
+                `last_sequence` INT(11) NOT NULL DEFAULT 0,       -- 该年度该类型的最后一个流水号
+                PRIMARY KEY (`sequence_year`, `patient_type`) 
+            )
+        ");
         // Departments 表 (科室表)
         $pdo->exec("
             CREATE TABLE departments ( 

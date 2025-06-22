@@ -96,9 +96,13 @@ function createPatient(PDO $pdo, array $patientData) {
 
     $patient_uid = null;
     if ($id_card_to_insert) {
-        if (function_exists('generateOrGetPatientUidByIdCard')) {
-            $patient_uid = generateOrGetPatientUidByIdCard($pdo, $id_card_to_insert);
-        } else { error_log("createPatient: generateOrGetPatientUidByIdCard 函数未找到。"); return false; }
+        // [修复] 调用重构后的新函数名 getOrCreatePatientUidByIdCard
+        if (function_exists('getOrCreatePatientUidByIdCard')) {
+            $patient_uid = getOrCreatePatientUidByIdCard($pdo, $id_card_to_insert);
+        } else { 
+            error_log("createPatient: getOrCreatePatientUidByIdCard 函数未找到。请确认 patient_id_helper.php 已更新。"); 
+            return false; 
+        }
     } else {
         if (function_exists('generatePatientUidForNoIdCard')) {
             $patient_uid = generatePatientUidForNoIdCard($pdo);

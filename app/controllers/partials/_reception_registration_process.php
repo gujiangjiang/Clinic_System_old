@@ -213,7 +213,10 @@ function reception_process_registration(PDO $pdo): void {
             throw new Exception("创建挂号记录失败或未能返回必要的挂号信息。");
         }
     } catch (Exception $e) {
-        $pdo->rollBack();
+        // [修复] 在回滚前，先检查事务是否仍处于活动状态，以避免在无活动事务时调用 rollBack() 导致的致命错误。
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
         error_log("挂号处理失败: " . $e->getMessage());
         $_SESSION['appointment_error_message'] = "挂号处理失败：" . $e->getMessage();
     }
