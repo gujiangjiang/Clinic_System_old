@@ -16,15 +16,6 @@ require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/validation_helper.php'; 
 require_once __DIR__ . '/../helpers/number_helper.php'; // [修改] 新增对单号生成助手的引用
 
-// 加载ICD编码数据 (保持用户v22版本逻辑)
-$icd_codes_list = [];
-$icd_codes_file = __DIR__ . '/../../config/icd_codes.php'; 
-if (file_exists($icd_codes_file)) {
-    $icd_codes_list = require $icd_codes_file;
-} else {
-    error_log("DoctorController: CRITICAL - ICD codes data file not found at " . $icd_codes_file);
-}
-
 /**
  * 医生工作站主页/仪表盘。
  * (此函数保持与用户提供的v22版本一致)
