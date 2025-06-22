@@ -58,6 +58,48 @@ try {
 
 $page = $_GET['page'] ?? 'dashboard';
 
+// ===================================================================
+// [重大修改] API请求处理专区
+// 在这里处理所有只返回数据、不渲染HTML的请求。
+// ===================================================================
+$api_pages = [
+    'search_icd_codes_action',
+    // 如果未来有其他API，也添加到这里
+];
+
+if (in_array($page, $api_pages)) {
+    // 检查API请求的权限
+    if (!is_logged_in()) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(401); // Unauthorized
+        echo json_encode(['error' => '用户未登录']);
+        exit;
+    }
+    
+    // 根据页面参数，分发到对应的API处理函数
+    switch ($page) {
+        case 'search_icd_codes_action':
+            // 确保只有特定角色的用户可以访问
+            if (user_has_role('doctor') || user_has_role('admin')) {
+                search_icd_codes_action(); // 此函数会自己 exit
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403); // Forbidden
+                echo json_encode(['error' => '权限不足']);
+            }
+            break;
+        
+        // case 'another_api_action': ...
+    }
+    
+    // 作为保险措施，如果处理函数没有exit，在这里退出
+    exit;
+}
+// ===================================================================
+// API请求处理结束。下面的代码只为需要渲染完整页面的请求执行。
+// ===================================================================
+
+
 if ($page === 'doctor_print_medical_record') {
     if (!is_logged_in() || !user_has_role('doctor')) { 
         $_SESSION['error_message'] = "您没有权限访问此页面或未登录。";
@@ -352,6 +394,13 @@ if (user_has_role('admin')) {
                         // 新增：医生删除已开具处置项目的动作路由 (如果需要)
                         case 'doctor_delete_ordered_disposal_action':
                              doctor_delete_ordered_disposal_action($pdo); // 假设控制器中有此函数
+                            break;
+                            
+                        // ===============================================
+                        // [新增] 添加这个 case 来处理ICD编码搜索API请求
+                        // ===============================================
+                        case 'search_icd_codes_action':
+                            search_icd_codes_action(); // 注意：不再传递$pdo
                             break;
                         default: 
                             doctor_dashboard_or_select_department($pdo); 

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (版本29 - 新增单号序列追踪表)
+// 描述: 数据库连接和初始化辅助函数 (已添加对独立ICD数据库的支持)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -235,6 +235,40 @@ function get_pdo_connection() {
         }
     }
     return $pdo;
+}
+
+// ===============================================================
+// [新增] 获取独立ICD数据库的PDO连接
+// ===============================================================
+/**
+ * 获取独立的ICD-10编码数据库的PDO连接。
+ * @return PDO|null
+ */
+function get_icd_db_connection() {
+    static $icd_pdo = null;
+    if ($icd_pdo === null) {
+        // [修改] 定义ICD数据库文件路径为config目录
+        // __DIR__ 是当前文件所在目录 (app/helpers), 所以需要向上两级到项目根目录，再进入config
+        $icd_db_path = __DIR__ . '/../../config/icd10.db';
+        
+        // 检查数据库文件是否存在
+        if (!file_exists($icd_db_path)) {
+            error_log("CRITICAL: ICD数据库文件 '{$icd_db_path}' 未找到。请先运行导入脚本。");
+            // 在API请求中，我们不应该die，而是返回一个可处理的错误
+            // 对于前端来说，这将导致一个500错误，可以在JS中捕获
+            return null;
+        }
+
+        try {
+            $icd_pdo_instance = new PDO('sqlite:' . $icd_db_path);
+            $icd_pdo_instance->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+            $icd_pdo = $icd_pdo_instance;
+        } catch (PDOException $e) {
+            error_log("ICD数据库连接失败: " . $e->getMessage());
+            return null;
+        }
+    }
+    return $icd_pdo;
 }
 
 function initialize_database_schema(PDO $pdo) {

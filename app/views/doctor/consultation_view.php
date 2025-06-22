@@ -23,15 +23,16 @@ $is_record_finalized = ($medical_record_status === 'finalized');
 
 // 从 Helper 获取映射数据
 $gender_display_map = StatusHelper::get_gender_map();
-$status_map = StatusHelper::get_workflow_status_map(); // 使用最全的工作流状态
+$status_map = StatusHelper::get_workflow_status_map(); 
 $payment_status_map = StatusHelper::get_payment_status_map();
 
 $patient_gender_display = $gender_display_map[$patient_gender_from_db] ?? $patient_gender_from_db;
 
 $can_transfer_department = in_array(($appointment_details['appointment_status'] ?? ''), ['awaiting_consultation', 'in_consultation']);
 
-// 为JavaScript准备数据
-$js_icd_codes_list = !empty($icd_codes_for_view) ? json_encode($icd_codes_for_view) : '{}';
+// [重大修改] 不再需要准备ICD编码的JSON
+// $js_icd_codes_list = ... // 移除
+
 $auto_print_prescription_id = $_SESSION['auto_print_prescription_id'] ?? null;
 if ($auto_print_prescription_id) {
     unset($_SESSION['auto_print_prescription_id']);
@@ -43,20 +44,21 @@ $partials_path = __DIR__ . '/partials/';
 
 <!-- 使用相对路径引入CSS和JS文件 -->
 <link rel="stylesheet" href="../assets/css/consultation_view.css">
+<!-- 确保引入了JS文件，defer属性让它在HTML解析完毕后执行 -->
 <script src="../assets/js/consultation_view.js" defer></script>
 
 <!-- 全局Toast提示容器 -->
 <div id="toast-container" class="toast-container"></div>
 
 <!-- 
-    关键改动：在这里通过 data-* 属性将PHP变量安全地传递给JavaScript。
-    JS文件会从这个DOM元素读取所有需要的数据。
+    关键改动：
+    - 不再需要 data-icd-codes 属性。
+    - 移除了 data-initial-icd-code，因为JS会处理初始值的显示。
+    - 将所有需要传递给JS的变量集中放在这里，方便管理。
 -->
 <div class="doctor-consultation-page" 
     data-app-base-url="<?php echo htmlspecialchars($app_base_url_for_js); ?>"
     data-appointment-id="<?php echo htmlspecialchars($appointment_id_val); ?>"
-    data-icd-codes='<?php echo htmlspecialchars($js_icd_codes_list, ENT_QUOTES, 'UTF-8'); ?>'
-    data-initial-icd-code="<?php echo htmlspecialchars($medical_record['preliminary_diagnosis_icd_code'] ?? ''); ?>"
     data-auto-print-id="<?php echo htmlspecialchars($auto_print_prescription_id ?? ''); ?>">
 
     <!-- 1. 页面头部 -->
@@ -79,7 +81,7 @@ $partials_path = __DIR__ . '/partials/';
     <!-- 3. 患者信息栏 -->
     <?php include $partials_path . '_patient_info_bar.php'; ?>
 
-    <!-- 4. 电子病历表单 -->
+    <!-- 4. 电子病历表单 (该文件未变，所以无需修改) -->
     <?php include $partials_path . '_medical_record_form.php'; ?>
 
     <!-- 5. 开立医嘱表单区域 -->
