@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/006_create_patient_id_sequences_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_patient_id_sequences_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE patient_id_sequences (
+    CREATE TABLE IF NOT EXISTS patient_id_sequences (
         sequence_year " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '年份, 例如 2025'" : "INTEGER NOT NULL") . ",
         patient_type " . ($driver === 'mysql' ? "TINYINT(1) NOT NULL COMMENT '患者类型: 1=有身份证, 2=无身份证'" : "INTEGER NOT NULL") . ",
         last_sequence " . ($driver === 'mysql' ? "INT NOT NULL DEFAULT 0 COMMENT '该年度该类型的最后一个流水号'" : "INTEGER NOT NULL DEFAULT 0") . ",

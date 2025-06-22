@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/002_create_departments_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_departments_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE departments (
+    CREATE TABLE IF NOT EXISTS departments (
         id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
         name " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL UNIQUE COMMENT '科室名称'" : "TEXT NOT NULL UNIQUE") . ",
         description " . ($driver === 'mysql' ? "TEXT NULL COMMENT '科室描述'" : "TEXT NULLABLE") . ",
@@ -18,7 +18,7 @@ function migrate_create_departments_table(PDO $pdo, string $driver): bool {
     $pdo->exec($sql);
 
     if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER trigger_update_departments_updated_at AFTER UPDATE ON departments FOR EACH ROW BEGIN UPDATE departments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_departments_updated_at AFTER UPDATE ON departments FOR EACH ROW BEGIN UPDATE departments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     }
     return true;
 }

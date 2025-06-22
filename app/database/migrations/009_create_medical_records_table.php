@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/009_create_medical_records_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_medical_records_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE medical_records (
+    CREATE TABLE IF NOT EXISTS medical_records (
         id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
         appointment_id " . ($driver === 'mysql' ? "INT NOT NULL UNIQUE COMMENT '关联的就诊ID'" : "INTEGER NOT NULL UNIQUE") . ",
         patient_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '患者ID'" : "INTEGER NOT NULL") . ",
@@ -28,7 +28,7 @@ function migrate_create_medical_records_table(PDO $pdo, string $driver): bool {
     $pdo->exec($sql);
 
     if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER trigger_update_medical_records_updated_at AFTER UPDATE ON medical_records FOR EACH ROW BEGIN UPDATE medical_records SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_medical_records_updated_at AFTER UPDATE ON medical_records FOR EACH ROW BEGIN UPDATE medical_records SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     }
     return true;
 }

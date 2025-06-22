@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/008_create_appointments_table.php
-// 描述: V8 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_appointments_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE appointments (
+    CREATE TABLE IF NOT EXISTS appointments (
         id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
         patient_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '患者ID'" : "INTEGER NOT NULL") . ",
         department_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '当前就诊科室ID'" : "INTEGER NOT NULL") . ",
@@ -37,7 +37,7 @@ function migrate_create_appointments_table(PDO $pdo, string $driver): bool {
     $pdo->exec($sql);
 
     if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER trigger_update_appointments_updated_at AFTER UPDATE ON appointments FOR EACH ROW BEGIN UPDATE appointments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_appointments_updated_at AFTER UPDATE ON appointments FOR EACH ROW BEGIN UPDATE appointments SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     }
     return true;
 }

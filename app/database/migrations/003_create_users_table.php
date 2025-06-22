@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/003_create_users_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_users_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE users (
+    CREATE TABLE IF NOT EXISTS users (
         id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
         username " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL UNIQUE COMMENT '用户名'" : "TEXT NOT NULL UNIQUE") . ",
         password_hash " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL COMMENT '密码哈希值'" : "TEXT NOT NULL") . ",
@@ -22,7 +22,7 @@ function migrate_create_users_table(PDO $pdo, string $driver): bool {
     $pdo->exec($sql);
 
     if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER trigger_update_users_updated_at AFTER UPDATE ON users FOR EACH ROW BEGIN UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_users_updated_at AFTER UPDATE ON users FOR EACH ROW BEGIN UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     }
     return true;
 }

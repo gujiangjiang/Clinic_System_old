@@ -1,9 +1,10 @@
 <?php
 // 文件路径: app/database/migrations/001_create_settings_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS 使迁移可重跑
 function migrate_create_settings_table(PDO $pdo, string $driver): bool {
+    // [关键修复] 添加 IF NOT EXISTS
     $sql = "
-    CREATE TABLE settings (
+    CREATE TABLE IF NOT EXISTS settings (
         id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
         hospital_name " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL COMMENT '医院名称'" : "TEXT NOT NULL") . ",
         hospital_secondary_name " . ($driver === 'mysql' ? "VARCHAR(255) NULL COMMENT '医院副标题'" : "TEXT NULLABLE") . ",
@@ -19,10 +20,15 @@ function migrate_create_settings_table(PDO $pdo, string $driver): bool {
     ";
     
     $pdo->exec($sql);
-    $pdo->exec("INSERT INTO settings (hospital_name, copyright_text, admin_username, initial_setup_complete) VALUES ('中心医院', '中心医院 版权所有', 'admin', 0)");
+
+    // 检查是否已有数据，避免重复插入
+    $stmt = $pdo->query("SELECT COUNT(*) FROM settings");
+    if ($stmt->fetchColumn() == 0) {
+        $pdo->exec("INSERT INTO settings (hospital_name, copyright_text, admin_username, initial_setup_complete) VALUES ('中心医院', '中心医院 版权所有', 'admin', 0)");
+    }
     
     if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER trigger_update_settings_updated_at AFTER UPDATE ON settings FOR EACH ROW BEGIN UPDATE settings SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
+        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_settings_updated_at AFTER UPDATE ON settings FOR EACH ROW BEGIN UPDATE settings SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     }
     return true;
 }

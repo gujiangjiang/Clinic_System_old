@@ -1,9 +1,9 @@
 <?php
 // 文件路径: app/database/migrations/004_create_doctor_departments_table.php
-// 描述: V7 - 修正函数返回类型为bool，并添加return true
+// 描述: V8 - 增加 IF NOT EXISTS
 function migrate_create_doctor_departments_table(PDO $pdo, string $driver): bool {
     $sql = "
-    CREATE TABLE doctor_departments (
+    CREATE TABLE IF NOT EXISTS doctor_departments (
         user_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '用户ID (医生)'" : "INTEGER NOT NULL") . ",
         department_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '科室ID'" : "INTEGER NOT NULL") . ",
         PRIMARY KEY (user_id, department_id),
