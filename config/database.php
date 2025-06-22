@@ -25,6 +25,20 @@ define('DB_DRIVER', 'sqlite'); // <--- 在这里切换 'sqlite' 或 'mysql'
  */
 define('SQLITE_DATA_DIR', PROJECT_ROOT . '/data'); // SQLite数据库文件存放目录
 define('SQLITE_DB_FILE_PATH', SQLITE_DATA_DIR . '/clinic.sqlite'); // SQLite数据库文件完整路径
+
+/**
+ * MySQL 配置
+ * -------------------------------------------------------------------
+ * 如果 DB_DRIVER 设置为 'mysql'，将使用以下配置。
+ * **重要**: 请在使用前确保已在 MySQL 中创建了对应的数据库。
+ */
+define('MYSQL_HOST', '127.0.0.1');       // 数据库主机地址
+define('MYSQL_PORT', '3306');            // 数据库端口
+define('MYSQL_DBNAME', 'his_clinic');    // 数据库名称
+define('MYSQL_USER', 'root');            // 数据库用户名
+define('MYSQL_PASSWORD', 'password');    // 数据库密码
+define('MYSQL_CHARSET', 'utf8mb4');      // 数据库字符集
+
 // ===================================================================
 // 迁移和辅助数据库配置
 // ===================================================================

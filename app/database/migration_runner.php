@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/database/migration_runner.php
-// 描述: 数据库迁移执行器 (V4 - 修正了异常处理架构)
+// 描述: 数据库迁移执行器 (V5 - 最终修复版，正确处理MySQL的DDL事务)
 
 /**
  * 运行数据库迁移
@@ -40,35 +40,40 @@ function run_migrations(PDO $pdo, string $driver): void
         $migration_name = basename($file, '.php');
 
         if (!in_array($migration_name, $ran_migrations)) {
-            $pdo->beginTransaction();
+            
+            // [最终架构修复] 仅在 SQLite 模式下使用事务包裹 DDL
+            if ($driver === 'sqlite') {
+                $pdo->beginTransaction();
+            }
+
             try {
                 require_once $file;
                 $function_name = 'migrate_' . substr($migration_name, 4);
 
                 if (function_exists($function_name)) {
-                    // [关键架构修复]
-                    // 直接调用函数。如果函数内部的SQL执行失败，它会抛出PDOException，
-                    // 这个异常会被下面的 catch 块捕获。我们不再检查其布尔返回值。
+                    // 直接调用迁移函数。如果内部SQL出错，会抛出PDOException。
                     call_user_func($function_name, $pdo, $driver);
                     
-                    // 如果代码能执行到这里，说明没有异常，迁移成功
+                    // 只有在没有异常抛出的情况下，代码才会执行到这里
+                    // 将成功记录写入 migrations 表
                     $insert_stmt = $pdo->prepare("INSERT INTO migrations (migration) VALUES (?)");
                     $insert_stmt->execute([$migration_name]);
-                    $pdo->commit();
-                    error_log("迁移成功: " . $migration_name);
+                    
+                    // 如果是 SQLite 模式，提交事务
+                    if ($driver === 'sqlite') {
+                        $pdo->commit();
+                    }
+                    // [最终清理] 移除了这行代码: error_log("迁移成功: " . $migration_name);
 
                 } else {
-                    // 如果函数本身未定义，这是一个代码错误，直接抛出。
                     throw new Exception("代码错误：迁移函数 {$function_name} 未在文件 {$file} 中定义。");
                 }
             } catch (Exception $e) {
-                // [关键架构修复]
-                // 捕获所有来自迁移文件的异常（主要是PDOException）
-                // 在回滚前，检查事务是否还处于活动状态，以防止MySQL自动回滚导致的二次错误
-                if ($pdo->inTransaction()) {
+                // 如果是 SQLite 模式且事务仍存在，则回滚
+                if ($driver === 'sqlite' && $pdo->inTransaction()) {
                     $pdo->rollBack();
                 }
-                // 将原始的、真正的错误信息包装后再次抛出，这样就能看到根本原因
+                // 将原始的、真正的错误信息包装后再次抛出
                 throw new Exception("执行迁移 {$migration_name} 失败: " . $e->getMessage());
             }
         }
