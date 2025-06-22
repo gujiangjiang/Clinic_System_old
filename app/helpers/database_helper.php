@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/helpers/database_helper.php
-// 描述: 数据库连接和初始化辅助函数 (已添加对独立ICD数据库的支持)
+// 描述: 数据库连接和初始化辅助函数 (已添加对独立ICD数据库和病历嘱托的支持)
 
 require_once __DIR__ . '/../../config/database.php';
 
@@ -27,6 +27,12 @@ function get_pdo_connection() {
                 // 如果数据库已存在，则执行结构迁移逻辑
                 $pdo_instance->beginTransaction();
                 try {
+                    // 检查 medical_records 表, 新增 doctor_advice 字段
+                    $cols_medical_records = $pdo_instance->query("PRAGMA table_info(medical_records)")->fetchAll(PDO::FETCH_COLUMN, 1);
+                    if (!in_array('doctor_advice', $cols_medical_records)) {
+                        $pdo_instance->exec("ALTER TABLE medical_records ADD COLUMN doctor_advice TEXT NULLABLE");
+                        error_log("数据库迁移：已向 medical_records 表添加 doctor_advice 字段。");
+                    }
                     // 检查 settings 表的列
                     $columns_settings = $pdo_instance->query("PRAGMA table_info(settings)")->fetchAll(PDO::FETCH_COLUMN, 1);
                     if (!in_array('updated_at', $columns_settings)) $pdo_instance->exec("ALTER TABLE settings ADD COLUMN updated_at TEXT DEFAULT CURRENT_TIMESTAMP");
@@ -404,6 +410,7 @@ function initialize_database_schema(PDO $pdo) {
                 physical_examination TEXT,                      -- 体格检查
                 preliminary_diagnosis_icd_code TEXT NULLABLE,   -- 初步诊断ICD编码
                 preliminary_diagnosis_text TEXT,                -- 初步诊断文本
+                doctor_advice TEXT NULLABLE,                    -- [新增] 嘱托
                 doctor_signature TEXT,                          -- 医生签名 (路径或Base64)
                 status TEXT DEFAULT 'draft' CHECK(status IN ('draft', 'finalized')), -- 病历状态：草稿/已完成
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP, 

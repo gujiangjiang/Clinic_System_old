@@ -171,6 +171,14 @@ $marital_status_display = htmlspecialchars($marital_status_map[$marital_status_k
             <?php endif; ?>
         </div>
         <?php endif; ?>
+        
+        <?php // [新增] 显示嘱托内容 ?>
+        <?php if(!empty($medical_record['doctor_advice'])): ?>
+        <div class="record-section">
+            <h3>嘱托</h3>
+            <p><?php echo nl2br(htmlspecialchars($medical_record['doctor_advice'])); ?></p>
+        </div>
+        <?php endif; ?>
 
         <div class="signature-area">
             <span class="label">医师签名:</span> <span><?php echo htmlspecialchars($medical_record['doctor_signature'] ?? ($doctor_info['full_name'] ?? '')); ?></span>

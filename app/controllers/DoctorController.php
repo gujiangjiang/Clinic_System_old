@@ -348,6 +348,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         'physical_examination' => trim($_POST['physical_examination'] ?? ''),
         'preliminary_diagnosis_icd_code' => trim($_POST['preliminary_diagnosis_icd_code'] ?? '') ?: null, // 获取ICD编码
         'preliminary_diagnosis_text' => trim($_POST['preliminary_diagnosis_text'] ?? ''), 
+        'doctor_advice' => trim($_POST['doctor_advice'] ?? ''), 
         'doctor_signature' => $doctor_full_name_for_signature, 
     ];
     if (empty($recordData['chief_complaint']) || empty($recordData['history_present_illness']) || empty($recordData['preliminary_diagnosis_text'])) {

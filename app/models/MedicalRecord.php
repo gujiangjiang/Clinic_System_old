@@ -14,7 +14,7 @@
 function getOrCreateMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId, int $patientId, int $doctorId) {
     try {
         // 确保查询所有需要的字段，包括 preliminary_diagnosis_icd_code
-        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE appointment_id = ?");
+        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE appointment_id = ?");
         $stmt->execute([$appointmentId]);
         $record = $stmt->fetch(PDO::FETCH_ASSOC);
 
@@ -35,7 +35,7 @@ function getOrCreateMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId, i
             $lastId = $pdo->lastInsertId();
             if ($lastId) {
                 // 创建后，再次获取并返回记录
-                $stmt_new = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE id = ?");
+                $stmt_new = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE id = ?");
                 $stmt_new->execute([$lastId]);
                 return $stmt_new->fetch(PDO::FETCH_ASSOC);
             }
@@ -68,18 +68,35 @@ function updateMedicalRecord(PDO $pdo, int $medicalRecordId, array $data): bool 
 
     // 明确指定允许更新的字段
     $allowed_fields = [
-        'chief_complaint', 'history_present_illness', 'past_medical_history', 
+        'chief_complaint', 
+        'history_present_illness', 
+        'past_medical_history', 
         'physical_examination', 
         'preliminary_diagnosis_icd_code', 
         'preliminary_diagnosis_text', 
-        'doctor_signature', 'status'
+        'doctor_advice',
+        'doctor_signature', 
+        'status'
     ];
 
+    // [最终修复] 恢复您原始的、可以工作的代码结构
+    $fields = []; // 使用您原始的变量名 $fields
+    $params = [':id' => $medicalRecordId];
+
     foreach ($allowed_fields as $field) {
-        if (array_key_exists($field, $data)) { 
+        if (array_key_exists($field, $data)) {
+            // 使用您原始的SQL片段格式
             $fields[] = "{$field} = :{$field}";
-            // 对于允许为空的字段，如果传入的是空字符串，则保存为NULL
-            if (($field === 'preliminary_diagnosis_icd_code' || $field === 'past_medical_history' || $field === 'physical_examination' || $field === 'preliminary_diagnosis_text') && trim($data[$field]) === '') {
+            
+            // [最终修复] 在您原始的判断条件中，加入对 'doctor_advice' 的检查
+            if (
+                ($field === 'preliminary_diagnosis_icd_code' || 
+                 $field === 'past_medical_history' || 
+                 $field === 'physical_examination' || 
+                 $field === 'preliminary_diagnosis_text' ||
+                 $field === 'doctor_advice' // <-- 此处是唯一新增的逻辑条件
+                ) && trim((string)$data[$field]) === ''
+            ) {
                  $params[":{$field}"] = null;
             } else {
                  $params[":{$field}"] = $data[$field];
@@ -113,7 +130,7 @@ function updateMedicalRecord(PDO $pdo, int $medicalRecordId, array $data): bool 
  */
 function getMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId) {
     try {
-        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at FROM medical_records WHERE appointment_id = ?");
+        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE appointment_id = ?");
         $stmt->execute([$appointmentId]);
         return $stmt->fetch(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {

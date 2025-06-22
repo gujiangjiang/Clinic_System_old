@@ -35,6 +35,11 @@
             <input type="hidden" id="preliminary_diagnosis_icd_code" name="preliminary_diagnosis_icd_code" value="<?php echo htmlspecialchars($medical_record['preliminary_diagnosis_icd_code'] ?? ''); ?>">
             <div id="icdSearchResultsPopup" class="icd-search-results-popup" style="display: none;"></div>
         </div>
+        <?php // [新增] 嘱托输入框 ?>
+        <div class="form-group">
+            <label for="doctor_advice">嘱托</label>
+            <textarea id="doctor_advice" name="doctor_advice" rows="3" <?php echo $is_record_finalized ? 'readonly' : ''; ?>><?php echo htmlspecialchars($medical_record['doctor_advice'] ?? ''); ?></textarea>
+        </div>
         <div class="form-group">
             <label for="doctor_signature">医生签名</label>
             <input type="text" id="doctor_signature" name="doctor_signature" value="<?php echo htmlspecialchars($medical_record['doctor_signature'] ?: $doctor_display_name); ?>" readonly class="form-control-readonly">
