@@ -2,6 +2,7 @@
 # 简易门诊一体化系统
 
 ### 本网站使用 [Google Gemini 2.5](https://gemini.google.com/) 生成并优化
+### 更新日志：[CHANGELOG](./docs/CHANGELOG.md)
 
 # **简易门诊一体化系统 \- 设计方案**
 
