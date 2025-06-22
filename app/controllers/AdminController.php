@@ -121,14 +121,19 @@ function admin_create_user(PDO $pdo): void {
             $_SESSION['error_message'] = "当前选定角色需要填写职称。";
         } else {
             if (function_exists('createUser')) {
-                $userId = createUser($pdo, $userData, $assigned_department_ids); 
-                if ($userId) {
+                try {
+                    $userId = createUser($pdo, $userData, $assigned_department_ids); 
                     $_SESSION['success_message'] = "用户 '" . htmlspecialchars($userData['username']) . "' 创建成功！";
                     unset($_SESSION['form_input_data']);
                     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
                     exit;
-                } else {
-                    $_SESSION['error_message'] = "创建用户失败。可能是用户名已存在或数据库错误。";
+                } catch(Exception $e) {
+                     // 捕获来自模型的异常，特别是用户名重复的
+                     if(strpos($e->getMessage(), 'UNIQUE constraint failed: users.username') !== false || strpos($e->getMessage(), 'Duplicate entry') !== false) {
+                         $_SESSION['error_message'] = "创建失败：用户名 \"" . htmlspecialchars($userData['username']) . "\" 已存在。";
+                     } else {
+                         $_SESSION['error_message'] = "创建用户失败，发生未知数据库错误。";
+                     }
                 }
             } else {
                  $_SESSION['error_message'] = "系统错误：用户创建功能不可用。";
@@ -207,7 +212,9 @@ function admin_update_user(PDO $pdo): void {
         }
         $is_editing_super_admin = (defined('SUPER_ADMIN_USERNAME') && $editingUser['username'] === SUPER_ADMIN_USERNAME && defined('ROLE_ADMIN') && $editingUser['role'] === ROLE_ADMIN);
 
+        // [关键修复] 收集所有要更新的数据，包括 username
         $userData = [
+            'username' => trim($_POST['username'] ?? $editingUser['username']),
             'full_name' => trim($_POST['full_name'] ?? $editingUser['full_name']),
             'title' => trim($_POST['title'] ?? $editingUser['title']),
             'is_active' => isset($_POST['is_active_submitted']) ? (isset($_POST['is_active']) ? 1 : 0) : $editingUser['is_active'],
@@ -247,30 +254,16 @@ function admin_update_user(PDO $pdo): void {
             $userData['password'] = $_POST['password']; 
         }
         
-        $_SESSION['form_input_data'] = $_POST; 
+        // [关键修复] 调用更新后的 updateUser 函数，并处理返回结果
+        $update_result = updateUser($pdo, $userId, $userData, $assigned_department_ids);
 
-        if (empty($userData['full_name']) || empty($userData['role']) ) {
-            $_SESSION['error_message'] = "全名和角色为必填项。";
-        } elseif (in_array($userData['role'], $all_options['roles_requiring_title'] ?? []) && empty($userData['title'])) {
-             $_SESSION['error_message'] = "当前选定角色需要填写职称。";
+        if ($update_result['success']) { 
+            $_SESSION['success_message'] = $update_result['message'];
+            header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
         } else {
-            if (function_exists('updateUser')) {
-                $update_result = updateUser($pdo, $userId, $userData, $assigned_department_ids);
-                if ($update_result) { 
-                    $_SESSION['success_message'] = "用户信息更新成功！";
-                    unset($_SESSION['form_input_data']);
-                    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
-                    exit;
-                } else {
-                    if (!isset($_SESSION['error_message'])) {
-                        $_SESSION['error_message'] = "更新用户信息失败。可能是数据未更改或数据库内部错误。";
-                    }
-                }
-            }  else {
-                 $_SESSION['error_message'] = "系统错误：用户更新功能不可用。";
-            }
+            $_SESSION['error_message'] = $update_result['message'];
+            header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
         }
-        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
         exit;
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');

@@ -1,6 +1,6 @@
 <?php
 // 文件路径: app/models/User.php
-// 描述: 用户模型，处理与用户相关的数据库操作 (版本10 - 优化createUser函数，修复事务和未定义索引问题)
+// 描述: 用户模型 (V11 - 修复了无法更新用户名的问题，并增加了错误处理)
 
 require_once __DIR__ . '/../helpers/auth_helper.php'; // 用于密码哈希
 
@@ -181,7 +181,8 @@ function createUser(PDO $pdo, array $userData, array $assigned_department_ids = 
  * @param array $assigned_department_ids (可选) 为医生角色分配的科室ID数组，默认为空。
  * @return bool 如果数据有实际更改并成功更新则返回true，否则返回false或在出错时返回false。
  */
-function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_department_ids = []): bool {
+function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_department_ids = []): array
+{
     // 移除了此处的调试日志: error_log("User.php - updateUser: 开始更新用户 ID {$userId}...");
 
     $fields = [];
@@ -194,6 +195,12 @@ function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_depa
     }
     $original_role = $currentUserData['role'];
     // 移除了此处的调试日志: error_log("User.php - updateUser: 用户 {$userId} 的原始角色: {$original_role}");
+    
+    // [关键修复] 增加对 username 的处理
+    if (isset($userData['username']) && trim($userData['username']) !== '' && trim($userData['username']) !== $currentUserData['username']) {
+        $fields[] = 'username = :username';
+        $params[':username'] = trim($userData['username']);
+    }
 
     if (isset($userData['full_name']) && trim($userData['full_name']) !== '' && trim($userData['full_name']) !== $currentUserData['full_name']) { 
         $fields[] = 'full_name = :full_name'; 
@@ -274,30 +281,34 @@ function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_depa
                  // 移除了此处的调试日志
             }
         } elseif ($original_role === ROLE_DOCTOR && (isset($userData['role']) && $userData['role'] !== ROLE_DOCTOR)) {
-            $current_assigned_depts_ids = getDoctorAssignedDepartmentIds($pdo, $userId);
-            if (!empty($current_assigned_depts_ids)) { 
-                if(function_exists('clearDoctorDepartments')){
-                    if(clearDoctorDepartments($pdo, $userId)){
-                        $department_assignment_changed = true; 
-                        // 移除了此处的调试日志
-                    } else {
-                         throw new Exception("清除医生旧科室分配时出错。");
-                    }
-                } else {
-                    error_log("User.php - updateUser: 函数 clearDoctorDepartments 未找到。"); // 保留
-                }
+            if (function_exists('clearDoctorDepartments') && !clearDoctorDepartments($pdo, $userId)) {
+                throw new Exception("清除医生旧科室分配时出错。");
             }
+            $department_assignment_changed = true;
         }
-        
-        $pdo->commit();
-        // 移除了此处的调试日志
-        
-        return ($user_table_rows_affected > 0 || $department_assignment_changed);
+        // --- 科室分配逻辑结束 ---
 
+        if ($user_table_rows_affected <= 0 && !$department_assignment_changed) {
+            $pdo->rollBack(); // 没有变化，回滚事务
+            return ['success' => false, 'message' => '数据未作任何更改。'];
+        }
+
+        $pdo->commit();
+        return ['success' => true, 'message' => '用户信息更新成功！'];
+
+    } catch (PDOException $e) {
+        $pdo->rollBack();
+        // [关键修复] 捕获唯一性约束错误
+        if ($e->getCode() == '23000') {
+            return ['success' => false, 'message' => '更新失败：用户名 "' . htmlspecialchars($params[':username'] ?? $userData['username']) . '" 已被其他用户占用。'];
+        }
+        // 其他数据库错误
+        error_log("更新用户时发生数据库错误 (ID: {$userId}): " . $e->getMessage());
+        return ['success' => false, 'message' => '更新用户时发生未知的数据库错误。'];
     } catch (Exception $e) {
         $pdo->rollBack();
-        error_log("更新用户失败 (ID: {$userId}): " . $e->getMessage()); // 保留
-        return false;
+        error_log("更新用户时发生一般错误 (ID: {$userId}): " . $e->getMessage());
+        return ['success' => false, 'message' => '更新用户时发生错误：' . $e->getMessage()];
     }
 }
 
