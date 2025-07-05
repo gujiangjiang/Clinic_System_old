@@ -1,37 +1,47 @@
 /**
  * 文件路径: assets/css/toast.css
- * 文件描述: Toast通知通用样式文件 (版本 2 - 视觉优化版)。
+ * 文件描述: Toast通知通用样式文件 (版本 5 - 磨砂半透明卡片式)。
  */
 #toast-container {
     position: fixed;
-    /* 核心修改：增加了与顶部的距离，避免遮挡页眉 */
     top: 75px; 
     right: 20px;
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    gap: 12px; /* 略微增加间距 */
+    gap: 12px;
 }
 
 .toast {
     display: flex;
-    align-items: center;
-    padding: 12px 20px;
-    border-radius: 8px;
-    /* 核心修改：调整阴影以适应半透明背景 */
-    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
-    color: #fff;
-    font-size: 14px;
-    line-height: 1.4;
+    align-items: stretch;
+    border-radius: 12px; /* 更加圆润的边角 */
+    
+    /* 核心修改：磨砂玻璃效果 */
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    
+    /* 核心修改：使用半透明背景色 */
+    background-color: rgba(255, 255, 255, 0.7); /* 浅色模式下的半透明背景 */
+    border: 1px solid rgba(255, 255, 255, 0.2); /* 浅色模式下的纤细边框 */
+    
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+    color: var(--text-color-primary);
+    
+    /* 动画效果 */
     opacity: 0;
     transform: translateX(100%);
     transition: all 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
-    min-width: 280px;
-    max-width: 350px;
+    
+    width: 380px;
+    max-width: 90vw;
+    overflow: hidden;
+    padding: 0;
+}
 
-    /* 核心修改：增加磨砂玻璃效果和边框 */
-    -webkit-backdrop-filter: blur(8px); /* 兼容 Safari */
-    backdrop-filter: blur(8px);
+/* 深色模式下的特定样式 */
+[data-theme="dark"] .toast {
+    background-color: rgba(44, 48, 53, 0.7); /* 深色模式下的半透明背景 */
     border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -40,32 +50,84 @@
     transform: translateX(0);
 }
 
-.toast .toast-icon {
-    margin-right: 12px;
-    font-size: 20px;
-    line-height: 1;
+/* 左侧图标容器 */
+.toast-icon-container {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    flex-shrink: 0;
+    /* 核心修改：为图标区域也增加半透明背景和分隔线 */
+    background-color: rgba(0, 0, 0, 0.03);
+    border-right: 1px solid rgba(0, 0, 0, 0.05);
 }
 
-.toast .toast-message {
+[data-theme="dark"] .toast-icon-container {
+    background-color: rgba(255, 255, 255, 0.05);
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* 图标本身 */
+.toast-icon {
+    width: 24px;
+    height: 24px;
+}
+
+/* 右侧内容容器 */
+.toast-content-wrapper {
+    flex-grow: 1;
+    padding: 12px 16px;
+    display: flex;
+    flex-direction: column;
+}
+
+/* 通知头部 */
+.toast-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+}
+
+/* 通知标题 */
+.toast-title {
+    font-weight: 600;
+    font-size: 15px;
     flex-grow: 1;
 }
 
-.toast .toast-close {
-    margin-left: 15px;
+/* 时间戳 */
+.toast-timestamp {
+    font-size: 12px;
+    color: var(--text-color-secondary);
+    flex-shrink: 0;
+}
+
+/* 关闭按钮 */
+.toast-close {
     background: none;
     border: none;
-    color: inherit;
+    color: var(--text-color-secondary);
     opacity: 0.7;
     cursor: pointer;
     font-size: 20px;
+    padding: 0;
+    line-height: 1;
     transition: opacity 0.2s ease;
 }
-
-.toast .toast-close:hover {
+.toast-close:hover {
     opacity: 1;
 }
 
-/* 核心修改：将背景色改为半透明以支持磨砂效果 */
-.toast.success { background-color: rgba(40, 167, 69, 0.85); }
-.toast.error { background-color: rgba(220, 53, 69, 0.85); }
-.toast.info { background-color: rgba(23, 162, 184, 0.85); }
+/* 通知主体内容 */
+.toast-body {
+    font-size: 14px;
+    color: var(--text-color-secondary);
+    margin-top: 4px;
+    line-height: 1.5;
+}
+
+/* 不同类型的颜色主题 */
+.toast.success .toast-title { color: #28a745; }
+.toast.error .toast-title { color: #dc3545; }
+.toast.info .toast-title { color: #17a2b8; }

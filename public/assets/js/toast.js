@@ -1,6 +1,6 @@
 /**
  * 文件路径: assets/js/toast.js
- * 文件描述: Toast通知通用功能脚本。
+ * 文件描述: Toast通知通用功能脚本 (版本 2 - 卡片式通知)。
  */
 
 /**
@@ -19,16 +19,49 @@ function showToast(message, type = 'info', duration = 5000) {
     const toast = document.createElement('div');
     toast.className = `toast ${type}`;
 
+    // 标题映射
+    const titles = {
+        success: '操作成功',
+        error: '发生错误',
+        info: '提示信息'
+    };
+    
+    // SVG图标映射 (使用内联SVG以获得最佳效果)
     const icons = {
-        success: '&#10004;', // 对勾
-        error: '&#10006;',   // 叉
-        info: '&#8505;'      // 信息 i
+        success: `
+            <svg class="toast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#28a745" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+                <polyline points="22 4 12 14.01 9 11.01"></polyline>
+            </svg>`,
+        error: `
+            <svg class="toast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#dc3545" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="12"></line>
+                <line x1="12" y1="16" x2="12.01" y2="16"></line>
+            </svg>`,
+        info: `
+            <svg class="toast-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#17a2b8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="16" x2="12" y2="12"></line>
+                <line x1="12" y1="8" x2="12.01" y2="8"></line>
+            </svg>`
     };
 
+    // 构建新的HTML结构
     toast.innerHTML = `
-        <div class="toast-icon">${icons[type] || ''}</div>
-        <div class="toast-message">${message}</div>
-        <button class="toast-close" onclick="closeToast(this.parentElement)">&times;</button>
+        <div class="toast-icon-container">
+            ${icons[type] || ''}
+        </div>
+        <div class="toast-content-wrapper">
+            <div class="toast-header">
+                <span class="toast-title">${titles[type] || '通知'}</span>
+                <span class="toast-timestamp">刚刚</span>
+                <button class="toast-close" onclick="closeToast(this.closest('.toast'))">&times;</button>
+            </div>
+            <div class="toast-body">
+                ${message}
+            </div>
+        </div>
     `;
 
     container.appendChild(toast);
@@ -44,7 +77,8 @@ function showToast(message, type = 'info', duration = 5000) {
     }, duration);
 
     // 点击关闭按钮时清除定时器
-    toast.querySelector('.toast-close').addEventListener('click', () => {
+    toast.querySelector('.toast-close').addEventListener('click', (e) => {
+        e.stopPropagation(); // 防止事件冒泡
         clearTimeout(timer);
     });
 }
