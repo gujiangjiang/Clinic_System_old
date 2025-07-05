@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             // 如果验证成功，$user_data_for_session将不为null
             if ($user_data_for_session) {
-                // 设置登录会话
+                // 1. 设置登录会话
                 set_login_session([
                     'id' => (int)$user_data_for_session['id'],
                     'username' => $user_data_for_session['username'],
@@ -114,7 +114,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'title' => $user_data_for_session['title'] ?? '',
                     'theme_preference' => $user_data_for_session['theme_preference'] ?? 'auto'
                 ]);
-                // 重定向到主仪表盘
+
+                // 2. [核心修改] 构造并设置登录欢迎词
+                $full_name = htmlspecialchars($user_data_for_session['full_name']);
+                $role_key = $user_data_for_session['role'];
+                
+                // 从 USER_ROLES (定义在 config/app.php) 获取角色中文名
+                $role_name = USER_ROLES[$role_key] ?? '系统';
+                
+                // 根据角色名生成更友好的工作站名称
+                $workstation_name = $role_name; // 默认使用角色名
+                if ($role_key === 'admin') {
+                    $workstation_name = '管理员后台';
+                } elseif ($role_key === 'receptionist') {
+                    $workstation_name = '挂号收费工作站';
+                } else {
+                    // 对于 "医生", "护士", "检验技师" 等，在后面加上 "工作站"
+                    $workstation_name = $role_name . '工作站';
+                }
+    
+                $welcome_message = "{$full_name}，欢迎登录{$workstation_name}。";
+                
+                // 使用消息助手设置提示信息
+                set_info_message($welcome_message);
+
+                // 3. 重定向到主仪表盘
                 header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
                 exit;
             }
