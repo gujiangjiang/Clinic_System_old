@@ -145,36 +145,10 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
     <?php if (!empty($hospital_logo_display_path)): ?>
         <link rel="icon" href="<?php echo $hospital_logo_display_path; ?>" type="image/x-icon">
     <?php endif; ?>
-    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css?v=<?php echo time(); ?>">
-    <style>
-        body.login-page{font-family:'Inter',-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans",sans-serif,"Apple Color Emoji","Segoe UI Emoji","Segoe UI Symbol","Noto Color Emoji";background-color:var(--bg-color-main);color:var(--text-color-primary);display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box}
-        .login-wrapper{width:100%;max-width:420px;animation:fadeIn .5s ease-out}
-        @keyframes fadeIn{from{opacity:0;transform:translateY(-20px)}to{opacity:1;transform:translateY(0)}}
-        .login-header{text-align:center;margin-bottom:30px}
-        .login-header .logo{max-width:120px;max-height:70px;margin:0 auto 15px;object-fit:contain}
-        .login-header .logo-placeholder{width:80px;height:80px;background-color:var(--link-color);color:var(--text-color-button-primary);display:flex;align-items:center;justify-content:center;font-size:2.5em;font-weight:700;border-radius:50%;margin:0 auto 15px;box-shadow:0 4px 15px var(--shadow-color-input-focus)}
-        .login-header h1.hospital-name{font-size:1.8em;font-weight:600;color:var(--text-color-primary);margin:0 0 5px}
-        .login-header p.hospital-secondary-name{font-size:1em;color:var(--text-color-secondary);margin:0}
-        .login-container{background-color:var(--bg-color-content);padding:35px 40px;border-radius:12px;box-shadow:0 8px 25px var(--shadow-color-medium);border:1px solid var(--border-color-light)}
-        .login-container h2.form-title{text-align:center;color:var(--text-color-primary);margin-top:0;margin-bottom:25px;font-size:1.5em;font-weight:500}
-        .form-group label{color:var(--text-color-secondary)}
-        .form-group input[type=text],.form-group input[type=password]{background-color:var(--bg-color-input);color:var(--text-color-primary);border:1px solid var(--border-color-input);width:100%;padding:12px 15px;border-radius:8px;box-sizing:border-box;font-size:1em;transition:border-color .2s ease,box-shadow .2s ease}
-        .form-group input:focus{border-color:var(--border-color-input-focus);box-shadow:0 0 0 .2rem var(--shadow-color-input-focus);outline:0}
-        .btn-login{background-color:var(--bg-color-button-primary);color:var(--text-color-button-primary);width:100%;padding:12px;border:none;border-radius:8px;cursor:pointer;font-size:1.05em;font-weight:500;transition:background-color .3s ease,transform .1s ease;letter-spacing:.5px}
-        .btn-login:hover{background-color:var(--bg-color-button-primary-hover);transform:translateY(-1px)}
-        .app-name-footer{text-align:center;margin-top:25px;color:var(--text-color-secondary);font-size:.85em}
-        /* Toast通知系统的CSS样式 */
-        #toast-container{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:10px}
-        .toast{display:flex;align-items:center;padding:12px 20px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);color:#fff;font-size:14px;line-height:1.4;opacity:0;transform:translateX(100%);transition:all .4s cubic-bezier(.215,.61,.355,1);min-width:280px;max-width:350px}
-        .toast.show{opacity:1;transform:translateX(0)}
-        .toast .toast-icon{margin-right:12px;font-size:20px;line-height:1}
-        .toast .toast-message{flex-grow:1}
-        .toast .toast-close{margin-left:15px;background:0 0;border:none;color:inherit;opacity:.7;cursor:pointer;font-size:20px}
-        .toast .toast-close:hover{opacity:1}
-        .toast.success{background-color:#28a745}
-        .toast.error{background-color:#dc3545}
-        .toast.info{background-color:#17a2b8}
-    </style>
+    <!-- 引用主样式、登录页特定样式和Toast通知样式 -->
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/login_page.css">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/toast.css">
 </head>
 <body class="login-page">
     <div class="login-wrapper">
@@ -211,68 +185,8 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
     <!-- Toast通知的HTML容器 -->
     <div id="toast-container"></div>
 
-<script>
-    /**
-     * 根据用户选择或系统偏好应用主题。
-     */
-    function applyInitialTheme() {
-        const htmlElement = document.documentElement;
-        let themeToApply = htmlElement.getAttribute('data-theme'); 
-        if (themeToApply === 'auto') {
-            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-                htmlElement.setAttribute('data-theme', 'dark');
-            } else {
-                htmlElement.setAttribute('data-theme', 'light');
-            }
-        }
-    }
-    
-    /**
-     * 显示一个Toast通知。
-     * @param {string} message - 要显示的消息内容。
-     * @param {string} type - 'info', 'success', 或 'error'。
-     * @param {number} duration - 自动关闭的毫秒数。
-     */
-    function showToast(message, type = 'info', duration = 5000) {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast ${type}`;
-        const icons = { success: '&#10004;', error: '&#10006;', info: '&#8505;' };
-        toast.innerHTML = `<div class="toast-icon">${icons[type] || ''}</div><div class="toast-message">${message}</div><button class="toast-close" onclick="closeToast(this.parentElement)">&times;</button>`;
-        container.appendChild(toast);
-        setTimeout(() => { toast.classList.add('show'); }, 100);
-        const timer = setTimeout(() => { closeToast(toast); }, duration);
-        toast.querySelector('.toast-close').addEventListener('click', () => { clearTimeout(timer); });
-    }
-
-    /**
-     * 关闭一个指定的Toast通知。
-     * @param {HTMLElement} toast - 要关闭的toast元素。
-     */
-    function closeToast(toast) {
-        if (toast) {
-            toast.classList.remove('show');
-            toast.addEventListener('transitionend', () => { toast.remove(); });
-        }
-    }
-
-    // --- 页面加载完成后的事件监听 ---
-    document.addEventListener('DOMContentLoaded', () => {
-        applyInitialTheme(); 
-        const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        function handleSystemThemeChange(event) {
-            if (<?php echo json_encode($initial_theme); ?> === 'auto') {
-                document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
-            }
-        }
-        if (darkModeMediaQuery.addEventListener) {
-            darkModeMediaQuery.addEventListener('change', handleSystemThemeChange);
-        } else if (darkModeMediaQuery.addListener) { 
-            darkModeMediaQuery.addListener(handleSystemThemeChange);
-        }
-    });
-</script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/toast.js"></script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/login_page.js"></script>
 
 <!-- 调用PHP函数来生成触发Toast的脚本 -->
 <?php display_flash_messages(); ?>
