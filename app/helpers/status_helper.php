@@ -20,6 +20,52 @@ class StatusHelper {
             }
         }
     }
+    
+    /**
+     * [新增] 获取页面标题映射数组
+     * @return array
+     */
+    public static function get_page_title_map() {
+        return [
+            'dashboard' => '仪表盘',
+            // 管理员
+            'admin_users' => '用户管理',
+            'admin_add_user' => '添加新用户',
+            'admin_edit_user' => '编辑用户',
+            'admin_change_admin_password' => '修改管理员密码',
+            'admin_departments' => '科室管理',
+            'admin_add_department' => '添加新科室',
+            'admin_edit_department' => '编辑科室',
+            'admin_items_dashboard' => '项目与药品设置',
+            'admin_system_settings' => '系统设置',
+            'admin_lab_test_items' => '检验项目管理',
+            'admin_imaging_exam_items' => '检查项目管理',
+            'admin_drugs' => '药品信息管理',
+            'admin_disposal_items' => '处置项目管理',
+            // 前台
+            'reception_register' => '患者挂号登记',
+            'reception_appointments' => '挂号记录管理',
+            'reception_billing' => '患者缴费与退费',
+            // 医生
+            'doctor_dashboard' => '医生工作站',
+            'doctor_patient_list' => '患者列表',
+            'doctor_consultation' => '患者就诊',
+            'doctor_switch_department' => '切换科室',
+            'doctor_show_transfer_form' => '患者转科',
+            // 检验科
+            'lab_technician_dashboard' => '检验工作台',
+            'lab_technician_enter_result' => '录入检验结果',
+            // 影像科
+            'imaging_technician_dashboard' => '影像工作台',
+            'imaging_technician_enter_report' => '录入检查报告',
+            // 药房
+            'pharmacist_dashboard' => '药房工作台',
+            'pharmacist_dispense_form' => '处方发药',
+            // 护士
+            'nurse_dashboard' => '护士工作站',
+            'nurse_patient_record' => '患者护理记录',
+        ];
+    }
 
     /**
      * 获取性别映射

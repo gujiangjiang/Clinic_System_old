@@ -15,6 +15,8 @@ require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/helpers/datetime_helper.php'; 
 require_once __DIR__ . '/../app/helpers/message_helper.php'; 
+// 引入 status_helper.php
+require_once __DIR__ . '/../app/helpers/status_helper.php';
 
 // --- 2. 控制器加载 ---
 // 加载所有模块的控制器文件，以便后续路由可以调用其中的函数
@@ -175,7 +177,13 @@ $current_user_id = get_current_user_id();
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title><?php echo htmlspecialchars(HOSPITAL_NAME); ?> - <?php echo htmlspecialchars(ucfirst(str_replace(['_', '-'], ' ', $page))); ?></title>
+    <?php
+    // --- 核心修改：动态获取中文页面标题 ---
+    $page_titles = StatusHelper::get_page_title_map();
+    // 使用 $page 变量从映射中查找中文标题，如果找不到，则使用旧的英文格式作为备用
+    $current_title = $page_titles[$page] ?? ucfirst(str_replace(['_', '-'], ' ', $page));
+    ?>
+    <title><?php echo htmlspecialchars(HOSPITAL_NAME); ?> - <?php echo htmlspecialchars($current_title); ?></title>
     <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
         <link rel="icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon">
     <?php endif; ?>
