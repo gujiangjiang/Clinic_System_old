@@ -403,5 +403,39 @@ document.addEventListener('DOMContentLoaded', () => {
         window.open(url, '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes');
     });
 
+    // ================= [新增] 病历表单提交最终校验 =================
+    const medicalRecordForm = document.getElementById('medicalRecordForm');
+    if (medicalRecordForm) {
+        medicalRecordForm.addEventListener('submit', function(event) {
+            const submitter = event.submitter;
+            // 此校验仅针对“保存”和“诊毕”操作
+            if (submitter && (submitter.name === 'save_record' || submitter.name === 'finish_consultation')) {
+                const icdCodeInput = document.getElementById('preliminary_diagnosis_icd_code');
+                
+                if (!icdCodeInput || icdCodeInput.value.trim() === '') {
+                    // 阻止表单提交
+                    event.preventDefault(); 
+
+                    // 使用更友好的通知方式 (如果全局可用)，否则用 alert
+                    // 注意: showToast 函数需要您在全局JS文件中定义
+                    if (typeof showToast === 'function') {
+                        showToast('请通过搜索选择一个有效的诊断后再保存。', 'error');
+                    } else {
+                        alert('错误：必须选择一个有效的诊断（包含ICD编码）才能保存病历。');
+                    }
+
+                    // 高亮诊断输入框以提示用户
+                    const diagnosisInput = document.getElementById('diagnosisNameInput');
+                    if (diagnosisInput) {
+                        diagnosisInput.focus();
+                        const originalBoxShadow = diagnosisInput.style.boxShadow;
+                        diagnosisInput.style.transition = 'box-shadow 0.3s ease-in-out';
+                        diagnosisInput.style.boxShadow = '0 0 5px rgba(255, 0, 0, 0.7)';
+                        setTimeout(() => { diagnosisInput.style.boxShadow = originalBoxShadow; }, 2500);
+                    }
+                }
+            }
+        });
+    }
     updateActionButtonsState();
 });

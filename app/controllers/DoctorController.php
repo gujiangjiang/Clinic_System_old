@@ -342,8 +342,15 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         'doctor_advice' => trim($_POST['doctor_advice'] ?? ''), 
         'doctor_signature' => $doctor_full_name_for_signature, 
     ];
+    // 1. 校验基本必填项
     if (empty($recordData['chief_complaint']) || empty($recordData['history_present_illness']) || empty($recordData['preliminary_diagnosis_text'])) {
-        set_error_message("主诉、现病史和初步诊断（诊断名称/描述）为必填项。");
+        set_error_message("主诉、现病史和初步诊断为必填项。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
+        exit;
+    }
+    // 2. 严格校验ICD编码，防止只填诊断名称不选编码的情况
+    if (empty($recordData['preliminary_diagnosis_icd_code'])) {
+        set_error_message("请通过搜索选择一个有效的诊断后再保存。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit;
     }
