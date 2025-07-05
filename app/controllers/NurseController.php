@@ -15,7 +15,7 @@ require_once __DIR__ . '/../helpers/auth_helper.php';
  */
 function nurse_dashboard(PDO $pdo): void {
     if (!user_has_role('nurse')) {
-        $_SESSION['error_message'] = "您没有权限访问此页面。";
+        set_error_message("您没有权限访问此页面。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
         exit;
     }
@@ -103,12 +103,12 @@ function nurse_dashboard(PDO $pdo): void {
                     $patients_found[] = $p_data;
                  }
             } else {
-                $_SESSION['error_message'] = "按姓名查询功能暂不可用。";
+                set_error_message("按姓名查询功能暂不可用。");
             }
         }
         
         if (empty($patients_found) && !isset($_SESSION['error_message']) && !isset($_SESSION['info_message'])) {
-            $_SESSION['info_message'] = "未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。";
+            set_info_message("未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。");
         }
     } else { 
         $page_title .= " - 待执行处置";
@@ -116,7 +116,7 @@ function nurse_dashboard(PDO $pdo): void {
             $awaiting_execution_disposals = getDisposalOrdersByStatus($pdo, ['awaiting_execution']);
         } else {
             error_log("NurseController: CRITICAL - getDisposalOrdersByStatus 函数未找到。");
-            $_SESSION['error_message'] = "系统错误：无法加载待执行处置列表。";
+            set_error_message("系统错误：无法加载待执行处置列表。");
         }
     }
 
@@ -129,7 +129,7 @@ function nurse_dashboard(PDO $pdo): void {
  */
 function nurse_patient_record_page(PDO $pdo): void {
     if (!user_has_role('nurse')) {
-        $_SESSION['error_message'] = "您没有权限访问此页面。";
+        set_error_message("您没有权限访问此页面。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
         exit;
     }
@@ -138,7 +138,7 @@ function nurse_patient_record_page(PDO $pdo): void {
     $appointment_id_from_url = $_GET['appointment_id'] ?? null; 
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id)) {
-        $_SESSION['error_message'] = "无效的患者ID。";
+        set_error_message("无效的患者ID。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
         exit;
     }
@@ -149,7 +149,7 @@ function nurse_patient_record_page(PDO $pdo): void {
         $patient = getPatientById($pdo, $patient_id);
     }
     if (!$patient) {
-        $_SESSION['error_message'] = "找不到患者信息 (ID: {$patient_id})。";
+        set_error_message("找不到患者信息 (ID: {$patient_id})。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
         exit;
     }
@@ -222,7 +222,7 @@ function nurse_patient_record_page(PDO $pdo): void {
  */
 function nurse_save_vital_signs_action(PDO $pdo): void {
     if (!user_has_role('nurse') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作。";
+        set_error_message("非法操作。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
         exit;
     }
@@ -246,7 +246,7 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
 
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id) || 
         empty($patient_id) || !ctype_digit((string)$patient_id) || $nurse_id === null) {
-        $_SESSION['error_message'] = "保存生命体征失败：缺少必要的关联信息（预约ID、患者ID或护士ID）。";
+        set_error_message("保存生命体征失败：缺少必要的关联信息（预约ID、患者ID或护士ID）。");
         header('Location: ' . $redirect_url);
         exit;
     }
@@ -275,12 +275,12 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
     
     if (function_exists('createVitalSign')) {
         if (createVitalSign($pdo, $vitalData)) {
-            $_SESSION['success_message'] = "生命体征记录已成功保存。";
+            set_success_message("生命体征记录已成功保存。");
         } else {
-            $_SESSION['error_message'] = "保存生命体征记录失败。";
+            set_error_message("保存生命体征记录失败。");
         }
     } else {
-        $_SESSION['error_message'] = "系统错误：无法保存生命体征。";
+        set_error_message("系统错误：无法保存生命体征。");
         error_log("NurseController: CRITICAL - createVitalSign 函数未找到。");
     }
 
@@ -294,7 +294,7 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
  */
 function nurse_execute_disposal_action(PDO $pdo): void {
     if (!user_has_role('nurse') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作。";
+        set_error_message("非法操作。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
         exit;
     }
@@ -303,7 +303,7 @@ function nurse_execute_disposal_action(PDO $pdo): void {
     $nurse_id = get_current_user_id();
 
     if (empty($ordered_disposal_item_id) || !ctype_digit((string)$ordered_disposal_item_id) || $nurse_id === null) {
-        $_SESSION['error_message'] = "无效的处置项目ID或无法确定护士身份。";
+        set_error_message("无效的处置项目ID或无法确定护士身份。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
         exit;
     }
@@ -325,17 +325,17 @@ function nurse_execute_disposal_action(PDO $pdo): void {
         if ($item_details && $item_details['status'] === 'awaiting_execution') {
             if (updateOrderedDisposalItemStatus($pdo, $ordered_disposal_item_id, 'completed', $nurse_id)) {
                 // [修改] 使用新的标识符显示成功消息
-                $_SESSION['success_message'] = "处置项目 (" . $display_identifier . ") 已成功标记为已执行。";
+                set_success_message("处置项目 (" . $display_identifier . ") 已成功标记为已执行。");
             } else {
                 // [修改] 使用新的标识符显示失败消息
-                $_SESSION['error_message'] = "执行处置项目 (" . $display_identifier . ") 操作失败。";
+                set_error_message("执行处置项目 (" . $display_identifier . ") 操作失败。");
             }
         } else {
             // [修改] 使用新的标识符显示状态错误消息
-            $_SESSION['error_message'] = "处置项目 (" . $display_identifier . ") 状态不正确，无法执行。";
+            set_error_message("处置项目 (" . $display_identifier . ") 状态不正确，无法执行。");
         }
     } else {
-        $_SESSION['error_message'] = "系统错误：无法执行处置操作。";
+        set_error_message("系统错误：无法执行处置操作。");
         error_log("NurseController: CRITICAL - updateOrderedDisposalItemStatus 函数未找到。");
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard'); // 或重定向回患者护理记录页

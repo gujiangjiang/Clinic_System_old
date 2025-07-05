@@ -17,6 +17,8 @@
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $gender_map = StatusHelper::get_gender_map();
 $status_filters = StatusHelper::get_status_filters_map('doctor');
 $department_type_display_map_for_sequence = StatusHelper::get_pepartment_type_map();
@@ -44,15 +46,8 @@ if (isset($current_working_department_type) && isset($department_type_display_ma
         <a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_switch_department" class="btn btn-sm btn-outline-secondary" style="margin-left: 15px;">切换科室</a>
     </p>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <div class="patient-list-controls">
         <div class="status-filters">

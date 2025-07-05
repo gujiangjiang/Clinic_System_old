@@ -5,6 +5,8 @@
 // 由 AdminController 中的 admin_system_settings_form 函数加载
 // 控制器应传递: $page_title, $settings (当前设置数组), $timezones (可用时区列表)
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $current_settings = $settings ?? []; // 使用 $settings 变量
 $available_timezones = $timezones ?? DateTimeZone::listIdentifiers(DateTimeZone::ALL); // 使用 $timezones 变量
 
@@ -23,15 +25,8 @@ $placeholder_copyright = empty($current_copyright_text) ? $default_copyright_pla
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '系统设置'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_update_system_settings_action" method="POST" enctype="multipart/form-data" class="form-styled">
         <fieldset>

@@ -4,6 +4,9 @@
 
 // 由 DrugController 加载
 // $page_title, $category (用于编辑) 由控制器传递
+
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $is_edit_mode = isset($category) && !empty($category);
 $form_action_url = $is_edit_mode ?
     APP_BASE_URL . 'index.php?page=admin_update_drug_category_action&id=' . htmlspecialchars($category['id']) :
@@ -20,9 +23,8 @@ $current_is_active = isset($form_data['is_active_submitted']) ? isset($form_data
     <h2><?php echo htmlspecialchars($page_title ?? ($is_edit_mode ? '编辑药品分类' : '添加新药品分类')); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_drug_categories" class="btn btn-sm btn-secondary">&laquo; 返回药品分类列表</a></p>
 
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo $form_action_url; ?>" method="POST" class="form-styled">
         <div class="form-group">

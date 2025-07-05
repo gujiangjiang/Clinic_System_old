@@ -11,6 +11,7 @@
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // 从Helper获取映射数组
 $status_map_display = StatusHelper::get_workflow_status_map();
@@ -38,15 +39,8 @@ $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender
     <h2><?php echo htmlspecialchars($page_title ?? '录入检验结果'); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-     <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <?php if ($lab_order_details): ?>
         <div class="order-summary">

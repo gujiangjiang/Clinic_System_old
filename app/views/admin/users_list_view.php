@@ -2,6 +2,8 @@
 // 文件路径: app/views/admin/users_list_view.php
 // 描述: 显示用户列表的视图 (版本6 - 改进科室显示逻辑，特别是针对医生)
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $loggedInUserId = get_current_user_id(); 
 $loggedInUserRole = get_current_user_role();
 
@@ -10,12 +12,8 @@ $loggedInUserRole = get_current_user_role();
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '用户管理'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_user" class="btn btn-primary">添加新用户</a></p>
 

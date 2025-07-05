@@ -2,6 +2,9 @@
 // 文件路径: app/controllers/partials/_reception_appointment_management.php
 // 描述: 包含挂号记录的查询、取消和退费功能。
 
+// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
+require_once __DIR__ . '/../../helpers/message_helper.php';
+
 /**
  * 显示挂号记录列表页面 (查询功能)。
  * @param PDO $pdo PDO数据库连接对象。
@@ -16,7 +19,7 @@ function reception_appointment_list(PDO $pdo): void {
     if (function_exists('searchAppointments')) {
         $appointments = searchAppointments($pdo, $search_date, $search_query); // 调用模型函数搜索预约
     } else {
-        $_SESSION['error_message'] = "系统错误：无法执行挂号记录查询。";
+        set_error_message("系统错误：无法执行挂号记录查询。");
         error_log("ReceptionController: searchAppointments 函数未找到。");
     }
     require_once __DIR__ . '/../../views/receptionist/appointment_list_view.php'; // 加载视图
@@ -37,9 +40,9 @@ function reception_cancel_appointment_action(PDO $pdo): void {
         $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
 
         if (function_exists('cancelAppointment') && cancelAppointment($pdo, $appointment_id)) {
-            $_SESSION['success_message'] = "门诊号为 " . $display_identifier . " 的挂号已成功取消。";
+            set_success_message("门诊号为 " . $display_identifier . " 的挂号已成功取消。");
         } else {
-            $_SESSION['error_message'] = "取消门诊号为 " . $display_identifier . " 的挂号失败。可能该预约状态不允许取消，或预约不存在。";
+            set_error_message("取消门诊号为 " . $display_identifier . " 的挂号失败。可能该预约状态不允许取消，或预约不存在。");
         }
     }
     $redirect_url = APP_BASE_URL . 'index.php?page=reception_appointments' . 
@@ -58,7 +61,7 @@ function reception_process_refund_action(PDO $pdo): void {
         $operator_id = get_current_user_id();
 
         if ($operator_id === null) {
-            $_SESSION['error_message'] = "无法确定操作员身份，退费失败。";
+            set_error_message("无法确定操作员身份，退费失败。");
         } else {
             $appointment_details = null;
             if (function_exists('getAppointmentDetailsByIdWithPatient')) {
@@ -67,9 +70,9 @@ function reception_process_refund_action(PDO $pdo): void {
             $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
 
             if (function_exists('processRefundForAppointment') && processRefundForAppointment($pdo, $appointment_id, $operator_id)) {
-                $_SESSION['success_message'] = "门诊号为 " . $display_identifier . " 的挂号已成功办理退费。";
+                set_success_message("门诊号为 " . $display_identifier . " 的挂号已成功办理退费。");
             } else {
-                $_SESSION['error_message'] = "为门诊号 " . $display_identifier . " 办理退费失败。可能该预约不符合退费条件，或操作已执行。";
+                set_error_message("为门诊号 " . $display_identifier . " 办理退费失败。可能该预约不符合退费条件，或操作已执行。");
             }
         }
     }

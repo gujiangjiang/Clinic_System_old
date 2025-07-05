@@ -24,7 +24,7 @@ require_once __DIR__ . '/../helpers/number_helper.php'; // [修改] 新增对单
 function doctor_dashboard_or_select_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
     if (!$doctor_id || get_current_user_role() !== 'doctor') {
-        $_SESSION['error_message'] = "访问被拒绝或无效的用户角色。";
+        set_error_message("访问被拒绝或无效的用户角色。");
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
@@ -37,7 +37,7 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         $active_departments = getDoctorActiveDepartments($pdo, $doctor_id);
     } else {
         error_log("DoctorController: CRITICAL - getDoctorActiveDepartments 函数未找到。");
-        $_SESSION['error_message'] = "系统内部错误：无法加载医生科室信息，请联系管理员。";
+        set_error_message("系统内部错误：无法加载医生科室信息，请联系管理员。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); 
         exit;
     }
@@ -68,7 +68,7 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
         require_once __DIR__ . '/../views/doctor/select_department_view.php';
     } else {
         $page_title = "无可用科室";
-        $_SESSION['info_message'] = "您当前未被分配到任何激活的科室，请联系管理员。";
+        set_info_message("您当前未被分配到任何激活的科室，请联系管理员。");
         require_once __DIR__ . '/../views/doctor/no_department_view.php';
     }
     // exit; // 确保在 require_once 之后有 exit (如果这是最终操作，但这里不是)
@@ -87,7 +87,7 @@ function doctor_set_working_department(PDO $pdo): void {
     }
     $selected_dept_id = $_POST['selected_department_id'] ?? null;
     if (empty($selected_dept_id) || !ctype_digit((string)$selected_dept_id)) {
-        $_SESSION['error_message'] = "请选择一个有效的科室。";
+        set_error_message("请选择一个有效的科室。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard'); 
         exit;
     }
@@ -120,10 +120,10 @@ function doctor_set_working_department(PDO $pdo): void {
         }
         $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
         $_SESSION['title'] = $doctor_user_info['title'] ?? '';
-        $_SESSION['success_message'] = "已选择工作科室：" . htmlspecialchars($selected_department_name);
+        set_success_message("已选择工作科室：" . htmlspecialchars($selected_department_name));
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
     } else {
-        $_SESSION['error_message'] = "无效的科室选择或您无权访问该科室。";
+        set_error_message("无效的科室选择或您无权访问该科室。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     }
     exit;
@@ -138,7 +138,7 @@ function doctor_switch_department(PDO $pdo): void {
     unset($_SESSION['current_doctor_department_id']);
     unset($_SESSION['current_doctor_department_name']);
     unset($_SESSION['current_doctor_department_type']); // 确保也清除类型
-    $_SESSION['info_message'] = "请重新选择您的工作科室。";
+    set_info_message("请重新选择您的工作科室。");
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
     exit;
 }
@@ -182,7 +182,7 @@ function doctor_patient_list(PDO $pdo): void {
         $patients_awaiting = getTodaysPatientsByDeptAndStatus($pdo, $current_department_id, $statuses_to_fetch);
     } else { 
         error_log("DoctorController: CRITICAL - getTodaysPatientsByDeptAndStatus 函数未找到。");
-        $_SESSION['error_message'] = "系统错误：无法加载患者列表。"; 
+        set_error_message("系统错误：无法加载患者列表。"); 
     }
     
     // $current_department_name 和 $current_working_department_type 已从会话获取并会传递给视图
@@ -204,13 +204,13 @@ function doctor_consultation_page(PDO $pdo): void {
     $current_working_department_name = $_SESSION['current_doctor_department_name'] ?? '未指定';
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || !$current_working_department_id) {
-        $_SESSION['error_message'] = "请先登录并选择工作科室。";
+        set_error_message("请先登录并选择工作科室。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
     $appointment_id = $_GET['appointment_id'] ?? null;
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
-        $_SESSION['error_message'] = "无效的就诊ID。";
+        set_error_message("无效的就诊ID。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         exit;
     }
@@ -221,18 +221,18 @@ function doctor_consultation_page(PDO $pdo): void {
         $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
     } else { 
         error_log("DoctorController: CRITICAL - getAppointmentDetailsByIdWithPatient 函数未找到。");
-        $_SESSION['error_message'] = "系统错误：无法加载就诊详情。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
+        set_error_message("系统错误：无法加载就诊详情。"); header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
     }
     if (!$appointment_details) { 
-        $_SESSION['error_message'] = "无法找到指定的就诊记录 (ID: {$appointment_id})。"; header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
+        set_error_message("无法找到指定的就诊记录 (ID: {$appointment_id})。"); header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
     }
     if (!isset($appointment_details['patient_id']) || !isset($appointment_details['patient_name'])) { 
-        $_SESSION['error_message'] = "无法获取完整的患者信息 (预约ID: {$appointment_id})。"; 
+        set_error_message("无法获取完整的患者信息 (预约ID: {$appointment_id})。"); 
         error_log("DoctorController: getAppointmentDetailsByIdWithPatient 未返回预期的患者字段。返回: " . print_r($appointment_details, true));
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
     }
     if ($appointment_details['department_id'] != $current_working_department_id) {
-        $_SESSION['error_message'] = "该预约不属于您当前选择的工作科室。";
+        set_error_message("该预约不属于您当前选择的工作科室。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         exit;
     }
@@ -253,10 +253,10 @@ function doctor_consultation_page(PDO $pdo): void {
         $medical_record = getOrCreateMedicalRecordByAppointmentId($pdo, $appointment_id, $patient_id, $doctor_id);
     } else { 
         error_log("DoctorController: CRITICAL - getOrCreateMedicalRecordByAppointmentId 函数未找到。");
-        $_SESSION['error_message'] = "系统错误：无法加载或创建病历。"; 
+        set_error_message("系统错误：无法加载或创建病历。"); 
     }
     if (!$medical_record && !isset($_SESSION['error_message'])) { 
-        $_SESSION['error_message'] = "无法加载或创建病历记录，请重试。"; 
+        set_error_message("无法加载或创建病历记录，请重试。"); 
     }
     
     $lab_test_items_options = function_exists('getAllLabTestItems') ? getAllLabTestItems($pdo, true) : [];
@@ -293,7 +293,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
     $patient_id_from_form = $_POST['patient_id'] ?? null;
 
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id) || empty($patient_id_from_form) || !ctype_digit((string)$patient_id_from_form) ) {
-        $_SESSION['error_message'] = "无效的预约或患者信息，无法保存病历。";
+        set_error_message("无效的预约或患者信息，无法保存病历。");
         $redirect_url = !empty($appointment_id) ? APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id : APP_BASE_URL . 'index.php?page=doctor_patient_list';
         header('Location: ' . $redirect_url); 
         exit;
@@ -309,13 +309,13 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         if ($current_medical_record && isset($current_medical_record['id'])) { 
             $medical_record_id = $current_medical_record['id']; 
         } else { 
-            $_SESSION['error_message'] = "无法创建或关联病历记录。"; 
+            set_error_message("无法创建或关联病历记录。"); 
             header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
             exit;
         }
     }
     if (empty($medical_record_id) || !ctype_digit((string)$medical_record_id)) {
-        $_SESSION['error_message'] = "无效的病历ID。";
+        set_error_message("无效的病历ID。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit;
     }
@@ -325,7 +325,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
     if (function_exists('getMedicalRecordById')) { 
         $current_medical_record_for_status_check = getMedicalRecordById($pdo, $medical_record_id);
         if ($current_medical_record_for_status_check && $current_medical_record_for_status_check['status'] === 'finalized' && !$is_finishing_consultation) {
-            $_SESSION['error_message'] = "病历已定稿，不能再通过普通保存进行修改。";
+            set_error_message("病历已定稿，不能再通过普通保存进行修改。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
             exit;
         }
@@ -343,7 +343,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
         'doctor_signature' => $doctor_full_name_for_signature, 
     ];
     if (empty($recordData['chief_complaint']) || empty($recordData['history_present_illness']) || empty($recordData['preliminary_diagnosis_text'])) {
-        $_SESSION['error_message'] = "主诉、现病史和初步诊断（诊断名称/描述）为必填项。";
+        set_error_message("主诉、现病史和初步诊断（诊断名称/描述）为必填项。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit;
     }
@@ -354,10 +354,10 @@ function doctor_save_medical_record_action(PDO $pdo): void {
             $recordData['status'] = 'finalized'; 
             if (!function_exists('updateAppointmentStatus')) throw new Exception("预约系统功能异常(updateStatus)。");
             updateAppointmentStatus($pdo, $appointment_id, 'consultation_completed'); 
-            $_SESSION['success_message'] = "患者就诊已完成，病历已最终确定。";
+            set_success_message("患者就诊已完成，病历已最终确定。");
         } else {
             $recordData['status'] = 'draft'; 
-            $_SESSION['success_message'] = "病历已保存。";
+            set_success_message("病历已保存。");
         }
         if (!function_exists('updateMedicalRecord')) throw new Exception("病历系统功能异常(update)。");
         if (!updateMedicalRecord($pdo, $medical_record_id, $recordData)) { 
@@ -367,7 +367,7 @@ function doctor_save_medical_record_action(PDO $pdo): void {
     } catch (Exception $e) {
         $pdo->rollBack();
         error_log("保存病历或诊毕操作失败 (Appointment ID: {$appointment_id}): " . $e->getMessage());
-        $_SESSION['error_message'] = "操作失败：" . $e->getMessage();
+        set_error_message("操作失败：" . $e->getMessage());
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id);
     exit;
@@ -385,20 +385,20 @@ function doctor_show_transfer_department_form(PDO $pdo): void {
     }
     $appointment_id = $_GET['appointment_id'] ?? null;
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) { 
-        $_SESSION['error_message'] = "无效的预约ID，无法进行转科。"; 
+        set_error_message("无效的预约ID，无法进行转科。"); 
         header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? APP_BASE_URL . 'index.php?page=doctor_patient_list')); 
         exit; 
     }
     $appointment_id = (int)$appointment_id;
     $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
     if (!$appointment_details) { 
-        $_SESSION['error_message'] = "找不到要转科的预约记录。"; 
+        set_error_message("找不到要转科的预约记录。"); 
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
         exit; 
     }
     $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
     if (!in_array($appointment_details['appointment_status'], $allowed_transfer_statuses)) { 
-        $_SESSION['error_message'] = "当前预约状态 ({$appointment_details['appointment_status']}) 不允许转科。"; 
+        set_error_message("当前预约状态 ({$appointment_details['appointment_status']}) 不允许转科。"); 
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit; 
     }
@@ -406,7 +406,7 @@ function doctor_show_transfer_department_form(PDO $pdo): void {
     if (function_exists('getAllDepartments')) { 
         $all_active_departments = getAllDepartments($pdo, true); 
     } else { 
-        $_SESSION['error_message'] = "系统错误：无法加载科室列表。"; 
+        set_error_message("系统错误：无法加载科室列表。"); 
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit; 
     }
@@ -414,7 +414,7 @@ function doctor_show_transfer_department_form(PDO $pdo): void {
         return $dept['id'] != $appointment_details['department_id']; 
     });
     if (empty($transfer_to_departments)) { 
-        $_SESSION['info_message'] = "没有其他可转入的科室。"; 
+        set_info_message("没有其他可转入的科室。"); 
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
         exit; 
     }
@@ -435,7 +435,7 @@ function doctor_process_transfer_department_action(PDO $pdo): void {
     $appointment_id = $_POST['appointment_id_to_transfer'] ?? null;
     $new_department_id = $_POST['new_department_id'] ?? null;
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id) || empty($new_department_id) || !ctype_digit((string)$new_department_id)) {
-        $_SESSION['error_message'] = "无效的预约ID或目标科室ID。";
+        set_error_message("无效的预约ID或目标科室ID。");
         $redirect_url = !empty($appointment_id) ? APP_BASE_URL . 'index.php?page=doctor_show_transfer_form&appointment_id=' . $appointment_id : APP_BASE_URL . 'index.php?page=doctor_patient_list';
         header('Location: ' . $redirect_url); 
         exit;
@@ -444,14 +444,14 @@ function doctor_process_transfer_department_action(PDO $pdo): void {
     $new_department_id = (int)$new_department_id;
     if (function_exists('transferAppointmentDepartment')) {
         if (transferAppointmentDepartment($pdo, $appointment_id, $new_department_id, $doctor_id)) {
-            $_SESSION['success_message'] = "患者已成功转至新科室，请在新科室的患者列表中查看。";
+            set_success_message("患者已成功转至新科室，请在新科室的患者列表中查看。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         } else {
-            $_SESSION['error_message'] = "转科失败。可能原因：预约状态不允许转科，或目标科室与当前科室相同，或数据库错误。";
+            set_error_message("转科失败。可能原因：预约状态不允许转科，或目标科室与当前科室相同，或数据库错误。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_show_transfer_form&appointment_id=' . $appointment_id);
         }
     } else {
-        $_SESSION['error_message'] = "系统错误：转科功能不可用。";
+        set_error_message("系统错误：转科功能不可用。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id);
     }
     exit;
@@ -475,14 +475,14 @@ function doctor_order_lab_test_action(PDO $pdo): void {
     $lab_test_item_ids = $_POST['lab_test_item_ids'] ?? []; 
 
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
-        $_SESSION['error_message'] = "无效的预约信息，无法开具检验单。";
+        set_error_message("无效的预约信息，无法开具检验单。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
         exit;
     }
     $appointment_id_for_redirect = (int)$appointment_id; 
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($lab_test_item_ids) || !is_array($lab_test_item_ids)) {
-        $_SESSION['error_message'] = "开具检验单失败：缺少必要信息或未选择项目。";
+        set_error_message("开具检验单失败：缺少必要信息或未选择项目。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -528,11 +528,11 @@ function doctor_order_lab_test_action(PDO $pdo): void {
     }
 
     if ($success_count > 0) {
-        $_SESSION['success_message'] = "成功开具 " . $success_count . " 项检验。申请单号: " . implode(', ', $success_nos);
+        set_success_message("成功开具 " . $success_count . " 项检验。申请单号: " . implode(', ', $success_nos));
     }
     if ($error_count > 0) {
         $existing_error = $_SESSION['error_message'] ?? '';
-        $_SESSION['error_message'] = trim($existing_error . " 有 " . $error_count . " 项检验开具失败，请检查。");
+        set_error_message(trim($existing_error . " 有 " . $error_count . " 项检验开具失败，请检查。"));
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
@@ -562,7 +562,7 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
     $appointment_id_for_redirect = (int)$appointment_id;
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($imaging_exam_item_ids) || !is_array($imaging_exam_item_ids)) {
-        $_SESSION['error_message'] = "开具检查单失败：缺少必要信息或未选择项目。";
+        set_error_message("开具检查单失败：缺少必要信息或未选择项目。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -607,11 +607,11 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
     }
     
     if ($success_count > 0) {
-        $_SESSION['success_message'] = "成功开具 " . $success_count . " 项检查。申请单号: " . implode(', ', $success_nos);
+        set_success_message("成功开具 " . $success_count . " 项检查。申请单号: " . implode(', ', $success_nos));
     }
     if ($error_count > 0) {
         $existing_error = $_SESSION['error_message'] ?? '';
-        $_SESSION['error_message'] = trim($existing_error . " 有 " . $error_count . " 项检查开具失败，请检查。");
+        set_error_message(trim($existing_error . " 有 " . $error_count . " 项检查开具失败，请检查。"));
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
@@ -642,7 +642,7 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
     $appointment_id_for_redirect = (int)$appointment_id; 
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($disposal_orders_data) || !is_array($disposal_orders_data)) {
-        $_SESSION['error_message'] = "开具处置项目失败：缺少必要信息或未选择项目。";
+        set_error_message("开具处置项目失败：缺少必要信息或未选择项目。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -694,11 +694,11 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
     }
 
     if ($success_count > 0) {
-        $_SESSION['success_message'] = "成功开具 " . $success_count . " 项处置。申请单号: " . implode(', ', $success_nos);
+        set_success_message("成功开具 " . $success_count . " 项处置。申请单号: " . implode(', ', $success_nos));
     }
     if ($error_count > 0) {
         $existing_error = $_SESSION['error_message'] ?? '';
-        $_SESSION['error_message'] = trim($existing_error . " 有 " . $error_count . " 项处置开具失败：" . implode(" ", $error_messages));
+        set_error_message(trim($existing_error . " 有 " . $error_count . " 项处置开具失败：" . implode(" ", $error_messages)));
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
@@ -723,14 +723,14 @@ function doctor_order_prescription_action(PDO $pdo): void {
     $prescription_notes = trim($_POST['prescription_main_notes'] ?? '');
 
     if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
-        $_SESSION['error_message'] = "无效的预约信息，无法开具处方。";
+        set_error_message("无效的预约信息，无法开具处方。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
         exit;
     }
     $appointment_id_for_redirect = (int)$appointment_id;
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id) || empty($medical_record_id) || !ctype_digit((string)$medical_record_id) || empty($prescription_items_data) || !is_array($prescription_items_data)) {
-        $_SESSION['error_message'] = "开具处方失败：缺少必要信息或未选择药品。";
+        set_error_message("开具处方失败：缺少必要信息或未选择药品。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -758,7 +758,7 @@ function doctor_order_prescription_action(PDO $pdo): void {
         }
     }
     if (empty($validDetailsData)) {
-        $_SESSION['error_message'] = "开具处方失败：未填写有效的药品明细。";
+        set_error_message("开具处方失败：未填写有效的药品明细。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
         exit;
     }
@@ -772,20 +772,20 @@ function doctor_order_prescription_action(PDO $pdo): void {
             $prescriptionNo = $result['no'];
             
             // [修改] 使用新的处方号更新成功消息
-            $_SESSION['success_message'] = "处方 (处方号: " . htmlspecialchars($prescriptionNo) . ") 开具成功！药品库存已更新。";
+            set_success_message("处方 (处方号: " . htmlspecialchars($prescriptionNo) . ") 开具成功！药品库存已更新。");
             
             // 用于自动打印的ID仍然是内部主键ID
             $_SESSION['auto_print_prescription_id'] = $prescriptionId; 
         } else {
             if (isset($_SESSION['prescription_error_specific'])) {
-                $_SESSION['error_message'] = $_SESSION['prescription_error_specific'];
+                set_error_message($_SESSION['prescription_error_specific']);
                 unset($_SESSION['prescription_error_specific']);
             } else {
-                $_SESSION['error_message'] = "开具处方失败，请检查药品信息或联系管理员。";
+                set_error_message("开具处方失败，请检查药品信息或联系管理员。");
             }
         }
     } else {
-        $_SESSION['error_message'] = "系统错误：处方功能不可用。";
+        set_error_message("系统错误：处方功能不可用。");
         error_log("DoctorController: CRITICAL - createPrescriptionWithDetails 函数未找到。");
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_for_redirect);
@@ -801,14 +801,14 @@ function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
     $appointment_id_redirect = $_GET['appointment_id'] ?? null; 
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作。";
+        set_error_message("非法操作。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
     $ordered_item_id = $_POST['ordered_item_id'] ?? null;
 
     if (empty($ordered_item_id) || !ctype_digit((string)$ordered_item_id)) {
-        $_SESSION['error_message'] = "无效的项目ID。";
+        set_error_message("无效的项目ID。");
     } else {
         $item_id_int = (int)$ordered_item_id;
         $display_identifier = "ID: " . htmlspecialchars($item_id_int); // 默认显示ID
@@ -823,9 +823,9 @@ function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
 
         // 尝试删除
         if (function_exists('deletePendingOrderedLabTest') && deletePendingOrderedLabTest($pdo, $item_id_int)) {
-            $_SESSION['success_message'] = "待收费检验项目 (" . $display_identifier . ") 已成功删除。";
+            set_success_message("待收费检验项目 (" . $display_identifier . ") 已成功删除。");
         } else {
-            $_SESSION['error_message'] = "删除待收费检验项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。";
+            set_error_message("删除待收费检验项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
         }
     }
     if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
@@ -845,7 +845,7 @@ function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
     $appointment_id_redirect = $_GET['appointment_id'] ?? null;
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作。";
+        set_error_message("非法操作。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
@@ -853,7 +853,7 @@ function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
     $ordered_item_id = $_POST['ordered_item_id'] ?? null;
 
     if (empty($ordered_item_id) || !ctype_digit((string)$ordered_item_id)) {
-        $_SESSION['error_message'] = "无效的项目ID。";
+        set_error_message("无效的项目ID。");
     } else {
         $item_id_int = (int)$ordered_item_id;
         $display_identifier = "ID: " . htmlspecialchars($item_id_int); // 默认显示ID
@@ -868,9 +868,9 @@ function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
         
         // 尝试删除
         if (function_exists('deletePendingOrderedImagingExam') && deletePendingOrderedImagingExam($pdo, $item_id_int)) {
-            $_SESSION['success_message'] = "待收费检查项目 (" . $display_identifier . ") 已成功删除。";
+            set_success_message("待收费检查项目 (" . $display_identifier . ") 已成功删除。");
         } else {
-            $_SESSION['error_message'] = "删除待收费检查项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。";
+            set_error_message("删除待收费检查项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
         }
     }
     if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
@@ -890,7 +890,7 @@ function doctor_delete_prescription_action(PDO $pdo): void {
     $appointment_id_redirect = $_GET['appointment_id'] ?? null;
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作。";
+        set_error_message("非法操作。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');
         exit;
     }
@@ -898,7 +898,7 @@ function doctor_delete_prescription_action(PDO $pdo): void {
     $prescription_id = $_POST['prescription_id'] ?? null;
 
     if (empty($prescription_id) || !ctype_digit((string)$prescription_id)) {
-        $_SESSION['error_message'] = "无效的处方ID。";
+        set_error_message("无效的处方ID。");
     } else {
         $id_int = (int)$prescription_id;
         $display_identifier = "ID: " . htmlspecialchars($id_int);
@@ -913,9 +913,9 @@ function doctor_delete_prescription_action(PDO $pdo): void {
 
         // 尝试删除
         if (function_exists('deletePendingPrescription') && deletePendingPrescription($pdo, $id_int)) {
-            $_SESSION['success_message'] = "待支付处方 (" . $display_identifier . ") 已成功删除，药品库存已恢复。";
+            set_success_message("待支付处方 (" . $display_identifier . ") 已成功删除，药品库存已恢复。");
         } else {
-            $_SESSION['error_message'] = "删除待支付处方 (" . $display_identifier . ") 失败。可能已被支付或不存在。";
+            set_error_message("删除待支付处方 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
         }
     }
     if ($appointment_id_redirect && ctype_digit((string)$appointment_id_redirect)) {
@@ -981,7 +981,7 @@ function doctor_delete_ordered_disposal_action(PDO $pdo): void {
     $appointment_id_redirect = $_GET['appointment_id'] ?? null; 
 
     if (!$doctor_id || get_current_user_role() !== 'doctor' || $_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "非法操作或权限不足。";
+        set_error_message("非法操作或权限不足。");
         // 如果 appointment_id_redirect 有效，尝试重定向回就诊页，否则到医生仪表盘
         $fallback_redirect = $appointment_id_redirect && ctype_digit((string)$appointment_id_redirect) ? 
                              'index.php?page=doctor_consultation&appointment_id=' . $appointment_id_redirect : 
@@ -993,7 +993,7 @@ function doctor_delete_ordered_disposal_action(PDO $pdo): void {
     $ordered_disposal_item_id = $_POST['ordered_item_id'] ?? null;
 
     if (empty($ordered_disposal_item_id) || !ctype_digit((string)$ordered_disposal_item_id)) {
-        $_SESSION['error_message'] = "无效的处置项目ID。";
+        set_error_message("无效的处置项目ID。");
     } else {
         $item_id_int = (int)$ordered_disposal_item_id;
         $display_identifier = "ID: " . htmlspecialchars($item_id_int);
@@ -1009,12 +1009,12 @@ function doctor_delete_ordered_disposal_action(PDO $pdo): void {
         // 尝试删除
         if (function_exists('deletePendingOrderedDisposalItem')) {
             if (deletePendingOrderedDisposalItem($pdo, $item_id_int)) {
-                $_SESSION['success_message'] = "待收费处置项目 (" . $display_identifier . ") 已成功删除。";
+                set_success_message("待收费处置项目 (" . $display_identifier . ") 已成功删除。");
             } else {
-                $_SESSION['error_message'] = "删除待收费处置项目 (" . $display_identifier . ") 失败。可能已被支付、不存在或数据库错误。";
+                set_error_message("删除待收费处置项目 (" . $display_identifier . ") 失败。可能已被支付、不存在或数据库错误。");
             }
         } else {
-            $_SESSION['error_message'] = "系统错误：删除处置项目功能不可用。";
+            set_error_message("系统错误：删除处置项目功能不可用。");
             error_log("DoctorController: deletePendingOrderedDisposalItem function not found in Appointment.php model.");
         }
     }

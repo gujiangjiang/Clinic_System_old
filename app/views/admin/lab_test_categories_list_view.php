@@ -4,17 +4,16 @@
 
 // 由 ItemController 中的 admin_lab_test_categories_list 函数加载
 // 控制器会准备好 $page_title 和 $categories (包含分类列表的数组)
+
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 ?>
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '检验项目分类管理'); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回项目设置</a></p>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_lab_test_category" class="btn btn-primary">添加新检验分类</a></p>
 

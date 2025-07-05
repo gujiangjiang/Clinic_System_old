@@ -3,6 +3,9 @@
 // 描述: 包含处理患者登记和创建新挂号记录的核心逻辑。
 // 注意：此函数逻辑复杂，为保持功能稳定未进行内部拆分。
 
+// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
+require_once __DIR__ . '/../../helpers/message_helper.php';
+
 /**
  * 处理患者登记和创建新挂号记录的逻辑。
  * @param PDO $pdo PDO数据库连接对象。
@@ -29,7 +32,7 @@ function reception_process_registration(PDO $pdo): void {
 
     // 基础字段验证
     if (empty($name) || empty($date_of_birth_input) || empty($gender_input) || empty($fee_category) || $department_id_to_register === null) {
-        $_SESSION['appointment_error_message'] = "患者姓名、出生日期、性别、费用类别和挂号科室为必填项。";
+        set_error_message("患者姓名、出生日期、性别、费用类别和挂号科室为必填项。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
@@ -45,7 +48,7 @@ function reception_process_registration(PDO $pdo): void {
                 if ($dob_from_id) {
                     $final_date_of_birth = $dob_from_id; // 使用从身份证提取的出生日期
                 } else {
-                    $_SESSION['appointment_error_message'] = "无法从身份证号码中正确解析出生日期。";
+                    set_error_message("无法从身份证号码中正确解析出生日期。");
                     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
                     exit;
                 }
@@ -55,13 +58,13 @@ function reception_process_registration(PDO $pdo): void {
                 if($gender_from_id) $final_gender = $gender_from_id; // 使用从身份证提取的性别
             }
         } else {
-            $_SESSION['appointment_error_message'] = "输入的身份证号码格式或校验位不正确。";
+            set_error_message("输入的身份证号码格式或校验位不正确。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
             exit;
         }
     } else { // 如果没有输入身份证号
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $date_of_birth_input)) {
-            $_SESSION['appointment_error_message'] = "出生日期格式无效，应为YYYY-MM-DD。";
+            set_error_message("出生日期格式无效，应为YYYY-MM-DD。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
             exit;
         }
@@ -70,7 +73,7 @@ function reception_process_registration(PDO $pdo): void {
     
     // 再次验证最终的出生日期
     if (empty($final_date_of_birth)) {
-         $_SESSION['appointment_error_message'] = "未能确定有效的出生日期。";
+         set_error_message("未能确定有效的出生日期。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
@@ -80,12 +83,12 @@ function reception_process_registration(PDO $pdo): void {
     if ($department_id_to_register && function_exists('getDepartmentById')) {
         $selected_department_info = getDepartmentById($pdo, $department_id_to_register);
         if (!$selected_department_info || !isset($selected_department_info['type']) || !isset($selected_department_info['registration_fee'])) {
-            $_SESSION['appointment_error_message'] = "无法获取所选科室的详细信息，请重试或联系管理员。";
+            set_error_message("无法获取所选科室的详细信息，请重试或联系管理员。");
             header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
             exit;
         }
     } else {
-        $_SESSION['appointment_error_message'] = "科室选择无效或系统错误。";
+        set_error_message("科室选择无效或系统错误。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
@@ -96,7 +99,7 @@ function reception_process_registration(PDO $pdo): void {
 
     // 门诊科室身份证号必填校验
     if ($initial_department_type_for_appt === 'outpatient' && empty($id_card_number_input)) {
-        $_SESSION['appointment_error_message'] = "挂号门诊科室，患者身份证号码为必填项。";
+        set_error_message("挂号门诊科室，患者身份证号码为必填项。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
         exit;
     }
@@ -117,7 +120,7 @@ function reception_process_registration(PDO $pdo): void {
         if (function_exists('checkExistingAppointmentToday')) {
             $today_date = date('Y-m-d');
             if (checkExistingAppointmentToday($pdo, $id_card_number_input, $patient_id_for_check, $department_id_to_register, $today_date)) {
-                $_SESSION['appointment_error_message'] = "该患者今日已在此科室有有效挂号记录，请勿重复挂号。";
+                set_error_message("该患者今日已在此科室有有效挂号记录，请勿重复挂号。");
                 header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
                 exit;
             }
@@ -198,7 +201,9 @@ function reception_process_registration(PDO $pdo): void {
                 $success_msg .= " 就诊序号: " . htmlspecialchars($new_appointment_details['department_visit_sequence']) . "。";
             }
             $success_msg .= " 请提示患者等待缴费。";
-            $_SESSION['appointment_success_message'] = $success_msg;
+
+            // 修复: 使用新的消息助手来设置这条动态生成的消息
+            set_success_message($success_msg);
             
             $_SESSION['appointment_for_payment_confirmation'] = [
                 'appointment_id' => $new_appointment_details['id'],
@@ -218,7 +223,7 @@ function reception_process_registration(PDO $pdo): void {
             $pdo->rollBack();
         }
         error_log("挂号处理失败: " . $e->getMessage());
-        $_SESSION['appointment_error_message'] = "挂号处理失败：" . $e->getMessage();
+        set_error_message("挂号处理失败：" . $e->getMessage());
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');

@@ -6,16 +6,15 @@
 // 控制器应传递:
 // $page_title
 // (消息通常通过 $_SESSION['info_message'] 或 $_SESSION['error_message'] 传递)
+
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 ?>
 <div class="doctor-content no-department-container">
     <h2><?php echo htmlspecialchars($page_title ?? '无可用科室'); ?></h2>
 
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo $_SESSION['info_message']; unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <p>您目前没有被分配到任何激活的科室，或者您分配的科室当前不可用。</p>
     <p>请联系系统管理员为您分配科室或检查科室状态。</p>

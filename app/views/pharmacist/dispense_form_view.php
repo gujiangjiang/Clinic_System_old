@@ -13,6 +13,8 @@ $internal_prescription_id = htmlspecialchars($prescription_details_full['id'] ??
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $gender_map_display = StatusHelper::get_gender_map();
 $payment_status_map = StatusHelper::get_payment_status_map();
 
@@ -32,15 +34,8 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
     <h2><?php echo htmlspecialchars($page_title ?? '处方发药确认'); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <?php if ($prescription_details_full): ?>
         <div class="prescription-summary-dispense">

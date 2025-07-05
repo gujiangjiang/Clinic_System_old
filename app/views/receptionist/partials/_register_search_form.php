@@ -11,9 +11,9 @@
         </div>
         <button type="submit" class="btn btn-info btn-sm">查询患者</button>
     </form>
-    <?php if ($search_message): ?>
-        <div class="message <?php echo $search_message['type'] === 'error' ? 'error-message' : 'info-message'; ?>" style="margin-top:10px;">
-            <?php echo htmlspecialchars($search_message['text']); ?>
-        </div>
-    <?php endif; ?>
+    
+    <?php
+    // 修复: 此处显示消息的逻辑已被移除。
+    // 所有消息现在都由父视图 register_view.php 中的 display_flash_messages() 统一处理。
+    ?>
 </fieldset>

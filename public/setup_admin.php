@@ -7,6 +7,9 @@ require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/models/User.php';
 
+// 引入新的消息助手
+require_once __DIR__ . '/../app/helpers/message_helper.php';
+
 
 $pdo = get_pdo_connection();
 if (!$pdo) {
@@ -80,7 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
             }
 
             // 如果两个步骤都成功了
-            $_SESSION['flash_message'] = '管理员账户设置成功！医院信息及默认版权已更新。请使用 ' . htmlspecialchars($admin_username_from_settings) . ' 和您设置的密码登录。';
+            // 使用新的消息助手来设置成功消息
+            $success_message_text = '管理员账户设置成功！医院信息及默认版权已更新。请使用 ' . htmlspecialchars($admin_username_from_settings) . ' 和您设置的密码登录。';
+            set_success_message($success_message_text);
+            // --- 修改结束 ---
             header('Location: ' . APP_BASE_URL . 'index.php');
             exit;
 

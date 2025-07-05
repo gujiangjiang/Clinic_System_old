@@ -6,16 +6,15 @@
 // 控制器应传递:
 // $page_title
 // $departments_for_selection (医生可选择的激活科室列表)
+
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 ?>
 <div class="doctor-content select-department-container">
     <h2><?php echo htmlspecialchars($page_title ?? '选择工作科室'); ?></h2>
 
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo $_SESSION['info_message']; unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <p>您被分配到以下多个激活的科室，请选择您当前要进入的工作科室：</p>
 

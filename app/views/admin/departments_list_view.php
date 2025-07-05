@@ -4,6 +4,7 @@
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // 从Helper获取映射数组
 $department_type_map = StatusHelper::get_pepartment_type_map();
@@ -13,12 +14,8 @@ $department_type_map = StatusHelper::get_pepartment_type_map();
 <div class="admin-content">
     <h2><?php echo htmlspecialchars($page_title ?? '科室管理'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_add_department" class="btn btn-primary">添加新科室</a></p>
 

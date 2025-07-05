@@ -4,6 +4,7 @@
 
 // 引入统一的状态映射助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // --- 数据准备 ---
 $patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知');
@@ -74,8 +75,8 @@ $partials_path = __DIR__ . '/partials/';
     </div>
 
     <!-- 2. 系统消息提示 -->
-    <?php if (isset($_SESSION['success_message'])): ?><div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div><?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?><div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div><?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
     <?php if ($is_record_finalized): ?><div class="message info-message">注意：本份病历已最终确定，当前为只读模式。</div><?php endif; ?>
 
     <!-- 3. 患者信息栏 -->

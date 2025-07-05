@@ -2,6 +2,9 @@
 // 文件路径: app/controllers/partials/_reception_payment.php
 // 描述: 包含挂号缴费确认和项目批量缴费的功能。
 
+// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
+require_once __DIR__ . '/../../helpers/message_helper.php';
+
 /**
  * 确认患者的初始挂号费已缴费。
  * @param PDO $pdo PDO数据库连接对象。
@@ -17,11 +20,10 @@ function reception_confirm_payment(PDO $pdo): void {
         $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
 
         if (function_exists('confirmAppointmentPayment') && confirmAppointmentPayment($pdo, $appointment_id)) {
-            $_SESSION['appointment_success_message'] = "门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。";
-            unset($_SESSION['appointment_for_payment_confirmation']); 
+            set_success_message("门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。"); // <-- 修复
             $_SESSION['auto_print_receipt_id'] = $appointment_id;
         } else {
-            $_SESSION['appointment_error_message'] = "确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。";
+            set_error_message("确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。"); // <-- 修复
         }
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
@@ -34,13 +36,13 @@ function reception_confirm_payment(PDO $pdo): void {
  */
 function reception_process_bill_payment_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-        $_SESSION['error_message'] = "无效的请求方式。";
+        set_error_message("无效的请求方式。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing');
         exit;
     }
 
     if (!isset($_POST['appointment_id_for_billing']) || empty(trim($_POST['appointment_id_for_billing']))) {
-        $_SESSION['error_message'] = "未指定账单所属的预约记录。";
+        set_error_message("未指定账单所属的预约记录。");
         $original_search_term = $_POST['original_search_term'] ?? '';
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
@@ -51,13 +53,13 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     $original_search_term = $_POST['original_search_term'] ?? '';
 
     if ($operator_id === null) {
-        $_SESSION['error_message'] = "无法确定操作员身份，支付失败。";
+        set_error_message("无法确定操作员身份，支付失败。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
     }
 
     if (empty($selected_item_values_from_post)) {
-        $_SESSION['info_message'] = "没有选择任何项目进行支付。";
+        set_info_message("没有选择任何项目进行支付。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
     }
@@ -76,7 +78,7 @@ function reception_process_bill_payment_action(PDO $pdo): void {
 
                 if ($item_assoc_appointment_id_int !== $main_appointment_id_from_post) {
                     error_log("Billing Logic Error: Item's associated appointment ID ($item_assoc_appointment_id_int) does not match main form ID ($main_appointment_id_from_post).");
-                    $_SESSION['error_message'] = "提交的项目数据存在异常，部分项目未处理。";
+                    set_error_message("提交的项目数据存在异常，部分项目未处理。");
                     continue;
                 }
 
@@ -88,8 +90,8 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     }
 
     if (empty($itemsToPay)) {
-        if (!isset($_SESSION['error_message'])) {
-            $_SESSION['error_message'] = "选择的支付项目无效或解析失败。";
+        if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
+            set_error_message("选择的支付项目无效或解析失败。");
         }
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
@@ -97,14 +99,14 @@ function reception_process_bill_payment_action(PDO $pdo): void {
 
     if (function_exists('markSelectedItemsAsPaid')) {
         if (markSelectedItemsAsPaid($pdo, $itemsToPay, $main_appointment_id_from_post)) {
-            $_SESSION['success_message'] = "选中项目的收费已成功处理！";
+            set_success_message("选中项目的收费已成功处理！");
         } else {
-            if (!isset($_SESSION['error_message'])) {
-                 $_SESSION['error_message'] = "收费处理失败，请检查系统日志。";
+            if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
+                 set_error_message("收费处理失败，请检查系统日志。");
             }
         }
     } else {
-        $_SESSION['error_message'] = "系统配置错误：收费处理功能不可用。";
+        set_error_message("系统配置错误：收费处理功能不可用。");
         error_log("ReceptionController: CRITICAL - markSelectedItemsAsPaid 函数未找到。");
     }
 

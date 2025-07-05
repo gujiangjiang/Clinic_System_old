@@ -2,6 +2,9 @@
 // 文件路径: app/controllers/partials/_reception_billing.php
 // 描述: 包含患者缴费/退费界面的显示逻辑和单个项目的退费处理功能。
 
+// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
+require_once __DIR__ . '/../../helpers/message_helper.php';
+
 /**
  * 显示患者缴费界面。
  * @param PDO $pdo
@@ -69,9 +72,9 @@ function reception_billing_form(PDO $pdo): void {
         }
         
         if (!empty($search_term) && !$patient_info_for_billing) { 
-            $_SESSION['error_message'] = "未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。";
+            set_error_message("未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。");
         } elseif ($patient_info_for_billing && empty($all_billable_and_refundable_items)) {
-             $_SESSION['info_message'] = "患者 “" . htmlspecialchars($patient_info_for_billing['name']) . "” 当前没有待处理的缴费或可退费项目。";
+             set_info_message("患者 “" . htmlspecialchars($patient_info_for_billing['name']) . "” 当前没有待处理的缴费或可退费项目。");
         }
     }
 
@@ -90,7 +93,7 @@ function reception_billing_form(PDO $pdo): void {
  */
 function reception_process_item_refund_action(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !user_has_role('receptionist')) {
-        $_SESSION['error_message'] = "非法操作或权限不足。";
+        set_error_message("非法操作或权限不足。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing');
         exit;
     }
@@ -101,7 +104,7 @@ function reception_process_item_refund_action(PDO $pdo): void {
     $refunded_by_user_id = get_current_user_id();
 
     if (empty($item_type_to_refund) || $item_id_to_refund === null || $refunded_by_user_id === null) {
-        $_SESSION['error_message'] = "退费请求参数不完整。";
+        set_error_message("退费请求参数不完整。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
         exit;
     }
@@ -131,16 +134,16 @@ function reception_process_item_refund_action(PDO $pdo): void {
             if (function_exists('requestRefundDisposalItem')) $refund_result_identifier = requestRefundDisposalItem($pdo, $item_id_to_refund, $refunded_by_user_id);
             break;
         default:
-            $_SESSION['error_message'] = "不支持的退费项目类型：" . htmlspecialchars($item_type_to_refund);
+            set_error_message("不支持的退费项目类型：" . htmlspecialchars($item_type_to_refund));
             header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
             exit;
     }
 
     if ($refund_result_identifier !== false) {
-        $_SESSION['success_message'] = htmlspecialchars($refund_result_identifier) . " 退费成功。";
+        set_success_message(htmlspecialchars($refund_result_identifier) . " 退费成功。");
     } else {
-        if (!isset($_SESSION['error_message'])) { 
-            $_SESSION['error_message'] = "项目 (ID: {$item_id_to_refund}) 退费失败，请检查项目状态。";
+        if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
+            set_error_message("项目 (ID: {$item_id_to_refund}) 退费失败，请检查项目状态。");
         }
     }
 

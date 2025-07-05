@@ -4,6 +4,7 @@
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // 从Helper获取映射数组
 $status_map_display_nurse = StatusHelper::get_workflow_status_map();
@@ -17,15 +18,8 @@ $current_search_type = $search_type ?? 'outpatient_id';
 <div class="nurse-content dashboard-container">
     <h2><?php echo htmlspecialchars($page_title ?? '护士工作台'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo htmlspecialchars($_SESSION['info_message']); unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <fieldset class="form-fieldset">
         <legend>患者查询</legend>

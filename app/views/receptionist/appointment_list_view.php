@@ -4,6 +4,7 @@
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // 控制器应传递: $page_title, $appointments, $search_params
 $search_date = $search_params['date'] ?? date('Y-m-d');
@@ -17,12 +18,8 @@ $gender_map_display = StatusHelper::get_gender_map();
 <div class="reception-content appointment-list-container">
     <h2><?php echo htmlspecialchars($page_title ?? '挂号记录管理'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php" method="GET" class="form-inline search-form" style="margin-bottom: 20px;">
         <input type="hidden" name="page" value="reception_appointments">

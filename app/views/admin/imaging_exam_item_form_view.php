@@ -4,6 +4,8 @@
 // 由 ItemController 加载
 // 控制器应传递 $item (用于编辑), $categories (检查分类列表), $page_title
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $is_edit_mode = isset($item) && !empty($item);
 $form_action_url = $is_edit_mode ?
     APP_BASE_URL . 'index.php?page=admin_update_imaging_exam_item_action&id=' . htmlspecialchars($item['id']) :
@@ -24,9 +26,8 @@ $imaging_categories = $categories ?? [];
     <h2><?php echo htmlspecialchars($page_title ?? ($is_edit_mode ? '编辑检查项目' : '添加新检查项目')); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_imaging_exam_items" class="btn btn-sm btn-secondary">&laquo; 返回检查项目列表</a></p>
 
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo $form_action_url; ?>" method="POST" class="form-styled">
         <div class="form-grid-col-2"> <div class="form-group">

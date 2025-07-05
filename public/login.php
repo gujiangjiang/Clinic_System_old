@@ -9,6 +9,8 @@ require_once __DIR__ . '/../app/models/Setting.php'; // For getSystemSettings
 // User model might not be strictly needed here if auth_helper's set_login_session is robust
 // but it's good practice if we fetch more user details.
 require_once __DIR__ . '/../app/models/User.php'; // For getUserById or similar
+// 引入新的消息助手
+require_once __DIR__ . '/../app/helpers/message_helper.php';
 
 $pdo = get_pdo_connection();
 if (!$pdo) {
@@ -28,14 +30,16 @@ if ($initial_settings && (int)$initial_settings['initial_setup_complete'] === 0)
 // 如果用户已登录，重定向到仪表盘
 redirect_if_logged_in('index.php'); // 来自 auth_helper.php
 
-$error_message = '';
-$username_value = ''; // 用于在表单中回填用户名
-
-// 检查是否有从其他页面（如注册成功后）传递过来的一次性消息
-$flash_message = $_SESSION['flash_message'] ?? null;
-if ($flash_message) {
-    unset($_SESSION['flash_message']); // 显示后即清除
+// 处理从 logout.php 过来的状态
+if (isset($_GET['status']) && $_GET['status'] === 'logged_out' && !is_message_set('info')) {
+    set_info_message('您已成功退出登录。');
 }
+// --- 修改结束 ---
+
+
+// --- 核心修改：移除旧的消息处理逻辑 ---
+// 不再需要 $error_message 和 $flash_message 变量
+$username_value = ''; 
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim($_POST['username'] ?? '');
@@ -43,7 +47,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username_value = $username; // 保留用户输入的用户名以便回填
 
     if (empty($username) || empty($password)) {
-        $error_message = '用户名和密码均不能为空。';
+        // 使用新的消息助手设置错误
+        set_error_message('用户名和密码均不能为空。');
     } else {
         try {
             // 首先检查是否是超级管理员尝试登录（从settings表获取admin信息）
@@ -56,7 +61,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 是管理员尝试登录
                 if (empty($admin_login_settings['admin_password_hash'])) {
                     // 这种情况通常发生在初始设置未完成或密码被意外清除
-                    $error_message = '管理员账户尚未初始化或密码未设置，请先完成系统设置或联系技术支持。';
+                    set_error_message('管理员账户尚未初始化或密码未设置，请先完成系统设置或联系技术支持。');
                 } elseif (verify_password($password, $admin_login_settings['admin_password_hash'])) {
                     // 管理员密码验证通过
                     // 从 users 表获取 admin 用户的完整信息 (id, full_name, role, title, theme_preference)
@@ -67,14 +72,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     if ($admin_db_info && (int)$admin_db_info['is_active'] === 1) {
                         $user_data_for_session = $admin_db_info;
                     } elseif ($admin_db_info && (int)$admin_db_info['is_active'] === 0) {
-                        $error_message = '管理员账户已被禁用。';
+                        set_error_message('管理员账户已被禁用。');
                     } else {
                         // 这是一个异常情况：settings表中有admin，但users表中没有对应的激活的admin记录
                         error_log("管理员登录失败：在 users 表中未找到用户名为 '" . htmlspecialchars($admin_login_settings['admin_username']) . "' 且角色为 'admin' 的激活记录。");
-                        $error_message = '管理员账户配置不一致，请联系技术支持。';
+                        set_error_message('管理员账户配置不一致，请联系技术支持。');
                     }
                 } else {
-                    $error_message = '管理员用户名或密码错误。';
+                    set_error_message('管理员用户名或密码错误。');
                 }
             } else {
                 // 非管理员用户登录，从 users 表验证
@@ -84,16 +89,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
                 if ($user) {
                     if ((int)$user['is_active'] === 0) {
-                        $error_message = '您的账户已被禁用，请联系管理员。';
+                        set_error_message('您的账户已被禁用，请联系管理员。');
                     } elseif (verify_password($password, $user['password_hash'])) {
                         // 普通用户密码验证通过
                         $user_data_for_session = $user;
                     } else {
-                        $error_message = '用户名或密码错误。';
+                        set_error_message('用户名或密码错误。');
                     }
                 } else {
                     // 用户名不存在
-                    $error_message = '用户名或密码错误。';
+                    set_error_message('用户名或密码错误。');
                 }
             }
 
@@ -115,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         } catch (PDOException $e) {
             error_log("登录时发生数据库错误: " . $e->getMessage());
-            $error_message = '登录过程中发生错误，请稍后重试。';
+            set_error_message('登录过程中发生错误，请稍后重试。');
         }
     }
 }
@@ -280,12 +285,8 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
         <div class="login-container">
             <h2 class="form-title">用户登录</h2>
             
-            <?php if ($flash_message): ?>
-                <div class="message success-message"><?php echo htmlspecialchars($flash_message); ?></div>
-            <?php endif; ?>
-            <?php if ($error_message): ?>
-                <div class="message error-message"><?php echo htmlspecialchars($error_message); ?></div>
-            <?php endif; ?>
+            <!-- 统一调用消息显示函数 -->
+            <?php display_flash_messages(); ?>
 
             <form action="<?php echo APP_BASE_URL; ?>login.php" method="POST">
                 <div class="form-group">

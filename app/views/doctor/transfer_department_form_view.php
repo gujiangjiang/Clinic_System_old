@@ -8,6 +8,8 @@
 // $appointment_details (当前预约的详细信息，用于显示患者信息和当前科室)
 // $transfer_to_departments (可供选择转入的科室列表)
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $current_patient_name = htmlspecialchars($appointment_details['patient_name'] ?? '未知患者');
 $current_outpatient_id = htmlspecialchars($appointment_details['full_outpatient_id'] ?? 'N/A');
 $current_department_name_of_appointment = htmlspecialchars($appointment_details['department_name'] ?? '未知科室');
@@ -17,15 +19,8 @@ $appointment_id_to_transfer = htmlspecialchars($appointment_details['appointment
 <div class="doctor-content transfer-department-container">
     <h2><?php echo htmlspecialchars($page_title ?? '患者转科'); ?></h2>
 
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo $_SESSION['success_message']; unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo $_SESSION['error_message']; unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['info_message'])): ?>
-        <div class="message info-message"><?php echo $_SESSION['info_message']; unset($_SESSION['info_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
 
     <div class="patient-summary-for-transfer">

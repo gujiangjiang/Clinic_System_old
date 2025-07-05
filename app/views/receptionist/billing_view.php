@@ -4,6 +4,7 @@
 
 // 引入统一的状态映射助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 // --- 数据准备 (逻辑保持不变) ---
 $search_term = $search_term ?? '';
@@ -42,7 +43,7 @@ $partials_path = __DIR__ . '/partials/';
     <h2><?php echo htmlspecialchars($page_title ?? '患者缴费与退费'); ?></h2>
 
     <!-- 1. 全局消息提示 -->
-    <?php include $partials_path . '_billing_messages.php'; ?>
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
     
     <!-- 2. 查询模块 -->
     <?php include $partials_path . '_billing_search_form.php'; ?>

@@ -2,6 +2,10 @@
 // 文件路径: app/views/admin/department_form_view.php
 // 描述: 添加或编辑科室的表单视图 (版本4 - 添加挂号费输入框)
 
+// 引入统一的状态助手
+require_once __DIR__ . '/../../helpers/status_helper.php';
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $is_edit_mode = $is_edit_mode ?? false; 
 
 $form_action_url = $is_edit_mode ?
@@ -21,9 +25,6 @@ $current_is_active = isset($form_data['is_active_submitted']) ?
                         (isset($form_data['is_active']) ? true : false) : 
                         ($is_edit_mode ? (bool)($department['is_active'] ?? true) : true);
 
-// 引入统一的状态助手
-require_once __DIR__ . '/../../helpers/status_helper.php';
-
 // 从Helper获取映射数组
 $department_types = StatusHelper::get_pepartment_type_map();
 
@@ -32,9 +33,8 @@ $department_types = StatusHelper::get_pepartment_type_map();
     <h2><?php echo htmlspecialchars($final_page_title); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="btn btn-sm btn-secondary">&laquo; 返回科室列表</a></p>
 
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo $form_action_url; ?>" method="POST" class="form-styled">
         <div class="form-group">

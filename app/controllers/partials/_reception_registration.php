@@ -2,6 +2,9 @@
 // 文件路径: app/controllers/partials/_reception_registration.php
 // 描述: 包含患者挂号表单显示和患者信息查询的功能。
 
+// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
+require_once __DIR__ . '/../../helpers/message_helper.php';
+
 /**
  * 显示挂号收费主页面 (患者登记表单)。
  * 此函数准备并传递视图所需的数据。
@@ -18,7 +21,7 @@ function reception_register_form(PDO $pdo): void {
         $departments = getAllDepartments($pdo, true); 
     } else { 
         // 如果获取科室的函数不存在，设置错误消息并记录日志
-        $_SESSION['error_message'] = "无法加载科室列表，请联系管理员。";
+        set_error_message("无法加载科室列表，请联系管理员。");
         error_log("ReceptionController: getAllDepartments 函数未找到。");
     }
     
@@ -61,25 +64,21 @@ function reception_search_patient(PDO $pdo): void {
         unset($_SESSION['form_input_data']); 
 
         if (empty($id_card_number)) {
-            $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '请输入身份证号码进行查询。'];
+            // 修复: 使用新的消息助手
+            set_error_message('请输入身份证号码进行查询。');
         } elseif (function_exists('isValidChineseIdCard') && !isValidChineseIdCard($id_card_number)) {
-            // 如果身份证校验函数存在，则进行校验
-            $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '输入的身份证号码格式或校验位不正确。'];
+            // 修复: 使用新的消息助手
+            set_error_message('输入的身份证号码格式或校验位不正确。');
         } else {
-            if (!function_exists('getPatientByIdCard')) {
-                 error_log("ReceptionController: getPatientByIdCard 函数未找到。");
-                 $_SESSION['patient_search_message'] = ['type' => 'error', 'text' => '系统错误，无法查询患者。'];
+            $patient = getPatientByIdCard($pdo, $id_card_number);
+            if ($patient) {
+                $_SESSION['searched_patient_data'] = $patient; 
+                // 修复: 使用新的消息助手 (提示类消息)
+                set_info_message('已找到患者信息，请核对并继续挂号。');
             } else {
-                $patient = getPatientByIdCard($pdo, $id_card_number); // 调用模型函数查询患者
-                if ($patient) {
-                    // 如果找到患者，将患者数据存入会话，并设置成功消息
-                    $_SESSION['searched_patient_data'] = $patient; 
-                    $_SESSION['patient_search_message'] = ['type' => 'success', 'text' => '已找到患者信息，请核对并继续挂号。'];
-                } else {
-                    // 如果未找到患者，设置提示信息，并将身份证号存入会话以便在新患者登记时自动填充
-                    $_SESSION['patient_search_message'] = ['type' => 'info', 'text' => '未找到该身份证对应的患者信息，请为新患者登记。'];
-                    $_SESSION['id_card_to_autofill_on_new'] = $id_card_number; 
-                }
+                // 修复: 使用新的消息助手 (提示类消息)
+                set_info_message('未找到该身份证对应的患者信息，请为新患者登记。');
+                $_SESSION['id_card_to_autofill_on_new'] = $id_card_number; 
             }
         }
     }

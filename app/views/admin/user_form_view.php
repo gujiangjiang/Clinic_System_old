@@ -2,6 +2,8 @@
 // 文件路径: app/views/admin/user_form_view.php
 // 描述: 添加或编辑用户的表单视图 (版本10 - 严格按角色控制科室字段的显隐)
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $is_edit_mode = $is_edit_mode ?? false; 
 $is_editing_super_admin = $is_editing_super_admin ?? false; 
 
@@ -57,12 +59,8 @@ $selected_doctor_departments = $old_input['departments'] ?? ($is_edit_mode && $c
     <h2><?php echo htmlspecialchars($page_title ?? ($is_edit_mode ? '编辑用户' : '添加新用户')); ?></h2>
     <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="btn btn-sm btn-secondary">&laquo; 返回用户列表</a></p>
 
-    <?php if (isset($_SESSION['error_message'])): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($_SESSION['error_message']); unset($_SESSION['error_message']); ?></div>
-    <?php endif; ?>
-    <?php if (isset($_SESSION['success_message'])): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($_SESSION['success_message']); unset($_SESSION['success_message']); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo $form_action_url; ?>" method="POST" class="form-styled">
         <?php if ($is_edit_mode): ?>

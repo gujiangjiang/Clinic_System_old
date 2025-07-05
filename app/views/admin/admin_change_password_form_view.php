@@ -2,6 +2,8 @@
 // 文件路径: app/views/admin/admin_change_password_form_view.php
 // 描述: 管理员修改自身密码的表单视图 (版本2 - 添加原密码字段)
 
+require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+
 $page_title = $page_title ?? '修改管理员密码'; // 确保 $page_title 已定义
 
 $form_data = $_SESSION['form_input_data'] ?? [];
@@ -19,12 +21,8 @@ $admin_username_to_display = $_SESSION['username'] ?? 'admin';
         <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="btn btn-sm btn-secondary">&laquo; 返回用户列表</a>
     </p>
 
-    <?php if ($success_message): ?>
-        <div class="message success-message"><?php echo htmlspecialchars($success_message); ?></div>
-    <?php endif; ?>
-    <?php if ($error_message): ?>
-        <div class="message error-message"><?php echo htmlspecialchars($error_message); ?></div>
-    <?php endif; ?>
+    <!-- 全局消息提示 -->
+    <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_update_admin_password_action" method="POST" class="form-styled" style="max-width: 500px;">
         <p>您正在为管理员账户 <strong><?php echo htmlspecialchars($admin_username_to_display); ?></strong> 修改密码。</p>
