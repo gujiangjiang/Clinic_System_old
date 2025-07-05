@@ -39,28 +39,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const diagnosisIcdCodeHiddenFieldEl = document.getElementById('preliminary_diagnosis_icd_code');
     let icdCodeHasBeenSelected = !!(diagnosisIcdCodeHiddenFieldEl && diagnosisIcdCodeHiddenFieldEl.value);
 
-    /**
-     * 显示全局Toast提示
-     * @param {string} message - 提示信息
-     * @param {'success'|'error'|'info'} type - 提示类型
-     * @param {number} duration - 显示时长 (毫秒)
-     */
-    function showToast(message, type = 'info', duration = 4000) {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-
-        setTimeout(() => toast.classList.add('show'), 10);
-        setTimeout(() => {
-            toast.classList.remove('show');
-            toast.addEventListener('transitionend', () => toast.remove());
-        }, duration);
-    }
-
     // 开立项目表单的显示/隐藏逻辑 (挂载到window使其在HTML中可被onclick调用)
     window.toggleOrderForm = function(formId) {
         const forms = ['labOrderForm', 'imagingOrderForm', 'prescriptionOrderForm', 'disposalOrderForm']; 

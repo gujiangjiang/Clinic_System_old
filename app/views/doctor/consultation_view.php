@@ -47,10 +47,13 @@ $partials_path = __DIR__ . '/partials/';
 <link rel="stylesheet" href="../assets/css/consultation_view.css">
 <!-- 确保引入了JS文件，defer属性让它在HTML解析完毕后执行 -->
 <script src="../assets/js/consultation_view.js" defer></script>
-
-<!-- 全局Toast提示容器 -->
-<div id="toast-container" class="toast-container"></div>
-
+<!-- 
+    [REMOVED]
+    本地的 Toast 容器已被删除。
+    <div id="toast-container" class="toast-container"></div>
+    全局的 toast.js 依赖于一个在主布局文件中定义的 <div id="toast-container"></div>。
+    从这个视图中移除它可以避免重复和冲突。
+-->
 <!-- 
     关键改动：
     - 不再需要 data-icd-codes 属性。
