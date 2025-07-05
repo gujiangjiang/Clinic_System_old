@@ -25,7 +25,8 @@ if (!function_exists('render_ordered_item_row')) {
         string $delete_action_page
     ): void {
         // 判断是否可以删除
-        $can_delete = in_array($item['status'], ['pending', 'awaiting_sample', 'awaiting_exam', 'awaiting_execution']) && !$is_record_finalized;
+        // 只有在项目状态为'pending'(待支付)且病历未最终确定时，才允许删除。
+        $can_delete = ($item['status'] === 'pending') && !$is_record_finalized;
 
         echo '<li>';
 
