@@ -1,0 +1,63 @@
+/**
+ * 文件路径: assets/css/toast.css
+ * 文件描述: Toast通知通用样式文件。
+ */
+#toast-container {
+    position: fixed;
+    top: 20px;
+    right: 20px;
+    z-index: 9999;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.toast {
+    display: flex;
+    align-items: center;
+    padding: 12px 20px;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    color: #fff;
+    font-size: 14px;
+    line-height: 1.4;
+    opacity: 0;
+    transform: translateX(100%);
+    transition: all 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
+    min-width: 280px;
+    max-width: 350px;
+}
+
+.toast.show {
+    opacity: 1;
+    transform: translateX(0);
+}
+
+.toast .toast-icon {
+    margin-right: 12px;
+    font-size: 20px;
+    line-height: 1;
+}
+
+.toast .toast-message {
+    flex-grow: 1;
+}
+
+.toast .toast-close {
+    margin-left: 15px;
+    background: none;
+    border: none;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    font-size: 20px;
+}
+
+.toast .toast-close:hover {
+    opacity: 1;
+}
+
+/* 不同类型的颜色 */
+.toast.success { background-color: #28a745; }
+.toast.error { background-color: #dc3545; }
+.toast.info { background-color: #17a2b8; }
