@@ -72,10 +72,48 @@ try {
     die("检查系统配置时出错，请稍后重试或联系管理员。");
 }
 
+$page = $_GET['page'] ?? 'dashboard';
+
+// ===================================================================
+// [新增] API请求处理专区 - 包含ICD10搜索功能
+// ===================================================================
+$api_pages = [
+    'search_icd_codes_action',  // ICD10诊断编码搜索
+    // 其他API页面...
+];
+
+if (in_array($page, $api_pages)) {
+    // 检查登录状态
+    if (!is_logged_in()) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(401); // Unauthorized
+        echo json_encode(['error' => '用户未登录']);
+        exit;
+    }
+    
+    // 处理ICD10搜索请求
+    switch ($page) {
+        case 'search_icd_codes_action':
+            // 只有医生和管理员可以搜索ICD编码
+            if (user_has_role('doctor') || user_has_role('admin')) {
+                search_icd_codes_action(); // 调用DoctorController中的函数
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403); // Forbidden
+                echo json_encode(['error' => '权限不足']);
+            }
+            exit;
+    }
+}
+// ===================================================================
+// API请求处理结束
+// ===================================================================
+
+
 // --- 4. 动作处理 (在输出任何HTML之前) ---
 // 此部分专门处理所有只进行数据操作并重定向的请求（例如表单提交）。
 // 这样做可以从根本上解决 "headers already sent" 错误。
-$page = $_GET['page'] ?? 'dashboard';
+
 $is_action_request = strpos($page, '_action') !== false;
 
 if ($is_action_request) {
@@ -310,6 +348,9 @@ $current_user_id = get_current_user_id();
                             case 'doctor_patient_list': doctor_patient_list($pdo); break;
                             case 'doctor_consultation': doctor_consultation_page($pdo); break;
                             case 'doctor_show_transfer_form': doctor_show_transfer_department_form($pdo); break;
+                            case 'search_icd_codes_action':
+                                search_icd_codes_action();
+                                break;
                             default: doctor_dashboard_or_select_department($pdo); break;
                         }
                     } elseif (user_has_role('lab_technician')) { 
