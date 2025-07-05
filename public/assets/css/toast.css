@@ -1,15 +1,16 @@
 /**
  * 文件路径: assets/css/toast.css
- * 文件描述: Toast通知通用样式文件。
+ * 文件描述: Toast通知通用样式文件 (版本 2 - 视觉优化版)。
  */
 #toast-container {
     position: fixed;
-    top: 20px;
+    /* 核心修改：增加了与顶部的距离，避免遮挡页眉 */
+    top: 75px; 
     right: 20px;
     z-index: 9999;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px; /* 略微增加间距 */
 }
 
 .toast {
@@ -17,7 +18,8 @@
     align-items: center;
     padding: 12px 20px;
     border-radius: 8px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    /* 核心修改：调整阴影以适应半透明背景 */
+    box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
     color: #fff;
     font-size: 14px;
     line-height: 1.4;
@@ -26,6 +28,11 @@
     transition: all 0.4s cubic-bezier(0.215, 0.61, 0.355, 1);
     min-width: 280px;
     max-width: 350px;
+
+    /* 核心修改：增加磨砂玻璃效果和边框 */
+    -webkit-backdrop-filter: blur(8px); /* 兼容 Safari */
+    backdrop-filter: blur(8px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .toast.show {
@@ -51,13 +58,14 @@
     opacity: 0.7;
     cursor: pointer;
     font-size: 20px;
+    transition: opacity 0.2s ease;
 }
 
 .toast .toast-close:hover {
     opacity: 1;
 }
 
-/* 不同类型的颜色 */
-.toast.success { background-color: #28a745; }
-.toast.error { background-color: #dc3545; }
-.toast.info { background-color: #17a2b8; }
+/* 核心修改：将背景色改为半透明以支持磨砂效果 */
+.toast.success { background-color: rgba(40, 167, 69, 0.85); }
+.toast.error { background-color: rgba(220, 53, 69, 0.85); }
+.toast.info { background-color: rgba(23, 162, 184, 0.85); }
