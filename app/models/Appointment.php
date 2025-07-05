@@ -300,15 +300,8 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
         $stmt = $pdo->prepare($sql);
         $stmt->execute([$appointmentId]);
         while ($item = $stmt->fetch(PDO::FETCH_ASSOC)) {
-            $itemName = '';
-
-            if ($type === 'prescription') {
-                // [核心修改] 为处方药品费插入换行符 "\n"
-                $itemName = '处方药品费' . "\n" . '(处方号: ' . htmlspecialchars($item['prescription_no'] ?? ('#' . $item['id'])) . ')';
-            } else {
-                // 对于检验、检查、处置项目，名称保持单行
-                $itemName = htmlspecialchars($item['name']);
-            }
+            // --- 核心修改：不再拼接字符串，只返回原始数据 ---
+            $itemName = ($type === 'prescription') ? '处方药品费' : htmlspecialchars($item['name']);
 
             $newItem = [
                 'item_type' => $type,

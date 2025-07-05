@@ -42,7 +42,33 @@ $refundable_statuses = [
                     ?>
                     <tr>
                         <td style="text-align:center;"><?php if ($is_payable): ?><input type="checkbox" name="selected_items[]" value="<?php echo $item_id_val; ?>" class="bill-item-checkbox" data-price="<?php echo $subtotal; ?>" data-appointment-id="<?php echo htmlspecialchars($item['appointment_id_assoc'] ?? ''); ?>"><?php endif; ?></td>
-                        <td><?php echo nl2br(htmlspecialchars($item['item_name'])); ?></td>
+                        <td>
+                            <?php
+                                // --- 核心修改：所有显示逻辑集中在此 ---
+                                $displayName = htmlspecialchars($item['item_name']);
+                                $itemType = $item['item_type'] ?? '';
+                                
+                                // 优先使用格式化单号，如果没有则回退到内部ID
+                                $orderNumber = !empty($item['item_no']) 
+                                    ? htmlspecialchars($item['item_no']) 
+                                    : ('#' . htmlspecialchars($item['item_ordered_id']));
+
+                                // 根据类型决定标签文本
+                                $numberLabel = '';
+                                if ($itemType === 'prescription') {
+                                    $numberLabel = '处方号';
+                                } elseif (in_array($itemType, ['lab_test', 'imaging_exam', 'disposal'])) {
+                                    $numberLabel = '申请单号';
+                                }
+
+                                // 构造最终显示内容
+                                echo $displayName;
+                                if (!empty($numberLabel)) {
+                                    echo '<br><small style="color: var(--text-color-secondary);">(' . $numberLabel . ': ' . $orderNumber . ')</small>';
+                                }
+                                // --- 修改结束 ---
+                            ?>
+                        </td>
                         <td><?php echo htmlspecialchars($type_map[$item['item_type']] ?? $item['item_type']); ?></td>
                         <td><?php echo htmlspecialchars($item['full_outpatient_id_assoc'] ?? 'N/A'); ?><br><small>(<?php echo htmlspecialchars($item['appointment_date_assoc'] ?? ''); ?>)</small></td>
                         <td><?php echo htmlspecialchars($item['ordered_by_doctor_name'] ?? 'N/A'); ?></td>
