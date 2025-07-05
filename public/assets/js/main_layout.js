@@ -29,25 +29,45 @@ function handleResize() {
 
 /**
  * 更改系统主题，并通过AJAX将会话中的偏好更新到服务器。
+ * [已修改] 现在会在成功时显示Toast通知。
  * @param {string} theme - 'auto', 'light', 或 'dark'
  */
 function changeTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
-    // 注意：APP_BASE_URL 是由PHP在HTML中定义的全局变量
+    // 注意：window.APP_BASE_URL 是由PHP在HTML中定义的全局变量
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${window.APP_BASE_URL}update_theme.php`, true);
     xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
     xhr.onload = function() {
         if (xhr.status >= 200 && xhr.status < 300) {
+            // --- 核心修改：处理AJAX响应并显示Toast ---
+            try {
+                const response = JSON.parse(xhr.responseText);
+                // 检查响应状态是否成功，以及 showToast 函数是否存在
+                if (response.status === 'success' && typeof showToast === 'function') {
+                    // 调用全局的 showToast 函数显示成功消息
+                    showToast(response.message, 'success');
+                }
+            } catch (e) {
+                console.error('解析主题更新响应失败:', e);
+            }
+            // --- 修改结束 ---
+
             if (theme === 'auto') {
                 applySystemThemePreference();
             }
         } else {
             console.error("更新主题偏好失败。服务器响应: " + xhr.status);
+            if (typeof showToast === 'function') {
+                showToast('主题更新失败，请稍后重试。', 'error');
+            }
         }
     };
     xhr.onerror = function () {
         console.error("网络错误，更新主题偏好失败。");
+        if (typeof showToast === 'function') {
+            showToast('网络错误，无法更新主题。', 'error');
+        }
     };
     xhr.send("theme=" + encodeURIComponent(theme));
 }
