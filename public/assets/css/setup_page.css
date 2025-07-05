@@ -1,0 +1,74 @@
+/**
+ * 文件路径: assets/css/setup_page.css
+ * 文件描述: 首次安装设置页面的特定样式。
+ */
+body.setup-page { 
+    font-family: 'Inter', Arial, sans-serif; 
+    background-color: var(--bg-color-main);
+    color: var(--text-color-primary);
+    display: flex; 
+    justify-content: center; 
+    align-items: center; 
+    min-height: 100vh; 
+    margin: 0; 
+    padding: 20px; 
+    box-sizing: border-box; 
+}
+.setup-container { 
+    background-color: var(--bg-color-content);
+    border: 1px solid var(--border-color-light);
+    padding: 30px 40px; 
+    border-radius: 8px; 
+    box-shadow: 0 4px 12px var(--shadow-color-medium); 
+    width: 100%; 
+    max-width: 450px; 
+}
+.setup-container h2 { 
+    text-align: center; 
+    color: var(--text-color-primary); 
+    margin-bottom: 25px; 
+}
+.setup-container .form-group label { 
+    color: var(--text-color-secondary); 
+}
+.setup-container .form-group input[type="text"],
+.setup-container .form-group input[type="password"],
+.setup-container .form-group select { 
+    background-color: var(--bg-color-input);
+    color: var(--text-color-primary);
+    border: 1px solid var(--border-color-input);
+    width: 100%; 
+    padding: 12px; 
+    border-radius: 5px; 
+    box-sizing: border-box; 
+    font-size: 16px; 
+}
+.setup-container .form-group input:focus, 
+.setup-container .form-group select:focus { 
+    border-color: var(--border-color-input-focus); 
+    box-shadow: 0 0 0 2px var(--shadow-color-input-focus); 
+    outline: none; 
+}
+.setup-container .btn-submit { 
+    background-color: var(--bg-color-button-primary); 
+    color: var(--text-color-button-primary); 
+    width: 100%; 
+    padding: 12px; 
+    border: none; 
+    border-radius: 5px; 
+    cursor: pointer; 
+    font-size: 16px; 
+    font-weight: bold; 
+    transition: background-color 0.3s ease; 
+}
+.setup-container .btn-submit:hover { 
+    background-color: var(--bg-color-button-primary-hover); 
+}
+.setup-container .info-message { 
+    background-color: var(--message-info-bg); 
+    color: var(--message-info-text); 
+    border: 1px solid var(--message-info-border);
+    padding: 10px; 
+    margin-bottom:15px; 
+    font-size: 13px; 
+}

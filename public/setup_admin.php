@@ -122,29 +122,10 @@ $initial_theme_for_setup = 'auto';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo APP_NAME; ?> - 初始管理员设置</title>
+    <!-- 引用主样式、设置页特定样式和Toast通知样式 -->
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
-    <style>
-        body{font-family:'Inter',Arial,sans-serif;background-color:var(--bg-color-main);color:var(--text-color-primary);display:flex;justify-content:center;align-items:center;min-height:100vh;margin:0;padding:20px;box-sizing:border-box}
-        .setup-container{background-color:var(--bg-color-content);border:1px solid var(--border-color-light);padding:30px 40px;border-radius:8px;box-shadow:0 4px 12px var(--shadow-color-medium);width:100%;max-width:450px}
-        h2{text-align:center;color:var(--text-color-primary);margin-bottom:25px}
-        .form-group label{color:var(--text-color-secondary)}
-        .form-group input[type=text],.form-group input[type=password],.form-group select{background-color:var(--bg-color-input);color:var(--text-color-primary);border:1px solid var(--border-color-input);width:100%;padding:12px;border-radius:5px;box-sizing:border-box;font-size:16px}
-        .form-group input:focus,.form-group select:focus{border-color:var(--border-color-input-focus);box-shadow:0 0 0 2px var(--shadow-color-input-focus);outline:0}
-        .btn-submit{background-color:var(--bg-color-button-primary);color:var(--text-color-button-primary);width:100%;padding:12px;border:none;border-radius:5px;cursor:pointer;font-size:16px;font-weight:700;transition:background-color .3s ease}
-        .btn-submit:hover{background-color:var(--bg-color-button-primary-hover)}
-        .info-message{background-color:var(--message-info-bg);color:var(--message-info-text);border:1px solid var(--message-info-border);padding:10px;margin-bottom:15px;font-size:13px}
-        /* Toast通知系统的CSS样式 */
-        #toast-container{position:fixed;top:20px;right:20px;z-index:9999;display:flex;flex-direction:column;gap:10px}
-        .toast{display:flex;align-items:center;padding:12px 20px;border-radius:8px;box-shadow:0 4px 12px rgba(0,0,0,.15);color:#fff;font-size:14px;line-height:1.4;opacity:0;transform:translateX(100%);transition:all .4s cubic-bezier(.215,.61,.355,1);min-width:280px;max-width:350px}
-        .toast.show{opacity:1;transform:translateX(0)}
-        .toast .toast-icon{margin-right:12px;font-size:20px;line-height:1}
-        .toast .toast-message{flex-grow:1}
-        .toast .toast-close{margin-left:15px;background:0 0;border:none;color:inherit;opacity:.7;cursor:pointer;font-size:20px}
-        .toast .toast-close:hover{opacity:1}
-        .toast.success{background-color:#28a745}
-        .toast.error{background-color:#dc3545}
-        .toast.info{background-color:#17a2b8}
-    </style>
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/setup_page.css">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/toast.css">
 </head>
 <body>
     <div class="setup-container">
@@ -193,79 +174,11 @@ $initial_theme_for_setup = 'auto';
     <!-- Toast通知的HTML容器 -->
     <div id="toast-container"></div>
 
-<script>
-    /**
-     * 根据系统偏好应用主题。
-     */
-    function applyInitialThemeForSetup() {
-        const htmlElement = document.documentElement;
-        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            htmlElement.setAttribute('data-theme', 'dark');
-        } else {
-            htmlElement.setAttribute('data-theme', 'light');
-        }
-    }
-    
-    /**
-     * 显示一个Toast通知。
-     */
-    function showToast(message, type = 'info', duration = 5000) {
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast ${type}`;
-        const icons = { success: '&#10004;', error: '&#10006;', info: '&#8505;' };
-        toast.innerHTML = `<div class="toast-icon">${icons[type] || ''}</div><div class="toast-message">${message}</div><button class="toast-close" onclick="closeToast(this.parentElement)">&times;</button>`;
-        container.appendChild(toast);
-        setTimeout(() => { toast.classList.add('show'); }, 100);
-        const timer = setTimeout(() => { closeToast(toast); }, duration);
-        toast.querySelector('.toast-close').addEventListener('click', () => { clearTimeout(timer); });
-    }
-
-    /**
-     * 关闭一个指定的Toast通知。
-     */
-    function closeToast(toast) {
-        if (toast) {
-            toast.classList.remove('show');
-            toast.addEventListener('transitionend', () => { toast.remove(); });
-        }
-    }
-
-    // --- 页面加载完成后的事件监听 ---
-    document.addEventListener('DOMContentLoaded', function() {
-        applyInitialThemeForSetup();
-        
-        // 自动选择浏览器所在时区
-        const timezoneSelect = document.getElementById('timezone');
-        <?php if ($_SERVER['REQUEST_METHOD'] !== 'POST'): ?>
-        if (timezoneSelect) {
-            try {
-                const browserTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-                if (browserTimezone) {
-                    for (let i = 0; i < timezoneSelect.options.length; i++) {
-                        if (timezoneSelect.options[i].value === browserTimezone) {
-                            timezoneSelect.value = browserTimezone;
-                            break;
-                        }
-                    }
-                }
-            } catch (e) { console.warn("无法获取浏览器时区: ", e); }
-        }
-        <?php endif; ?>
-        
-        // 监听系统深色模式变化
-        const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-        function handleSystemThemeChange(event) {
-            document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
-        }
-        if (darkModeMediaQuery.addEventListener) {
-            darkModeMediaQuery.addEventListener('change', handleSystemThemeChange);
-        } else if (darkModeMediaQuery.addListener) {
-            darkModeMediaQuery.addListener(handleSystemThemeChange);
-        }
-    });
-</script>
+    <script>
+        window.IS_POST_REQUEST = <?php echo json_encode($_SERVER['REQUEST_METHOD'] === 'POST'); ?>;
+    </script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/toast.js"></script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/setup_page.js"></script>
 
 <!-- 调用PHP函数来生成触发Toast的脚本 -->
 <?php display_flash_messages(); ?>
