@@ -10,7 +10,7 @@
 require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 ?>
-<div class="doctor-content select-department-container">
+<div class="doctor-content form-container-card">
     <h2><?php echo htmlspecialchars($page_title ?? '选择工作科室'); ?></h2>
 
     <!-- 全局消息提示 -->
@@ -39,33 +39,3 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
         <div class="message info-message">您当前没有被分配到任何激活的科室。请联系管理员。</div>
     <?php endif; ?>
 </div>
-<style>
-    .select-department-container {
-        max-width: 600px;
-        margin: 30px auto;
-        padding: 25px;
-        background-color: var(--bg-color-content);
-        border-radius: 8px;
-        box-shadow: 0 4px 12px var(--shadow-color-medium);
-    }
-    .select-department-container h2 {
-        text-align: center;
-        margin-bottom: 25px;
-        color: var(--text-color-primary);
-    }
-    .select-department-container p {
-        text-align: center;
-        margin-bottom: 20px;
-        font-size: 1.05em;
-        color: var(--text-color-secondary);
-    }
-    .form-styled .form-group select.form-control-lg {
-        padding: 12px 15px;
-        font-size: 1.1em; /* 使下拉框更大一些 */
-        height: auto; /* 确保高度自适应 */
-    }
-    .form-styled .form-actions {
-        text-align: center; /* 按钮居中 */
-        margin-top: 30px;
-    }
-</style>

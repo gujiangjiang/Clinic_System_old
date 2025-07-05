@@ -91,9 +91,3 @@ $loggedInUserRole = get_current_user_role();
         <p>系统中还没有其他用户。</p>
     <?php endif; ?>
 </div>
-
-<style>
-    .text-muted {
-        color: var(--text-color-secondary);
-    }
-</style>

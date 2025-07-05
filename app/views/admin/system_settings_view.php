@@ -95,58 +95,5 @@ $placeholder_copyright = empty($current_copyright_text) ? $default_copyright_pla
         </div>
     </form>
 </div>
-<script>
-    // 如果医院名称字段变化，可以动态更新页脚版权预览中的医院名部分
-    const hospitalNameInput = document.getElementById('hospital_name');
-    const footerPreviewSpan = document.getElementById('dynamic_hospital_name_footer_preview');
-    const copyrightTextInput = document.getElementById('copyright_text');
 
-    if (hospitalNameInput && footerPreviewSpan && copyrightTextInput) {
-        hospitalNameInput.addEventListener('input', function() {
-            const currentHospitalName = this.value.trim();
-            if (footerPreviewSpan) {
-                footerPreviewSpan.textContent = currentHospitalName || '医院名称';
-            }
-            // 如果版权文本框为空，则更新其 placeholder
-            if (copyrightTextInput.value.trim() === '') {
-                copyrightTextInput.placeholder = (currentHospitalName || '默认医院') + ' 版权所有';
-            }
-        });
-        // 初始化时也设置一次
-        if (footerPreviewSpan) {
-             footerPreviewSpan.textContent = hospitalNameInput.value.trim() || '医院名称';
-        }
-         if (copyrightTextInput.value.trim() === '') {
-            copyrightTextInput.placeholder = (hospitalNameInput.value.trim() || '默认医院') + ' 版权所有';
-        }
-    }
-</script>
-<style>
-    fieldset { border: 1px solid var(--border-color-light); padding: 15px 20px; margin-bottom: 25px; border-radius: 5px; }
-    legend { font-weight: bold; color: var(--text-color-primary); padding: 0 10px; font-size: 1.1em; }
-    .form-control { /* 确保 form-control 有基本样式 */
-        display: block;
-        width: 100%;
-        padding: 0.375rem 0.75rem;
-        font-size: 1rem;
-        font-weight: 400;
-        line-height: 1.5;
-        color: var(--text-color-input);
-        background-color: var(--bg-color-input);
-        background-clip: padding-box;
-        border: 1px solid var(--border-color-input);
-        border-radius: 0.25rem;
-        transition: border-color .15s ease-in-out,box-shadow .15s ease-in-out;
-    }
-    .form-control:focus {
-        color: var(--text-color-input);
-        background-color: var(--bg-color-input-focus);
-        border-color: var(--border-color-input-focus);
-        outline: 0;
-        box-shadow: 0 0 0 0.2rem var(--shadow-color-input-focus);
-    }
-    .checkbox-label {
-        font-weight: normal;
-        margin-left: 0.25rem;
-    }
-</style>
+<script src="<?php echo APP_BASE_URL; ?>assets/js/system_settings.js"></script>

@@ -3,129 +3,121 @@
  * -------------------------------------------------------------------------
  * 文件路径: public/index.php
  * 文件描述: 应用程序的统一入口文件 (前端控制器)。
- * [已重构] 流程优化：先处理所有数据操作和页面跳转，再渲染HTML视图。
+ * [完整最终版] 实现了完整的路由逻辑和动态、页面专属的CSS/JS资源加载机制。
  * -------------------------------------------------------------------------
  */
 
 // --- 1. 核心依赖加载 ---
 // 加载应用基础配置 (如数据库连接信息, APP_BASE_URL) 并启动会话
 require_once __DIR__ . '/../config/app.php';
-// 加载各类助手函数，提供数据库操作、用户认证、日期处理、消息提示等通用功能
+// 加载各类助手函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
-require_once __DIR__ . '/../app/helpers/datetime_helper.php'; 
-require_once __DIR__ . '/../app/helpers/message_helper.php'; 
-// 引入 status_helper.php
+require_once __DIR__ . '/../app/helpers/datetime_helper.php';
+require_once __DIR__ . '/../app/helpers/message_helper.php';
 require_once __DIR__ . '/../app/helpers/status_helper.php';
 
 // --- 2. 控制器加载 ---
-// 加载所有模块的控制器文件，以便后续路由可以调用其中的函数
+// 加载所有模块的控制器文件
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
 require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 require_once __DIR__ . '/../app/controllers/DoctorController.php';
 require_once __DIR__ . '/../app/controllers/DrugController.php';
-require_once __DIR__ . '/../app/controllers/LabTechnicianController.php'; 
-require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php'; 
-require_once __DIR__ . '/../app/controllers/PharmacistController.php'; 
-require_once __DIR__ . '/../app/controllers/NurseController.php'; 
+require_once __DIR__ . '/../app/controllers/LabTechnicianController.php';
+require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php';
+require_once __DIR__ . '/../app/controllers/PharmacistController.php';
+require_once __DIR__ . '/../app/controllers/NurseController.php';
 
 // --- 3. 初始化 ---
-// 获取数据库连接，如果失败则终止程序
+// 获取数据库连接
 $pdo = get_pdo_connection();
-if (!$pdo) { die("发生严重错误，无法连接到数据库。请联系管理员。"); }
+if (!$pdo) {
+    die("发生严重错误，无法连接到数据库。请联系管理员。");
+}
 
 // 尝试从数据库获取并应用系统设置
-$site_settings = []; 
+$site_settings = [];
 try {
     if (!function_exists('getSystemSettings')) {
         require_once __DIR__ . '/../app/models/Setting.php';
     }
     $site_settings = getSystemSettings($pdo);
 
-    if (!$site_settings) { die("系统配置错误，无法加载基本设置，请联系管理员。"); }
-
-    // 根据数据库设置，配置PHP的默认时区
-    if (!empty($site_settings['timezone'])) { 
-        date_default_timezone_set($site_settings['timezone']); 
+    if (!$site_settings) {
+        // 如果没有获取到设置，可能数据库为空或表不存在，检查是否是首次设置流程
+        $page_for_setup = $_GET['page'] ?? '';
+        if ($page_for_setup !== 'setup_admin' && basename($_SERVER['PHP_SELF']) !== 'setup_admin.php') {
+             header('Location: ' . APP_BASE_URL . 'setup_admin.php');
+             exit;
+        }
     } else {
-        date_default_timezone_set('Asia/Shanghai'); 
-        error_log("警告：系统设置中未配置时区，已默认使用 Asia/Shanghai。请管理员在系统设置中配置。");
-    }
-    
-    // 将常用系统设置定义为全局常量，方便在应用各处调用
-    define('HOSPITAL_NAME', $site_settings['hospital_name'] ?? APP_NAME);
-    define('HOSPITAL_SECONDARY_NAME', $site_settings['hospital_secondary_name'] ?? '');
-    $logo_filename = $site_settings['hospital_logo_path'] ?? '';
-    define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
-    $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
-    define('COPYRIGHT_TEXT', (trim($copyright_text_from_db) !== '') ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
+        // 根据数据库设置，配置PHP的默认时区
+        if (!empty($site_settings['timezone'])) {
+            date_default_timezone_set($site_settings['timezone']);
+        } else {
+            date_default_timezone_set('Asia/Shanghai');
+            error_log("警告：系统设置中未配置时区，已默认使用 Asia/Shanghai。请管理员在系统设置中配置。");
+        }
 
-    // 检查系统是否完成了首次安装设置，如果未完成，则强制跳转到设置页面
-    if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin' && basename($_SERVER['PHP_SELF']) !== 'setup_admin.php') {
-        header('Location: ' . APP_BASE_URL . 'setup_admin.php');
-        exit;
+        // 将常用系统设置定义为全局常量
+        define('HOSPITAL_NAME', $site_settings['hospital_name'] ?? APP_NAME);
+        define('HOSPITAL_SECONDARY_NAME', $site_settings['hospital_secondary_name'] ?? '');
+        $logo_filename = $site_settings['hospital_logo_path'] ?? '';
+        define('HOSPITAL_LOGO_PATH', $logo_filename ? APP_BASE_URL . 'storage/uploads/logos/' . htmlspecialchars($logo_filename) : '');
+        $copyright_text_from_db = $site_settings['copyright_text'] ?? '';
+        define('COPYRIGHT_TEXT', (trim($copyright_text_from_db) !== '') ? $copyright_text_from_db : (HOSPITAL_NAME . ' 版权所有'));
+
+        // 检查系统是否完成了首次安装设置
+        if ((int)$site_settings['initial_setup_complete'] === 0 && ($_GET['page'] ?? '') !== 'setup_admin' && basename($_SERVER['PHP_SELF']) !== 'setup_admin.php') {
+            header('Location: ' . APP_BASE_URL . 'setup_admin.php');
+            exit;
+        }
     }
 } catch (PDOException $e) {
     error_log("检查系统设置时发生数据库错误: " . $e->getMessage());
+    // 如果是 'base table or view not found' 错误，很可能是未安装，引导至安装页面
+    if (strpos($e->getMessage(), 'no such table') !== false || strpos($e->getMessage(), 'table or view not found') !== false) {
+        header('Location: ' . APP_BASE_URL . 'setup_admin.php');
+        exit;
+    }
     die("检查系统配置时出错，请稍后重试或联系管理员。");
 }
 
 $page = $_GET['page'] ?? 'dashboard';
 
-// ===================================================================
-// [新增] API请求处理专区 - 包含ICD10搜索功能
-// ===================================================================
-$api_pages = [
-    'search_icd_codes_action',  // ICD10诊断编码搜索
-    // 其他API页面...
-];
-
+// --- API请求处理专区 ---
+$api_pages = ['search_icd_codes_action'];
 if (in_array($page, $api_pages)) {
-    // 检查登录状态
     if (!is_logged_in()) {
         header('Content-Type: application/json; charset=utf-8');
-        http_response_code(401); // Unauthorized
+        http_response_code(401);
         echo json_encode(['error' => '用户未登录']);
         exit;
     }
-    
-    // 处理ICD10搜索请求
     switch ($page) {
         case 'search_icd_codes_action':
-            // 只有医生和管理员可以搜索ICD编码
             if (user_has_role('doctor') || user_has_role('admin')) {
-                search_icd_codes_action(); // 调用DoctorController中的函数
+                search_icd_codes_action();
             } else {
                 header('Content-Type: application/json; charset=utf-8');
-                http_response_code(403); // Forbidden
+                http_response_code(403);
                 echo json_encode(['error' => '权限不足']);
             }
             exit;
     }
 }
-// ===================================================================
-// API请求处理结束
-// ===================================================================
-
 
 // --- 4. 动作处理 (在输出任何HTML之前) ---
-// 此部分专门处理所有只进行数据操作并重定向的请求（例如表单提交）。
-// 这样做可以从根本上解决 "headers already sent" 错误。
-
 $is_action_request = strpos($page, '_action') !== false;
-
 if ($is_action_request) {
-    // 动作类请求通常需要用户已登录
     if (!is_logged_in()) {
         set_error_message("请先登录再执行操作。");
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
-    
-    // 根据页面参数，分发到对应的动作处理函数。
-    // 注意：这些函数在执行完毕后必须调用 exit() 来终止脚本。
+    // 根据页面参数，分发到对应的动作处理函数
     switch ($page) {
         // 管理员动作
         case 'admin_create_user_action': admin_create_user($pdo); break;
@@ -157,7 +149,6 @@ if ($is_action_request) {
         case 'admin_create_disposal_item_action': admin_create_disposal_item_action($pdo); break;
         case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
         case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
-
         // 前台动作
         case 'reception_search_patient_action': reception_search_patient($pdo); break;
         case 'reception_process_registration_action': reception_process_registration($pdo); break;
@@ -166,7 +157,6 @@ if ($is_action_request) {
         case 'reception_process_refund_action': reception_process_refund_action($pdo); break;
         case 'reception_process_bill_payment_action': reception_process_bill_payment_action($pdo); break;
         case 'reception_process_item_refund_action': reception_process_item_refund_action($pdo); break;
-
         // 医生动作
         case 'doctor_set_working_department_action': doctor_set_working_department($pdo); break;
         case 'doctor_save_medical_record_action': doctor_save_medical_record_action($pdo); break;
@@ -179,8 +169,7 @@ if ($is_action_request) {
         case 'doctor_delete_prescription_action': doctor_delete_prescription_action($pdo); break;
         case 'doctor_order_disposal_item_action': doctor_order_disposal_item_action($pdo); break;
         case 'doctor_delete_ordered_disposal_action': doctor_delete_ordered_disposal_action($pdo); break;
-
-        // 其他角色的动作
+        // 其他角色动作
         case 'lab_technician_update_status_action': lab_technician_update_order_status_action($pdo); break;
         case 'lab_technician_submit_result_action': lab_technician_submit_result_action($pdo); break;
         case 'imaging_technician_update_status_action': imaging_technician_update_order_status_action($pdo); break;
@@ -189,26 +178,45 @@ if ($is_action_request) {
         case 'nurse_save_vital_signs_action': nurse_save_vital_signs_action($pdo); break;
         case 'nurse_execute_disposal_action': nurse_execute_disposal_action($pdo); break;
     }
-    // 如果有未在switch中处理的动作，为防止意外输出，也在此退出
     exit;
 }
 
 // --- 5. 视图渲染准备 ---
-// 如果代码能执行到这里，说明请求不是一个需要重定向的动作，而是一个需要渲染完整页面的视图。
-
-// 特殊页面和API请求处理
-if (in_array($page, ['search_icd_codes_action'])) { /* API logic will be handled above, but as a safeguard */ exit; }
 if ($page === 'doctor_print_medical_record') { doctor_print_medical_record_page($pdo); exit; }
 
-// 对所有需要渲染的、非公开的页面进行登录状态检查
 if ($page !== 'login' && $page !== 'setup_admin' && !is_logged_in()) {
     header('Location: ' . APP_BASE_URL . 'login.php');
     exit;
 }
 
-// 获取当前登录用户的信息，用于页面显示和权限判断
 $user_role = get_current_user_role();
 $current_user_id = get_current_user_id();
+
+// 初始化页面专属资源数组
+$page_specific_stylesheets = [];
+$page_specific_scripts = [];
+
+// 根据页面决定需要加载哪些专属资源
+switch ($page) {
+    case 'reception_billing':
+        $page_specific_stylesheets[] = 'assets/css/billing_view.css';
+        $page_specific_scripts[] = 'assets/js/billing_view.js';
+        break;
+    case 'doctor_consultation':
+        $page_specific_stylesheets[] = 'assets/css/consultation_view.css';
+        $page_specific_scripts[] = 'assets/js/consultation_view.js';
+        break;
+    case 'admin_add_user':
+    case 'admin_edit_user':
+        $page_specific_scripts[] = 'assets/js/user_form.js';
+        break;
+    case 'admin_system_settings':
+        $page_specific_scripts[] = 'assets/js/system_settings.js';
+        break;
+    case 'reception_register':
+        $page_specific_stylesheets[] = 'assets/css/register_view.css';
+        break;
+}
 ?>
 <!DOCTYPE html>
 <html lang="zh-CN" data-theme="<?php echo htmlspecialchars($_SESSION['theme_preference'] ?? 'auto'); ?>">
@@ -216,35 +224,49 @@ $current_user_id = get_current_user_id();
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <?php
-    // --- 核心修改：动态获取中文页面标题 ---
     $page_titles = StatusHelper::get_page_title_map();
-    // 使用 $page 变量从映射中查找中文标题，如果找不到，则使用旧的英文格式作为备用
     $current_title = $page_titles[$page] ?? ucfirst(str_replace(['_', '-'], ' ', $page));
     ?>
-    <title><?php echo htmlspecialchars(HOSPITAL_NAME); ?> - <?php echo htmlspecialchars($current_title); ?></title>
+    <title><?php echo htmlspecialchars(defined('HOSPITAL_NAME') ? HOSPITAL_NAME : APP_NAME); ?> - <?php echo htmlspecialchars($current_title); ?></title>
+    
     <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
         <link rel="icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon">
     <?php endif; ?>
-    <!-- 引用主样式表 -->
-    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css"> 
-    <!-- 引用Toast通知样式表 -->
-    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/toast.css">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+    <!-- 核心 CSS 文件 -->
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/css/style.css'); ?>">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/form.css?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/css/form.css'); ?>">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/dashboard.css?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/css/dashboard.css'); ?>">
+    <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/toast.css?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/css/toast.css'); ?>">
+
+    <!-- 加载页面特定的 CSS -->
+    <?php foreach ($page_specific_stylesheets as $stylesheet): ?>
+        <link rel="stylesheet" href="<?php echo APP_BASE_URL . htmlspecialchars($stylesheet); ?>?v=<?php echo filemtime(PROJECT_ROOT . '/public/' . $stylesheet); ?>">
+    <?php endforeach; ?>
+
+    <script>
+        window.APP_BASE_URL = '<?php echo APP_BASE_URL; ?>';
+    </script>
 </head>
 <body>
-    <div class="page-wrapper"> 
-        <aside class="sidebar"> 
-            <div class="sidebar-header"> 
-                <?php if (HOSPITAL_LOGO_PATH): ?>
+    <div class="page-wrapper">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
                     <img src="<?php echo HOSPITAL_LOGO_PATH; ?>?t=<?php echo time(); ?>" alt="<?php echo htmlspecialchars(HOSPITAL_NAME); ?> Logo" class="logo">
                 <?php else: ?>
                     <div class="logo-placeholder"><?php echo htmlspecialchars(mb_substr(HOSPITAL_NAME, 0, 1, 'UTF-8')); ?></div>
                 <?php endif; ?>
                 <h3><?php echo htmlspecialchars(HOSPITAL_NAME); ?></h3>
-                <?php if (HOSPITAL_SECONDARY_NAME): ?>
+                <?php if (defined('HOSPITAL_SECONDARY_NAME') && HOSPITAL_SECONDARY_NAME): ?>
                     <p><?php echo htmlspecialchars(HOSPITAL_SECONDARY_NAME); ?></p>
                 <?php endif; ?>
             </div>
-            <nav> 
+            <nav>
                 <ul>
                     <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
                     <?php if (user_has_role('admin')): ?>
@@ -276,7 +298,8 @@ $current_user_id = get_current_user_id();
                 </ul>
             </nav>
         </aside>
-        <div class="main-content-wrapper"> 
+
+        <div class="main-content-wrapper">
             <header class="top-navbar">
                 <div class="menu-toggle" onclick="toggleSidebar()">&#9776;</div>
                 <div>当前用户: <span class="full_name"><?php echo htmlspecialchars($_SESSION['full_name'] ?? '未知'); ?></span> (<?php echo htmlspecialchars(USER_ROLES[$user_role] ?? $user_role ?? '未知'); ?>)</div>
@@ -292,11 +315,11 @@ $current_user_id = get_current_user_id();
                     <a href="<?php echo APP_BASE_URL; ?>logout.php">退出登录</a>
                 </div>
             </header>
-            <main class="content-area"> 
+
+            <main class="content-area">
                 <div class="content-container">
                     <?php
                     // --- 视图路由 ---
-                    // 根据用户角色和页面参数，调用相应的控制器函数来渲染页面内容。
                     if (user_has_role('admin')) {
                         switch ($page) {
                             case 'dashboard': admin_dashboard($pdo); break;
@@ -308,7 +331,7 @@ $current_user_id = get_current_user_id();
                             case 'admin_add_department': admin_add_department_form($pdo); break;
                             case 'admin_edit_department': admin_edit_department_form($pdo, (int)($_GET['id'] ?? 0)); break;
                             case 'admin_system_settings': admin_system_settings_form($pdo); break;
-                            case 'admin_items_dashboard': admin_items_dashboard($pdo); break; 
+                            case 'admin_items_dashboard': admin_items_dashboard($pdo); break;
                             case 'admin_lab_test_categories': admin_lab_test_categories_list($pdo); break;
                             case 'admin_add_lab_test_category': admin_add_lab_test_category_form($pdo); break;
                             case 'admin_edit_lab_test_category': admin_edit_lab_test_category_form($pdo, (int)($_GET['id'] ?? 0)); break;
@@ -342,39 +365,36 @@ $current_user_id = get_current_user_id();
                         }
                     } elseif (user_has_role('doctor')) {
                          switch ($page) {
-                            case 'dashboard': 
+                            case 'dashboard':
                             case 'doctor_dashboard': doctor_dashboard_or_select_department($pdo); break;
                             case 'doctor_switch_department': doctor_switch_department($pdo); break;
                             case 'doctor_patient_list': doctor_patient_list($pdo); break;
                             case 'doctor_consultation': doctor_consultation_page($pdo); break;
                             case 'doctor_show_transfer_form': doctor_show_transfer_department_form($pdo); break;
-                            case 'search_icd_codes_action':
-                                search_icd_codes_action();
-                                break;
                             default: doctor_dashboard_or_select_department($pdo); break;
                         }
-                    } elseif (user_has_role('lab_technician')) { 
+                    } elseif (user_has_role('lab_technician')) {
                         switch ($page) {
                             case 'dashboard':
                             case 'lab_technician_dashboard': lab_technician_dashboard($pdo); break;
                             case 'lab_technician_enter_result': lab_technician_enter_result_form($pdo); break;
                             default: lab_technician_dashboard($pdo); break;
                         }
-                    } elseif (user_has_role('radiology_technician')) { 
+                    } elseif (user_has_role('radiology_technician')) {
                         switch ($page) {
                             case 'dashboard':
                             case 'imaging_technician_dashboard': imaging_technician_dashboard($pdo); break;
                             case 'imaging_technician_enter_report': imaging_technician_enter_report_form($pdo); break;
                             default: imaging_technician_dashboard($pdo); break;
                         }
-                    } elseif (user_has_role('pharmacist')) { 
+                    } elseif (user_has_role('pharmacist')) {
                         switch ($page) {
                             case 'dashboard':
                             case 'pharmacist_dashboard': pharmacist_dashboard($pdo); break;
                             case 'pharmacist_dispense_form': pharmacist_dispense_prescription_form($pdo); break;
                             default: pharmacist_dashboard($pdo); break;
                         }
-                    } elseif (user_has_role('nurse')) { 
+                    } elseif (user_has_role('nurse')) {
                         switch ($page) {
                             case 'dashboard':
                             case 'nurse_dashboard': nurse_dashboard($pdo); break;
@@ -387,17 +407,27 @@ $current_user_id = get_current_user_id();
                     ?>
                 </div>
             </main>
-            <footer class="footer"> 
-                &copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(COPYRIGHT_TEXT); ?>
+
+            <footer class="footer">
+                &copy; <?php echo date('Y'); ?> <?php echo htmlspecialchars(defined('COPYRIGHT_TEXT') ? COPYRIGHT_TEXT : ''); ?>
             </footer>
         </div>
     </div>
+
     <div id="toast-container"></div>
-    <script>
-        window.APP_BASE_URL = '<?php echo APP_BASE_URL; ?>';
-    </script>
-    <script src="<?php echo APP_BASE_URL; ?>assets/js/toast.js"></script>
-    <script src="<?php echo APP_BASE_URL; ?>assets/js/main_layout.js"></script>
-    <?php display_flash_messages(); ?>
+
+    <!-- 核心 JS 文件 -->
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/toast.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/toast.js'); ?>"></script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/main_layout.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/main_layout.js'); ?>"></script>
+
+    <!-- 加载页面特定的 JS -->
+    <?php foreach ($page_specific_scripts as $script): ?>
+        <script src="<?php echo APP_BASE_URL . htmlspecialchars($script); ?>?v=<?php echo filemtime(PROJECT_ROOT . '/public/' . $script); ?>"></script>
+    <?php endforeach; ?>
+
+    <?php
+    // --- 最终的Flash消息显示 ---
+    display_flash_messages();
+    ?>
 </body>
 </html>

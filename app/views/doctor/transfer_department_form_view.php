@@ -16,7 +16,7 @@ $current_department_name_of_appointment = htmlspecialchars($appointment_details[
 $appointment_id_to_transfer = htmlspecialchars($appointment_details['appointment_id'] ?? '');
 
 ?>
-<div class="doctor-content transfer-department-container">
+<div class="doctor-content form-container-card">
     <h2><?php echo htmlspecialchars($page_title ?? '患者转科'); ?></h2>
 
     <!-- 全局消息提示 -->
@@ -59,46 +59,3 @@ $appointment_id_to_transfer = htmlspecialchars($appointment_details['appointment
         </div>
     <?php endif; ?>
 </div>
-<style>
-    .transfer-department-container {
-        max-width: 700px;
-        margin: 30px auto;
-        padding: 25px;
-    }
-    .transfer-department-container h2 {
-        text-align: center;
-        margin-bottom: 25px;
-    }
-    .patient-summary-for-transfer {
-        background-color: var(--bg-color-table-row-even);
-        padding: 15px;
-        border-radius: 6px;
-        margin-bottom: 25px;
-        border: 1px solid var(--border-color-light);
-    }
-    .patient-summary-for-transfer p {
-        margin: 5px 0;
-        font-size: 1.05em;
-    }
-    .form-styled fieldset {
-        border: 1px solid var(--border-color-light);
-        padding: 15px 20px;
-        margin-bottom: 20px;
-        border-radius: 5px;
-    }
-    .form-styled legend {
-        font-weight: bold;
-        color: var(--text-color-primary);
-        padding: 0 10px;
-        font-size: 1.1em;
-    }
-    .form-styled .form-group select.form-control-lg {
-        padding: 10px 12px;
-        font-size: 1em;
-        height: auto;
-    }
-    .form-styled .form-actions {
-        text-align: center;
-        margin-top: 30px;
-    }
-</style>

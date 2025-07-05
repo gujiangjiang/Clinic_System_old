@@ -72,6 +72,3 @@
         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings">系统设置</a></li>
     </ul>
 </div>
-<style>
-    /* 样式已移至全局 style.css */
-</style>

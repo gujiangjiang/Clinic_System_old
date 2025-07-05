@@ -108,24 +108,3 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
         <div class="message error-message">无法加载处方详情。</div>
     <?php endif; ?>
 </div>
-<style>
-    .dispense-form-container .prescription-summary-dispense {
-        background-color: var(--bg-color-table-row-even);
-        padding: 15px;
-        border-radius: 5px;
-        margin-bottom: 20px;
-        border: 1px solid var(--border-color-light);
-    }
-    .dispense-form-container .prescription-summary-dispense h4 { margin-top: 0; margin-bottom: 10px; }
-    .dispense-form-container .prescription-summary-dispense .info-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 5px 15px;
-    }
-    .dispense-form-container .drug-details-table th,
-    .dispense-form-container .drug-details-table td {
-        font-size: 0.9em;
-        padding: 6px 8px;
-    }
-    .form-actions { text-align: center; margin-top: 25px; }
-</style>

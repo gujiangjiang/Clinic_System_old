@@ -59,7 +59,7 @@ if (isset($current_working_department_type) && isset($department_type_display_ma
                 </a>
             <?php endforeach; ?>
         </div>
-        <button onclick="refreshPatientList()" class="btn btn-info btn-sm">
+        <button onclick="window.location.reload();" class="btn btn-info btn-sm">
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;">
                 <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>
@@ -146,65 +146,3 @@ if (isset($current_working_department_type) && isset($department_type_display_ma
         <div class="message info-message" style="margin-top: 20px;">当前筛选条件下没有患者。</div>
     <?php endif; ?>
 </div>
-
-<style>
-    /* 保持您版本2中的原有样式 */
-    .patient-list-container .page-header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 20px;
-    }
-    .patient-list-container .page-header h2 {
-        margin: 0;
-    }
-    .patient-list-container .header-info {
-        font-size: 0.9em;
-        color: var(--text-color-secondary);
-    }
-    .patient-list-container .header-info strong {
-        color: var(--text-color-primary);
-    }
-    .patient-list-container .header-info .btn-sm {
-        margin-left: 15px;
-    }
-    .patient-list-controls {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        margin-bottom: 20px;
-        flex-wrap: wrap; 
-        gap: 10px;
-    }
-    .status-filters {
-        display: flex;
-        gap: 10px; 
-        align-items: center;
-    }
-    .status-filters span {
-        margin-right: 5px;
-        font-weight: 500;
-        color: var(--text-color-secondary);
-    }
-    .btn-outline-primary {
-        color: var(--link-color);
-        border-color: var(--link-color);
-    }
-    .btn-outline-primary:hover, .btn-outline-primary.active {
-        color: #fff;
-        background-color: var(--link-color);
-        border-color: var(--link-color);
-    }
-    .patient-list-table th, .patient-list-table td {
-        font-size: 0.9em;
-    }
-    .patient-list-table .btn-sm {
-        padding: 0.25rem 0.6rem; 
-    }
-</style>
-
-<script>
-    function refreshPatientList() {
-        window.location.href = window.location.href;
-    }
-</script>

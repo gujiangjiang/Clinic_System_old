@@ -10,7 +10,7 @@
 require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
 
 ?>
-<div class="doctor-content no-department-container">
+<div class="doctor-content form-container-card">
     <h2><?php echo htmlspecialchars($page_title ?? '无可用科室'); ?></h2>
 
     <!-- 全局消息提示 -->
@@ -23,25 +23,3 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
         <a href="<?php echo APP_BASE_URL; ?>logout.php" class="btn btn-secondary">退出登录</a>
     </div>
 </div>
-<style>
-    .no-department-container {
-        max-width: 600px;
-        margin: 50px auto;
-        padding: 30px;
-        text-align: center;
-        background-color: var(--bg-color-content);
-        border: 1px solid var(--border-color-light);
-        border-radius: 8px;
-        box-shadow: 0 2px 8px var(--shadow-color-light);
-    }
-    .no-department-container h2 {
-        color: var(--text-color-primary);
-        margin-bottom: 20px;
-    }
-    .no-department-container p {
-        color: var(--text-color-secondary);
-        font-size: 1.1em;
-        line-height: 1.7;
-        margin-bottom: 15px;
-    }
-</style>

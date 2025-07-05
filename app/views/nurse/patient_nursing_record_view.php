@@ -98,12 +98,12 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
         
         <?php if (!empty($ordered_lab_tests)): ?>
             <h5>检验项目:</h5>
-            <ul class="ordered-items-list-nurse"> <?php foreach($ordered_lab_tests as $test): ?><li><?php echo htmlspecialchars($test['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$test['status']] ?? $test['status']); ?> <?php if(!empty($test['result_text'])) echo "<em>(结果: ".htmlspecialchars($test['result_text']).")</em>"; ?></li><?php endforeach; ?> </ul>
+            <ul class="ordered-items-list"> <?php foreach($ordered_lab_tests as $test): ?><li><?php echo htmlspecialchars($test['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$test['status']] ?? $test['status']); ?> <?php if(!empty($test['result_text'])) echo "<em>(结果: ".htmlspecialchars($test['result_text']).")</em>"; ?></li><?php endforeach; ?> </ul>
         <?php endif; ?>
 
         <?php if (!empty($ordered_imaging_exams)): ?>
             <h5 style="margin-top:10px;">检查项目:</h5>
-            <ul class="ordered-items-list-nurse"> <?php foreach($ordered_imaging_exams as $exam): ?><li><?php echo htmlspecialchars($exam['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$exam['status']] ?? $exam['status']); ?> <?php if(!empty($exam['report_text'])) echo "<em>(报告摘要可见)</em>"; ?></li><?php endforeach; ?> </ul>
+            <ul class="ordered-items-list"> <?php foreach($ordered_imaging_exams as $exam): ?><li><?php echo htmlspecialchars($exam['item_name']); ?> - 状态: <?php echo htmlspecialchars($status_map_nurse[$exam['status']] ?? $exam['status']); ?> <?php if(!empty($exam['report_text'])) echo "<em>(报告摘要可见)</em>"; ?></li><?php endforeach; ?> </ul>
         <?php endif; ?>
 
         <?php if (!empty($ordered_prescriptions)): ?>
@@ -122,10 +122,10 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
 
         <?php if (!empty($ordered_disposal_items_for_view)): ?>
             <h5 style="margin-top:10px;">处置项目:</h5>
-            <ul class="ordered-items-list-nurse">
+            <ul class="ordered-items-list">
                 <?php foreach($ordered_disposal_items_for_view as $item): ?>
                     <li>
-                        <?php echo htmlspecialchars($item['item_name']); ?> (数量: <?php echo htmlspecialchars($item['quantity']); ?>) - 状态: <?php echo htmlspecialchars($status_map_nurse[$item['status']] ?? $item['status']); ?>
+                        <?php echo htmlspecialchars($item['item_name']); ?> (数量: <?php echo htmlspecialchars($item['quantity']); ?>) - 状态: <span class="status-<?php echo htmlspecialchars($item['status']); ?>"><?php echo htmlspecialchars($status_map_nurse[$item['status']] ?? $item['status']); ?></span>
                         <?php if ($item['status'] === 'awaiting_execution'): ?>
                             <form action="<?php echo APP_BASE_URL; ?>index.php?page=nurse_execute_disposal_action" method="POST" style="display:inline; margin-left:10px;" onsubmit="return confirm('确认执行此处置项目 “<?php echo htmlspecialchars(addslashes($item['item_name'])); ?>” 吗？');">
                                 <input type="hidden" name="ordered_disposal_item_id" value="<?php echo htmlspecialchars($item['id']); ?>">
@@ -146,64 +146,3 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
     <?php endif; ?>
     
     </div>
-<style>
-    /* ========== 样式优化开始 ========== */
-    /*
-     * 目标: 统一 '记录时间' (datetime-local) 输入框的样式，使其与其他输入框外观一致，同时保持动态宽度并显示日历图标。
-     * 方法: 在此文件内添加特定CSS规则，覆盖浏览器默认样式，并应用项目通用样式。
-     * 这样做可以避免修改全局CSS文件，严格遵循用户的修改范围要求。
-    */
-    
-    /* 1. 为 datetime-local 输入框应用统一样式 */
-    .form-group input[type="datetime-local"].form-control {
-        /*
-         * 关键改动 (1): 确保输入框宽度能动态适应其容器，与其他输入框保持一致。
-         */
-        width: 100%;
-        box-sizing: border-box; /* 确保 padding 和 border 不会影响总宽度 */
-
-        /*
-         * 关键改动 (2): 不再使用 'appearance: none'。
-         * 这可以使浏览器默认的日历图标重新显示。
-         * 同时，我们依然强制应用自定义样式以确保外观统一。
-         */
-
-        /* 从 style.css 复制通用输入框的核心样式以确保视觉统一 */
-        padding: 0.625rem 0.75rem; /* 内边距 */
-        font-size: 0.95em;         /* 字体大小 */
-        line-height: 1.5;          /* 行高 */
-        height: calc(1.5em + 1.25rem + 2px); /* 与其他输入框统一高度 */
-        background-color: var(--bg-color-input); /* 背景色 */
-        border: 1px solid var(--border-color-input); /* 边框 */
-        border-radius: 0.25rem;    /* 圆角 */
-        color: var(--text-color-primary);      /* 文字颜色 */
-        font-family: inherit;      /* 继承字体 */
-    }
-
-    /*
-     * 关键改动 (3): 之前隐藏日历图标的规则已被删除。
-     * .form-group input[type="datetime-local"].form-control::-webkit-calendar-picker-indicator {
-     * display: none; 
-     * }
-     * 以上代码块已被删除，以满足显示图标的需求。
-    */
-    
-    /* 2. 确保聚焦时的效果 (边框和阴影) 与其他输入框保持一致 */
-    .form-group input[type="datetime-local"].form-control:focus {
-        border-color: var(--border-color-input-focus);
-        outline: 0;
-        box-shadow: 0 0 0 .2rem var(--shadow-color-input-focus);
-    }
-    /* ========== 样式优化结束 ========== */
-
-
-    .patient-info-bar-nurse { display: flex; flex-wrap: wrap; gap: 10px 20px; padding: 10px; background-color: var(--bg-color-table-row-even); border-radius: 6px; margin-bottom: 20px; font-size: 0.9em; }
-    .patient-info-bar-nurse .info-item { margin-right: 15px; }
-    .form-grid-col-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 15px; }
-    .section-container { margin-top: 20px; padding-top: 15px; border-top: 1px solid var(--border-color-light); }
-    .ordered-items-list-nurse { list-style: none; padding-left: 0; }
-    .ordered-items-list-nurse li { background-color: var(--bg-color-table-row-even); padding: 6px 10px; margin-bottom: 4px; border-radius: 3px; font-size: 0.9em; }
-    .prescription-summary-nurse { margin-bottom: 10px; padding-left: 10px; border-left: 3px solid var(--link-color); }
-    .drug-details-list-nurse { list-style-type: disc; margin-left: 20px; padding-left: 0;}
-    .drug-details-list-nurse li { background-color: transparent; padding: 2px 0; font-size: 0.85em;}
-</style>

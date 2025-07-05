@@ -88,20 +88,3 @@ $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender
         <div class="message error-message">无法加载检验单详情。</div>
     <?php endif; ?>
 </div>
-<style>
-    .enter-result-container .order-summary {
-        background-color: var(--bg-color-table-row-even);
-        padding: 15px;
-        border-radius: 5px;
-        margin-bottom: 20px;
-        border: 1px solid var(--border-color-light);
-    }
-    .enter-result-container .order-summary h4 { margin-top: 0; }
-    .enter-result-container .order-summary p { margin: 5px 0; }
-    fieldset[disabled] textarea {
-        background-color: var(--bg-color-input-disabled) !important;
-        color: var(--text-color-input-disabled) !important;
-        border-color: var(--border-color-input-disabled) !important;
-        cursor: default; 
-    }
-</style>

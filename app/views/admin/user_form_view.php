@@ -185,135 +185,16 @@ $selected_doctor_departments = $old_input['departments'] ?? ($is_edit_mode && $c
     </form>
 </div>
 
-<style>
-    .department-checkbox-group { 
-        max-height: 200px; 
-        overflow-y: auto; 
-        border: 1px solid var(--border-color-input); 
-        padding: 10px; 
-        border-radius: 4px; 
-        background-color: var(--bg-color-input); 
-        display: flex; 
-        flex-wrap: wrap; 
-        gap: 10px 15px; 
-    }
-    .department-checkbox-group .checkbox-item { 
-        display: inline-flex; 
-        align-items: center; 
-        margin-bottom: 0; 
-        margin-right: 15px; 
-    }
-    .department-checkbox-group .checkbox-item:last-child { margin-right: 0; }
-    .department-checkbox-group .checkbox-item input[type="checkbox"] { margin-right: 5px; vertical-align: middle; }
-    .department-checkbox-group .checkbox-item label { font-weight: normal; vertical-align: middle; color: var(--text-color-primary); margin-bottom:0; }
-    .form-control-readonly { background-color: var(--bg-color-input-disabled) !important; cursor: not-allowed; }
-</style>
-
+<?php
+// --- 脚本注入 ---
+// 将需要在JS中使用的PHP变量传递给JS
+// 这些变量必须在加载外部JS文件之前定义
+?>
 <script>
-    const allTitlesByRole = <?php echo json_encode($user_titles_all_categories); ?>;
-    const phpRolesRequiringTitle = <?php echo json_encode($roles_requiring_title); ?>;
-    const phpRoleDoctor = '<?php echo defined("ROLE_DOCTOR") ? ROLE_DOCTOR : "doctor"; ?>';
-    const phpRoleToTitlesKeyMap = <?php echo json_encode($role_to_titles_key_map); ?>;
-    const currentSelectedTitleForJS = '<?php echo $current_title; // 用于编辑时回显，确保JS能拿到初始值 ?>';
-    
-    // 移除 phpRoleAdmin 和 phpRoleReceptionist，因为它们不再用于科室显隐判断
-
-    function handleRoleChange(selectedRole) {
-        const titleGroup = document.getElementById('titleGroup');
-        const titleSelect = document.getElementById('title');
-        const titleRequiredIndicator = document.getElementById('title_required_indicator');
-        const singleDeptSelector = document.getElementById('single_department_selector');
-        const multiDeptSelector = document.getElementById('multi_department_selector');
-        const mainDepartmentSelect = document.getElementById('department_id');
-
-        // 职称逻辑
-        if (phpRolesRequiringTitle.includes(selectedRole)) {
-            if(titleGroup) titleGroup.style.display = 'block';
-            if(titleSelect) {
-                titleSelect.setAttribute('required', 'required');
-                // 当角色改变时，如果当前选中的职称不属于新角色的职称列表，则清空职称选择
-                // 否则，尝试保持或根据 currentSelectedTitleForJS 回显
-                let titleToPreselect = '';
-                if (selectedRole === '<?php echo $current_role; ?>') { // 仅在编辑模式且角色未改变时，使用 $current_title
-                     titleToPreselect = currentSelectedTitleForJS;
-                }
-                populateTitleOptions(selectedRole, titleToPreselect);
-            }
-            if(titleRequiredIndicator) titleRequiredIndicator.style.display = 'inline';
-        } else {
-            if(titleGroup) titleGroup.style.display = 'none';
-            if(titleSelect) {
-                titleSelect.removeAttribute('required');
-                titleSelect.innerHTML = '<option value="">--请选择职称--</option>'; 
-                titleSelect.value = ""; 
-            }
-            if(titleRequiredIndicator) titleRequiredIndicator.style.display = 'none';
-        }
-
-        // 科室选择逻辑: 只有医生显示多选科室，其他角色不显示任何科室选择
-        if (selectedRole === phpRoleDoctor) {
-            if(singleDeptSelector) singleDeptSelector.style.display = 'none';
-            if(mainDepartmentSelect) mainDepartmentSelect.value = ''; // 清空主科室（虽然它现在总是隐藏）
-            if(multiDeptSelector) multiDeptSelector.style.display = 'block';
-        } else { 
-            // 对于所有非医生角色，都隐藏两种科室选择器
-            if(singleDeptSelector) singleDeptSelector.style.display = 'none';
-            if(mainDepartmentSelect) mainDepartmentSelect.value = '';
-            if(multiDeptSelector) multiDeptSelector.style.display = 'none';
-            const doctorDeptCheckboxes = document.querySelectorAll('#multi_department_selector input[type="checkbox"]');
-            doctorDeptCheckboxes.forEach(cb => cb.checked = false);
-        }
-    }
-
-    function populateTitleOptions(selectedRole, titleToPreselect) {
-        const titleSelect = document.getElementById('title');
-        if (!titleSelect) return;
-
-        titleSelect.innerHTML = '<option value="">--请选择职称--</option>'; 
-
-        const titlesKey = phpRoleToTitlesKeyMap[selectedRole]; 
-        const titlesForSelectedRole = titlesKey ? allTitlesByRole[titlesKey] : [];
-
-        if (titlesForSelectedRole && titlesForSelectedRole.length > 0) {
-            titlesForSelectedRole.forEach(title => {
-                const option = document.createElement('option');
-                option.value = title;
-                option.textContent = title;
-                if (title === titleToPreselect) { // 使用传入的预选值
-                    option.selected = true;
-                }
-                titleSelect.appendChild(option);
-            });
-        }
-    }
-
-    document.addEventListener('DOMContentLoaded', function() {
-        const roleSelect = document.getElementById('role');
-        if (roleSelect) {
-            // 页面加载时，使用 $current_role (PHP中已确定的当前角色) 来初始化
-            handleRoleChange('<?php echo $current_role; ?>'); 
-            
-            roleSelect.addEventListener('change', function() {
-                // 当角色改变时，currentSelectedTitleForJS (即PHP的$current_title) 可能不再适用
-                // 此时 populateTitleOptions 应该使用空字符串作为预选值，除非有新的逻辑
-                handleRoleChange(this.value);
-            });
-        }
-        
-        <?php if (!$is_edit_mode): ?>
-        const passwordField = document.getElementById('password');
-        const confirmPasswordField = document.getElementById('confirm_password');
-        const form = document.querySelector('.form-styled');
-
-        if (form && passwordField && confirmPasswordField) {
-            form.addEventListener('submit', function(event) {
-                if (passwordField.value !== confirmPasswordField.value) {
-                    alert('两次输入的密码不匹配！请重新输入。');
-                    confirmPasswordField.focus();
-                    event.preventDefault(); 
-                }
-            });
-        }
-        <?php endif; ?>
-    });
+    window.allTitlesByRole = <?php echo json_encode($user_titles_all_categories); ?>;
+    window.phpRolesRequiringTitle = <?php echo json_encode($roles_requiring_title); ?>;
+    window.phpRoleToTitlesKeyMap = <?php echo json_encode($role_to_titles_key_map); ?>;
+    window.phpRoleDoctor = '<?php echo defined("ROLE_DOCTOR") ? ROLE_DOCTOR : "doctor"; ?>';
+    window.currentRoleForJS = '<?php echo $current_role; ?>';
+    window.currentTitleForJS = '<?php echo $current_title; ?>';
 </script>

@@ -408,6 +408,7 @@ footer {
 .form-group input[type="tel"], 
 .form-group input[type="file"], 
 .form-group input[type="date"], /* 将日期输入框加入通用样式 */
+.form-group input[type="datetime-local"], /* 新增 */
 .form-group textarea {
     width: 100%; padding: 0.625rem 0.75rem; border: 1px solid var(--border-color-input);
     border-radius: 0.25rem; box-sizing: border-box; font-size: 0.95em;
@@ -503,12 +504,65 @@ input[type="date"].form-control-sm {
 .form-actions { margin-top: 1.875rem; text-align: right; }
 .form-actions .btn { margin-left: 0.625rem; }
 
+/* --- 消息/通知框 (新增) --- */
 .message { padding: 0.75rem 1rem; margin-bottom: 1rem; border-radius: 0.25rem; font-size: 0.9em; text-align: center; }
 .success-message { background-color: var(--message-success-bg); color: var(--message-success-text); border: 1px solid var(--message-success-border); }
 .error-message { background-color: var(--message-error-bg); color: var(--message-error-text); border: 1px solid var(--message-error-border); }
 .info-message { background-color: var(--message-info-bg); color: var(--message-info-text); border: 1px solid var(--message-info-border); }
 
-/* 5. 响应式设计 */
+/* --- 新增: 全局状态文本颜色 (从 consultation_view.css 移入) --- */
+.status-finalized,
+.status-consultation_completed,
+.status-completed,
+.status-dispensed,
+.status-executed,
+.status-active {
+    color: var(--status-active-color);
+    font-weight: bold;
+}
+
+.status-draft,
+.status-in_consultation,
+.status-awaiting_consultation,
+.status-pending,
+.status-pending_payment,
+.status-awaiting_sample,
+.status-sampled,
+.status-awaiting_exam,
+.status-awaiting_execution,
+.status-processing,
+.status-pending_pharmacy,
+.status-pending_nursing {
+    color: #fd7e14; /* 橙色/黄色，表示进行中 */
+    font-weight: bold;
+}
+
+.status-cancelled,
+.status-refunded,
+.status-inactive {
+    color: var(--status-inactive-color);
+    font-weight: bold;
+}
+
+/* 5. 辅助类 (新增) */
+.text-muted {
+    color: var(--text-color-secondary) !important;
+}
+.text-success {
+    color: var(--status-active-color) !important;
+}
+.text-danger {
+    color: var(--status-inactive-color) !important;
+}
+.text-center {
+    text-align: center;
+}
+.table-responsive {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+/* 6. 响应式设计 */
 @media (max-width: 768px) {
     .sidebar { position: fixed; left: -250px; width: 240px; height: 100%; z-index: 1000; transition: left 0.3s ease; opacity: 1; }
     .sidebar.collapsed { left: -250px; }

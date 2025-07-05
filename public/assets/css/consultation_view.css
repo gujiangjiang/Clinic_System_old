@@ -16,9 +16,6 @@ html[data-theme='dark'] .medical-record-form fieldset[disabled] { background-col
 .results-section h4 { font-size: 1.3em; margin-bottom: 15px; padding-bottom: 10px; border-bottom: 1px solid var(--border-color-light); }
 .btn-light { color: var(--text-color-primary); background-color: var(--bg-color-table-header); border-color: var(--border-color-light); }
 .btn-light:hover { background-color: var(--bg-color-table-row-hover); }
-.status-finalized, .status-consultation_completed, .status-completed, .status-dispensed, .status-administered { color: var(--status-active-color); }
-.status-draft, .status-in_consultation, .status-awaiting_consultation, .status-pending, .status-pending_payment, .status-awaiting_sample, .status-sampled, .status-awaiting_exam, .status-awaiting_execution, .status-processing, .status-pending_pharmacy, .status-pending_nursing { color: #fd7e14; }
-.status-cancelled, .status-refunded { color: var(--status-inactive-color); }
 .order-form fieldset { border-color: var(--link-color); }
 
 /* ========== 检验/检查项目选择样式 ========== */
@@ -50,10 +47,6 @@ html[data-theme='dark'] .medical-record-form fieldset[disabled] { background-col
     margin-bottom: 0;
     cursor: pointer;
 }
-
-.ordered-items-list { list-style: none; padding-left: 0; }
-.ordered-items-list li { background-color: var(--bg-color-table-row-even); padding: 8px 12px; margin-bottom: 5px; border-radius: 4px; border: 1px solid var(--border-color-light); font-size: 0.9em; }
-.ordered-items-list li em { color: var(--text-color-secondary); font-size: 0.9em; }
 
 /* ========== 处方和处置项目 Flexbox 布局 (根据用户提供的最终代码) ========== */
 .prescription-item-row,

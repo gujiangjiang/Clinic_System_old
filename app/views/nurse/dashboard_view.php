@@ -138,10 +138,3 @@ $current_search_type = $search_type ?? 'outpatient_id';
         </div>
     <?php endif; ?>
 </div>
-<style>
-    .search-patient-form-nurse { margin-bottom: 25px; padding: 15px; background-color: var(--bg-color-table-row-even); border-radius: 5px; }
-    .search-patient-form-nurse .form-group { margin-right: 15px; margin-bottom: 10px; }
-    .search-patient-form-nurse label { margin-right: 5px; font-weight: normal; }
-    .patient-search-results-nurse th, .patient-search-results-nurse td { font-size: 0.9em; }
-    .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }
-</style>

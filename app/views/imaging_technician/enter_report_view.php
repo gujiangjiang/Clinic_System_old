@@ -86,20 +86,3 @@ $patient_gender_display = $gender_map_display[$imaging_order_details['patient_ge
         <div class="message error-message">无法加载检查单详情。</div>
     <?php endif; ?>
 </div>
-<style>
-    .enter-report-container .order-summary {
-        background-color: var(--bg-color-table-row-even);
-        padding: 15px;
-        border-radius: 5px;
-        margin-bottom: 20px;
-        border: 1px solid var(--border-color-light);
-    }
-    .enter-report-container .order-summary h4 { margin-top: 0; }
-    .enter-report-container .order-summary p { margin: 5px 0; }
-    fieldset[disabled] textarea {
-        background-color: var(--bg-color-input-disabled) !important;
-        color: var(--text-color-input-disabled) !important;
-        border-color: var(--border-color-input-disabled) !important;
-        cursor: default;
-    }
-</style>

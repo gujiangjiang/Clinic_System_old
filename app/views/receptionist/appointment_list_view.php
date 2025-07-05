@@ -119,38 +119,3 @@ $gender_map_display = StatusHelper::get_gender_map();
         <div class="message info-message" style="margin-top: 20px;">请输入查询条件以查看挂号记录。</div>
     <?php endif; ?>
 </div>
-<style>
-    .appointment-list-container .search-form { margin-bottom: 20px; padding: 15px; background-color: var(--bg-color-table-row-even); border-radius: 5px; }
-    .appointment-list-container .search-form .form-group { margin-right: 15px; margin-bottom: 10px; /* 增加底部间距以便换行时好看 */}
-    .appointment-list-container .search-form label { margin-right: 5px; font-weight: normal; }
-    .appointment-table th, .appointment-table td { font-size: 0.9em; }
-    .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }
-    .text-success { color: var(--status-active-color) !important; } /* 确保覆盖其他样式 */
-
-    /* 状态和支付状态的颜色标记 */
-    <?php foreach ($status_map as $key => $value): ?>
-    .status-<?php echo htmlspecialchars($key); ?> {
-        padding: 3px 7px;
-        border-radius: 4px;
-        font-weight: bold;
-        color: #fff; /* 默认白色文字 */
-        background-color: #6c757d; /* 默认灰色背景 */
-    }
-    <?php endforeach; ?>
-    .status-pending_payment { background-color: #ffc107; color: #333; }
-    .status-awaiting_consultation { background-color: #17a2b8; }
-    .status-in_consultation { background-color: #007bff; }
-    .status-consultation_completed { background-color: #28a745; }
-    .status-cancelled { background-color: #dc3545; }
-    .status-refund_requested { background-color: #fd7e14; }
-    .status-refunded { background-color: #20c997; }
-
-    <?php foreach ($payment_status_map as $key => $value): ?>
-    .payment-status-<?php echo htmlspecialchars($key); ?> {
-        /* 可以为支付状态定义不同的细微样式，例如边框或小图标 */
-    }
-    <?php endforeach; ?>
-    .payment-status-paid { color: var(--status-active-color); }
-    .payment-status-refunded { color: #17a2b8; }
-</style>
-

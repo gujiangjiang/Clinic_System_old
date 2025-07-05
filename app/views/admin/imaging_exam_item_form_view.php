@@ -71,10 +71,3 @@ $imaging_categories = $categories ?? [];
         </div>
     </form>
 </div>
-<style>
-    .form-grid-col-2 {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 15px 20px;
-    }
-</style>

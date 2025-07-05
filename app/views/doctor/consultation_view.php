@@ -43,10 +43,6 @@ $app_base_url_for_js = defined('APP_BASE_URL') ? APP_BASE_URL : '/';
 $partials_path = __DIR__ . '/partials/';
 ?>
 
-<!-- 使用相对路径引入CSS和JS文件 -->
-<link rel="stylesheet" href="../assets/css/consultation_view.css">
-<!-- 确保引入了JS文件，defer属性让它在HTML解析完毕后执行 -->
-<script src="../assets/js/consultation_view.js" defer></script>
 <!-- 
     [REMOVED]
     本地的 Toast 容器已被删除。

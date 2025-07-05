@@ -155,10 +155,3 @@ elseif ($is_edit_mode && isset($drug['is_active'])) { $current_is_active = (bool
         </div>
     </form>
 </div>
-<style>
-    .form-grid-col-3 {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-        gap: 15px 20px;
-    }
-</style>

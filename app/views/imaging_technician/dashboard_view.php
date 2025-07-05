@@ -104,14 +104,3 @@ $current_filter = $current_status_filter ?? 'awaiting_exam'; // 默认筛选
         <div class="message info-message" style="margin-top: 20px;">当前筛选条件下没有检查申请。</div>
     <?php endif; ?>
 </div>
-<style>
-    .dashboard-container .table-actions { margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center; }
-    .dashboard-container .status-filters { display: flex; gap: 10px; }
-    .imaging-orders-table th, .imaging-orders-table td { font-size: 0.9em; white-space: nowrap; }
-    .btn-xs { padding: 0.2rem 0.4rem; font-size: 0.75rem; line-height: 1.5; border-radius: 0.2rem; }
-    .status-awaiting_exam { color: #ffc107; font-weight: bold; }
-    .status-processing { color: #007bff; font-weight: bold; }
-    .status-completed { color: #28a745; font-weight: bold; }
-    .btn-outline-primary { color: var(--link-color); border-color: var(--link-color); }
-    .btn-outline-primary:hover, .btn-outline-primary.active { color: #fff; background-color: var(--link-color); border-color: var(--link-color); }
-</style>

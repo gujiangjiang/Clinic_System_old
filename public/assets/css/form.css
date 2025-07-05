@@ -1,0 +1,171 @@
+/*
+ * 文件路径: public/assets/css/form.css (新建)
+ * 描述: 存放所有表单相关的通用样式，如 fieldset、栅格布局、特定容器等。
+ */
+
+/* ==========================================================================
+   通用表单容器与布局
+   ========================================================================== */
+
+/* 通用表单容器 */
+.form-container-card {
+    max-width: 700px;
+    margin: 30px auto;
+    padding: 25px;
+    background-color: var(--bg-color-content);
+    border-radius: 8px;
+    box-shadow: 0 4px 12px var(--shadow-color-medium);
+}
+
+.form-container-card h2,
+.form-container-card p {
+    text-align: center;
+}
+
+.form-container-card h2 {
+    margin-bottom: 25px;
+}
+
+.form-container-card p {
+    margin-bottom: 20px;
+    font-size: 1.05em;
+    color: var(--text-color-secondary);
+}
+
+/* 通用 Fieldset 和 Legend */
+.form-styled fieldset,
+.form-fieldset {
+    border: 1px solid var(--border-color-light);
+    padding: 15px 20px;
+    margin-bottom: 25px;
+    border-radius: 5px;
+}
+
+.form-styled legend,
+.form-fieldset legend {
+    font-weight: bold;
+    color: var(--text-color-primary);
+    padding: 0 10px;
+    font-size: 1.1em;
+}
+
+/* 禁用的 Fieldset */
+fieldset[disabled] {
+    background-color: var(--bg-color-input-disabled-fieldset, #f9f9f9);
+    opacity: 0.8;
+}
+
+html[data-theme='dark'] fieldset[disabled] {
+    background-color: var(--bg-color-input-disabled-fieldset, #333);
+}
+
+fieldset[disabled] textarea,
+fieldset[disabled] input,
+fieldset[disabled] select {
+    background-color: var(--bg-color-input-disabled) !important;
+    color: var(--text-color-input-disabled) !important;
+    border-color: var(--border-color-input-disabled) !important;
+    cursor: default;
+}
+
+
+/* ==========================================================================
+   表单栅格布局
+   ========================================================================== */
+
+/* 3列自适应栅格 */
+.form-grid-col-3 {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 15px 20px;
+}
+
+/* 挂号页面特定栅格 */
+.form-grid-reception {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 10px 15px;
+}
+.form-grid-reception .form-group-full-width-reception {
+    grid-column: 1 / -1;
+}
+.form-grid-reception .form-group input,
+.form-grid-reception .form-group select {
+    width: 100%;
+    max-width: 100%;
+}
+
+
+/* ==========================================================================
+   特定表单组件
+   ========================================================================== */
+
+/* 用户管理 - 科室多选框组 */
+.department-checkbox-group {
+    max-height: 200px;
+    overflow-y: auto;
+    border: 1px solid var(--border-color-input);
+    padding: 10px;
+    border-radius: 4px;
+    background-color: var(--bg-color-input);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 15px;
+}
+
+.department-checkbox-group .checkbox-item {
+    display: inline-flex;
+    align-items: center;
+    margin-bottom: 0;
+    margin-right: 15px;
+}
+
+.department-checkbox-group .checkbox-item input[type="checkbox"] {
+    margin-right: 5px;
+    vertical-align: middle;
+}
+
+.department-checkbox-group .checkbox-item label {
+    font-weight: normal;
+    vertical-align: middle;
+    color: var(--text-color-primary);
+    margin-bottom: 0;
+}
+
+/* 只读输入框 */
+.form-control-readonly {
+    background-color: var(--bg-color-input-disabled) !important;
+    cursor: not-allowed;
+}
+
+/* 出生日期与年龄组合 */
+.dob-age-group {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.dob-age-group input[type="date"] {
+    flex-grow: 1;
+}
+.dob-age-group input[type="text"].form-control-age-display {
+    flex-grow: 0;
+    width: 70px;
+    text-align: center;
+    background-color: var(--bg-color-input-disabled);
+    color: var(--text-color-input-disabled);
+    border-color: var(--border-color-input-disabled);
+    cursor: default;
+}
+
+/* 验证消息 */
+.validation-message {
+    font-size: 0.8em;
+    display: block;
+    margin-top: 0.25rem;
+}
+.validation-message.error {
+    color: var(--status-inactive-color);
+}
+.validation-message.success {
+    color: var(--status-active-color);
+}

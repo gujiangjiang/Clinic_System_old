@@ -1,0 +1,155 @@
+/*
+ * 文件路径: public/assets/css/dashboard.css (更新后)
+ * 描述: 存放各类工作台、列表页面的通用样式。重复的状态标签样式已被移除。
+ */
+
+/* ==========================================================================
+   仪表盘/列表页 顶部控件
+   ========================================================================== */
+.table-actions,
+.filter-controls,
+.patient-list-controls {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.status-filters {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+.status-filters span {
+    margin-right: 5px;
+    font-weight: 500;
+    color: var(--text-color-secondary);
+}
+.btn-outline-primary {
+    color: var(--link-color);
+    border-color: var(--link-color);
+}
+.btn-outline-primary:hover,
+.btn-outline-primary.active {
+    color: #fff !important;
+    background-color: var(--link-color);
+    border-color: var(--link-color);
+}
+.search-form {
+    margin-bottom: 20px;
+    padding: 15px;
+    background-color: var(--bg-color-table-row-even);
+    border-radius: 5px;
+}
+.search-form .form-group {
+    margin-right: 15px;
+    margin-bottom: 10px;
+}
+.search-form label {
+    margin-right: 5px;
+    font-weight: normal;
+}
+
+/* ==========================================================================
+   信息总览/摘要模块
+   ========================================================================== */
+.summary-box {
+    background-color: var(--bg-color-table-row-even);
+    padding: 15px;
+    border-radius: 6px;
+    margin-bottom: 25px;
+    border: 1px solid var(--border-color-light);
+}
+.summary-box h4 { margin-top: 0; margin-bottom: 10px; }
+.summary-box p { margin: 5px 0; font-size: 1.05em; }
+.summary-box .info-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    gap: 5px 15px;
+}
+.patient-info-bar-nurse {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding: 10px;
+    background-color: var(--bg-color-table-row-even);
+    border-radius: 6px;
+    margin-bottom: 20px;
+    font-size: 0.9em;
+}
+
+/* ==========================================================================
+   状态指示器 (文本颜色) - 支付状态
+   ========================================================================== */
+.payment-status-paid { color: var(--status-active-color); font-weight: bold; }
+.payment-status-pending { color: #fd7e14; font-weight: bold; }
+.payment-status-refunded { color: #17a2b8; font-weight: bold; }
+
+/* ==========================================================================
+   列表/仪表盘特定组件
+   ========================================================================== */
+.dashboard-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 20px;
+    margin-top: 20px;
+}
+.dashboard-card {
+    background-color: var(--bg-color-content);
+    padding: 20px;
+    border-radius: 8px;
+    box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    border: 1px solid var(--border-color-light);
+}
+.dashboard-card h3 {
+    margin-top: 0;
+    color: var(--text-color-primary);
+    border-bottom: 1px solid var(--border-color-light);
+    padding-bottom: 10px;
+    margin-bottom: 15px;
+}
+.dashboard-card p { font-size: 0.9em; color: var(--text-color-secondary); margin-bottom: 15px; }
+.dashboard-card ul { list-style: none; padding: 0; margin: 0; }
+.dashboard-card ul li { margin-bottom: 10px; }
+.dashboard-card ul li a.btn { display: block; text-align: center; }
+
+/* --- 新增: 从 consultation_view.css 移入并标准化的通用医嘱列表 --- */
+.ordered-items-list {
+    list-style: none;
+    padding-left: 0;
+}
+.ordered-items-list li {
+    background-color: var(--bg-color-table-row-even);
+    padding: 8px 12px;
+    margin-bottom: 5px;
+    border-radius: 4px;
+    border: 1px solid var(--border-color-light);
+    font-size: 0.9em;
+}
+.ordered-items-list li em {
+    color: var(--text-color-secondary);
+    font-size: 0.9em;
+}
+
+/* --- 护士站特定列表 (保留) --- */
+.section-container {
+    margin-top: 20px;
+    padding-top: 15px;
+    border-top: 1px solid var(--border-color-light);
+}
+.prescription-summary-nurse {
+    margin-bottom: 10px;
+    padding-left: 10px;
+    border-left: 3px solid var(--link-color);
+}
+.drug-details-list-nurse {
+    list-style-type: disc;
+    margin-left: 20px;
+    padding-left: 0;
+}
+.drug-details-list-nurse li {
+    background-color: transparent;
+    padding: 2px 0;
+    font-size: 0.85em;
+}
