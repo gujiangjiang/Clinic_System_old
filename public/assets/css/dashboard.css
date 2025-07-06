@@ -80,11 +80,53 @@
 }
 
 /* ==========================================================================
-   状态指示器 (文本颜色) - 支付状态
+   通用患者/订单信息栏 (新增)
    ========================================================================== */
-.payment-status-paid { color: var(--status-active-color); font-weight: bold; }
-.payment-status-pending { color: #fd7e14; font-weight: bold; }
-.payment-status-refunded { color: #17a2b8; font-weight: bold; }
+
+/* 通用横向患者信息栏 */
+.patient-info-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 25px; /* 行间距 10px, 列间距 25px */
+    padding: 12px 15px;
+    background-color: var(--bg-color-table-row-even);
+    border-radius: 6px;
+    margin-bottom: 20px;
+    font-size: 0.95em;
+    border: 1px solid var(--border-color-light);
+}
+
+.patient-info-bar .info-item {
+    color: var(--text-color-secondary);
+}
+
+.patient-info-bar .info-item strong {
+    color: var(--text-color-primary);
+    margin-right: 5px;
+}
+
+/* 订单/申请专属信息网格 */
+.order-details-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 8px 20px;
+}
+
+.order-details-grid .detail-item {
+    font-size: 0.95em;
+    padding: 4px 0;
+}
+
+.order-details-grid .detail-item strong {
+    display: inline-block;
+    width: 80px; /* 固定标签宽度，使其对齐 */
+    color: var(--text-color-secondary);
+    font-weight: 500;
+}
+
+.order-details-grid .detail-item span {
+    color: var(--text-color-primary);
+}
 
 /* ==========================================================================
    列表/仪表盘特定组件

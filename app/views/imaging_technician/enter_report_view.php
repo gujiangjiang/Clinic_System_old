@@ -42,18 +42,24 @@ $patient_gender_display = $gender_map_display[$imaging_order_details['patient_ge
     <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <?php if ($imaging_order_details): ?>
-        <div class="order-summary">
-            <h4>检查申请详情</h4>
-            <p><strong>患者姓名:</strong> <?php echo $patient_name; ?> 
-               (<?php echo $patient_gender_display; ?>, <?php echo htmlspecialchars($imaging_order_details['patient_age'] ?? ''); ?>岁)
-            </p>
-            <p><strong>门诊号:</strong> <?php echo htmlspecialchars($imaging_order_details['full_outpatient_id'] ?? ''); ?></p>
-            <p><strong>检查项目:</strong> <?php echo $item_name; ?></p>
-            <p><strong>项目描述:</strong> <?php echo nl2br(htmlspecialchars($imaging_order_details['item_description'] ?? 'N/A')); ?></p>
-            <!-- [修改] 显示检查单号 -->
-            <p><strong>检查单号:</strong> <?php echo $display_order_no; ?></p>
-            <p><strong>当前状态:</strong> <?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></p>
+        <!-- 患者基本信息栏 (新结构) -->
+        <div class="patient-info-bar">
+            <div class="info-item"><strong>患者:</strong> <?php echo $patient_name; ?></div>
+            <div class="info-item"><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
+            <div class="info-item"><strong>年龄:</strong> <?php echo htmlspecialchars($imaging_order_details['patient_age'] ?? ''); ?> 岁</div>
+            <div class="info-item"><strong>门诊号:</strong> <?php echo htmlspecialchars($imaging_order_details['full_outpatient_id'] ?? ''); ?></div>
         </div>
+
+        <!-- 检查申请详情 (保留特色信息) -->
+        <fieldset class="form-fieldset">
+            <legend>检查申请详情</legend>
+            <div class="order-details-grid">
+                <div class="detail-item"><strong>检查单号:</strong> <span><?php echo $display_order_no; ?></span></div>
+                <div class="detail-item"><strong>检查项目:</strong> <span><?php echo $item_name; ?></span></div>
+                <div class="detail-item"><strong>当前状态:</strong> <span><?php echo htmlspecialchars($status_map_display[$current_status] ?? $current_status); ?></span></div>
+                <div class="detail-item" style="grid-column: 1 / -1;"><strong>项目描述:</strong> <span><?php echo nl2br(htmlspecialchars($imaging_order_details['item_description'] ?? 'N/A')); ?></span></div>
+            </div>
+        </fieldset>
 
         <?php if ($allow_form_submission || $is_readonly): ?>
             <form action="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_submit_report_action" method="POST" class="form-styled">

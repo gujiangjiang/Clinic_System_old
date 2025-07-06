@@ -38,22 +38,28 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
     <?php display_flash_messages(); // <-- 重构后的代码 ?>
 
     <?php if ($prescription_details_full): ?>
-        <div class="prescription-summary-dispense">
-            <h4>处方信息 (处方号: <?php echo $prescription_id; ?>)</h4>
-            <div class="info-grid">
-                <div><strong>患者姓名:</strong> <?php echo $patient_name; ?></div>
-                <div><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
-                <div><strong>年龄:</strong> <?php echo htmlspecialchars($prescription_details_full['patient_age'] ?? ''); ?> 岁</div>
-                <div><strong>门诊号:</strong> <?php echo $outpatient_id; ?></div>
-                <div><strong>开方医生:</strong> <?php echo $doctor_name; ?></div>
-                <div><strong>开方时间:</strong> <?php echo $prescription_date; ?></div>
-                <div><strong>处方总价:</strong> <?php echo $total_price; ?> 元</div>
-                <div><strong>支付状态:</strong> <span class="payment-status-<?php echo htmlspecialchars($prescription_details_full['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription_details_full['payment_status']] ?? $prescription_details_full['payment_status']); ?></span></div>
-            </div>
-             <?php if(!empty($prescription_details_full['prescription_text'])): ?>
-                <p style="margin-top:10px;"><strong>处方备注:</strong> <?php echo nl2br(htmlspecialchars($prescription_details_full['prescription_text'])); ?></p>
-            <?php endif; ?>
+        <!-- 患者基本信息栏 (新结构) -->
+        <div class="patient-info-bar">
+            <div class="info-item"><strong>患者:</strong> <?php echo $patient_name; ?></div>
+            <div class="info-item"><strong>性别:</strong> <?php echo $patient_gender_display; ?></div>
+            <div class="info-item"><strong>年龄:</strong> <?php echo htmlspecialchars($prescription_details_full['patient_age'] ?? ''); ?> 岁</div>
+            <div class="info-item"><strong>门诊号:</strong> <?php echo $outpatient_id; ?></div>
         </div>
+        
+        <!-- 处方信息 (保留特色信息) -->
+        <fieldset class="form-fieldset">
+            <legend>处方信息</legend>
+            <div class="order-details-grid">
+                <div class="detail-item"><strong>处方号:</strong> <span><?php echo $prescription_id; ?></span></div>
+                <div class="detail-item"><strong>开方医生:</strong> <span><?php echo $doctor_name; ?></span></div>
+                <div class="detail-item"><strong>开方时间:</strong> <span><?php echo $prescription_date; ?></span></div>
+                <div class="detail-item"><strong>处方总价:</strong> <span><?php echo $total_price; ?> 元</span></div>
+                <div class="detail-item"><strong>支付状态:</strong> <span class="payment-status-<?php echo htmlspecialchars($prescription_details_full['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$prescription_details_full['payment_status']] ?? $prescription_details_full['payment_status']); ?></span></div>
+                <?php if(!empty($prescription_details_full['prescription_text'])): ?>
+                    <div class="detail-item" style="grid-column: 1 / -1;"><strong>处方备注:</strong> <span><?php echo nl2br(htmlspecialchars($prescription_details_full['prescription_text'])); ?></span></div>
+                <?php endif; ?>
+            </div>
+        </fieldset>
 
         <fieldset class="form-fieldset">
             <legend>处方药品明细</legend>
