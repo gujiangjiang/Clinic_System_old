@@ -418,7 +418,7 @@ footer {
     background-image: none; 
     padding-right: 0.75rem; 
     line-height: 1.5; /* 确保行高一致 */
-    height: calc(1.5em + 1.25rem + 2px); /* 尝试统一高度 (0.95em * 1.5) + (0.625rem * 2) + (1px * 2) */
+    height: calc(1.5em 1.25rem 2px); /* 尝试统一高度 (0.95em * 1.5) (0.625rem * 2) (1px * 2) */
 }
 
 /* 单独为 select 元素设置样式 (保持之前的箭头样式) */
@@ -437,7 +437,7 @@ footer {
     background-size: 1em auto; 
     padding-right: 2.5rem; 
     line-height: 1.5;
-    height: calc(1.5em + 1.25rem + 2px); 
+    height: calc(1.5em 1.25rem 2px); 
 }
 html[data-theme='dark'] .form-group select {
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23adb5bd' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='M2 5l6 6 6-6'/%3E%3C/svg%3E");
@@ -466,7 +466,7 @@ html[data-theme='dark'] .form-group input[type="date"] {
 
 /* .form-control-sm 的 select 和 date 也需要调整 */
 select.form-control-sm, input[type="date"].form-control-sm {
-    height: calc(1.5em + 0.5rem + 2px); 
+    height: calc(1.5em 0.5rem 2px); 
     padding-top: 0.25rem;
     padding-bottom: 0.25rem;
     font-size: .875rem;
@@ -510,14 +510,21 @@ input[type="date"].form-control-sm {
 .error-message { background-color: var(--message-error-bg); color: var(--message-error-text); border: 1px solid var(--message-error-border); }
 .info-message { background-color: var(--message-info-bg); color: var(--message-info-text); border: 1px solid var(--message-info-border); }
 
-/* --- 新增: 全局状态文本颜色 (从 consultation_view.css 移入) --- */
+/* 默认颜色 (适用于亮色主题或JS未执行时的备用) */
 .status-finalized,
 .status-consultation_completed,
 .status-completed,
 .status-dispensed,
 .status-executed,
-.status-active {
+.status-active,
+span.payment-status-paid { /* <-- 提升了优先级 */
     color: var(--status-active-color);
+    font-weight: bold;
+}
+
+.status-cancelled,
+.status-inactive {
+    color: var(--status-inactive-color); /* 红色 */
     font-weight: bold;
 }
 
@@ -526,6 +533,7 @@ input[type="date"].form-control-sm {
 .status-awaiting_consultation,
 .status-pending,
 .status-pending_payment,
+span.payment-status-pending, /* <-- 提升了优先级 */
 .status-awaiting_sample,
 .status-sampled,
 .status-awaiting_exam,
@@ -533,15 +541,52 @@ input[type="date"].form-control-sm {
 .status-processing,
 .status-pending_pharmacy,
 .status-pending_nursing {
-    color: #fd7e14; /* 橙色/黄色，表示进行中 */
+    color: #fd7e14; /* 默认橙色 (进行中) */
     font-weight: bold;
 }
 
-.status-cancelled,
 .status-refunded,
-.status-inactive {
-    color: var(--status-inactive-color);
+span.payment-status-refunded { /* <-- 提升了优先级 */
+    color: #17a2b8; /* 默认青色 (已退费) */
     font-weight: bold;
+}
+
+
+/* 夜间模式的颜色覆盖 */
+html[data-theme='dark'] .status-finalized,
+html[data-theme='dark'] .status-consultation_completed,
+html[data-theme='dark'] .status-completed,
+html[data-theme='dark'] .status-dispensed,
+html[data-theme='dark'] .status-executed,
+html[data-theme='dark'] .status-active,
+html[data-theme='dark'] span.payment-status-paid {
+    color: var(--status-active-color);
+}
+
+html[data-theme='dark'] .status-cancelled,
+html[data-theme='dark'] .status-inactive {
+    color: var(--status-inactive-color);
+}
+
+html[data-theme='dark'] .status-draft,
+html[data-theme='dark'] .status-in_consultation,
+html[data-theme='dark'] .status-awaiting_consultation,
+html[data-theme='dark'] .status-pending,
+html[data-theme='dark'] .status-pending_payment,
+html[data-theme='dark'] span.payment-status-pending,
+html[data-theme='dark'] .status-awaiting_sample,
+html[data-theme='dark'] .status-sampled,
+html[data-theme='dark'] .status-awaiting_exam,
+html[data-theme='dark'] .status-awaiting_execution,
+html[data-theme='dark'] .status-processing,
+html[data-theme='dark'] .status-pending_pharmacy,
+html[data-theme='dark'] .status-pending_nursing {
+    color: #ffb74d;
+}
+
+html[data-theme='dark'] .status-refunded,
+html[data-theme='dark'] span.payment-status-refunded {
+    color: #4dd0e1;
 }
 
 /* 5. 辅助类 (新增) */
