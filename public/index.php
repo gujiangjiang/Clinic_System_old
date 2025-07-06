@@ -215,6 +215,7 @@ switch ($page) {
         break;
     case 'reception_register':
         $page_specific_stylesheets[] = 'assets/css/register_view.css';
+        $page_specific_scripts[] = 'assets/js/register_view.js';
         break;
 }
 ?>

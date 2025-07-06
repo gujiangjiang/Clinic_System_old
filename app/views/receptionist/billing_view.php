@@ -35,10 +35,6 @@ $overall_has_payable_items = false;
 $partials_path = __DIR__ . '/partials/';
 ?>
 
-<!-- 引入拆分后的CSS和JS文件 -->
-<link rel="stylesheet" href="../assets/css/billing_view.css">
-<script src="../assets/js/billing_view.js" defer></script>
-
 <div class="reception-content billing-container">
     <h2><?php echo htmlspecialchars($page_title ?? '患者缴费与退费'); ?></h2>
 

@@ -36,10 +36,6 @@ $app_base_url_for_js = defined('APP_BASE_URL') ? APP_BASE_URL : '/';
 $partials_path = __DIR__ . '/partials/';
 ?>
 
-<!-- 引入拆分后的CSS和JS文件 -->
-<link rel="stylesheet" href="../assets/css/register_view.css">
-<script src="../assets/js/register_view.js" defer></script>
-
 <div class="reception-content" 
     data-departments='<?php echo htmlspecialchars(json_encode($js_departments_data), ENT_QUOTES, 'UTF-8'); ?>'
     data-fee-categories='<?php echo htmlspecialchars(json_encode($fee_categories ?? []), ENT_QUOTES, 'UTF-8'); ?>'

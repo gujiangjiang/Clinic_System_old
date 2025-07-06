@@ -95,5 +95,3 @@ $placeholder_copyright = empty($current_copyright_text) ? $default_copyright_pla
         </div>
     </form>
 </div>
-
-<script src="<?php echo APP_BASE_URL; ?>assets/js/system_settings.js"></script>
