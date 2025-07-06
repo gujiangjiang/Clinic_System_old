@@ -1,5 +1,6 @@
 // 文件路径: public/assets/js/billing_view.js
 // 描述: 收费退费页面的JS交互 (包含付费与退费的完整功能)
+// 版本: 优化版 - 使用事件委托处理退费按钮
 
 document.addEventListener('DOMContentLoaded', function() {
     const billingForm = document.getElementById('billingForm');
@@ -76,15 +77,45 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    // 为表单内的变化（如勾选/取消勾选）绑定事件监听
     if (billingForm) {
+        // --- 核心修改：使用事件委托来处理所有点击事件 ---
+        billingForm.addEventListener('click', function(event) {
+            const target = event.target;
+
+            // --- 优化后的退费按钮逻辑 ---
+            if (target.matches('.refund-button')) {
+                event.preventDefault();
+                event.stopPropagation(); // 保持停止冒泡以防万一
+
+                const formId = target.dataset.formId;
+                const refundForm = document.getElementById(formId);
+
+                if (!refundForm) {
+                    alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
+                    return;
+                }
+
+                const tr = target.closest('tr');
+                const itemNameElement = tr ? tr.querySelector('td:nth-child(2)') : null;
+                const itemName = itemNameElement ? itemNameElement.textContent.trim() : '该项目';
+                const confirmMessage = `确定要为【${itemName}】申请退费吗？此操作可能不可逆。`;
+
+                if (confirm(confirmMessage)) {
+                    refundForm.submit();
+                }
+            }
+        });
+
+        // 勾选框的 change 事件仍然可以单独处理，因为它不影响退费按钮
         billingForm.addEventListener('change', event => {
             const target = event.target;
             // 监昕普通复选框和全选框
             if (target.matches('.bill-item-checkbox, .select-all-in-group')) {
                 if (target.matches('.select-all-in-group')) {
                     const group = target.closest('.appointment-item-group');
-                    group.querySelectorAll('.bill-item-checkbox').forEach(cb => cb.checked = target.checked);
+                    if (group) {
+                       group.querySelectorAll('.bill-item-checkbox').forEach(cb => cb.checked = target.checked);
+                    }
                 }
                 updateTotalAndFooter();
             }
@@ -104,32 +135,16 @@ document.addEventListener('DOMContentLoaded', function() {
             const confirmMessage = `确定要为患者【${patientName}】进行缴费吗？\n选中项目总金额为：${totalAmount} 元。`;
             
             if (window.confirm(confirmMessage)) {
-                billingForm.submit();
+                // 确保 billingForm 变量在此处可用
+                const formToSubmit = document.getElementById('billingForm');
+                if(formToSubmit) {
+                    formToSubmit.submit();
+                } else {
+                    alert('无法找到主账单表单，提交失败。');
+                }
             }
         });
     }
-
-    // --- 退费按钮逻辑 (已恢复) ---
-    const refundButtons = document.querySelectorAll('.refund-button');
-    refundButtons.forEach((button) => {
-        button.addEventListener('click', function(event) {
-            event.preventDefault();
-            event.stopPropagation();
-            const formId = this.dataset.formId;
-            const refundForm = document.getElementById(formId);
-            if (!refundForm) {
-                alert('退费操作时发生内部错误 (RF01)，请联系管理员。');
-                return;
-            }
-            const tr = this.closest('tr');
-            const itemNameElement = tr.querySelector('td:nth-child(2)');
-            const itemName = itemNameElement ? itemNameElement.textContent.trim() : '该项目';
-            const confirmMessage = `确定要为【${itemName}】申请退费吗？此操作可能不可逆。`;
-            if (confirm(confirmMessage)) {
-                refundForm.submit();
-            }
-        });
-    });
 
     // 初始化页面加载时的状态
     updateTotalAndFooter();
