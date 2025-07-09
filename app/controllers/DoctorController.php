@@ -264,7 +264,18 @@ function doctor_consultation_page(PDO $pdo): void {
         set_error_message("系统错误：无法加载就诊详情。"); header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
     }
     if (!$appointment_details) { 
-        set_error_message("无法找到指定的就诊记录 (ID: {$appointment_id})。"); header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
+        set_error_message("无法找到指定的就诊记录 (ID: {$appointment_id})。"); 
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); exit; 
+    }
+    
+    // [关键修复] 当患者不属于当前科室时，加载跳转页面而不是直接报错
+    if ($appointment_details['department_id'] != $current_working_department_id) {
+        $redirect_message = "该患者已转科或不属于您当前的工作科室。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_patient_list';
+        $message_type = 'error';
+        // 加载通用跳转视图并退出，避免后续代码执行和 "headers already sent" 错误
+        require_once __DIR__ . '/../views/layouts/redirect_with_message_view.php';
+        return; // 使用 return 替代 exit，更优雅
     }
     if (!isset($appointment_details['patient_id']) || !isset($appointment_details['patient_name'])) { 
         set_error_message("无法获取完整的患者信息 (预约ID: {$appointment_id})。"); 
