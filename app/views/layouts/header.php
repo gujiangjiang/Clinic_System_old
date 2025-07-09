@@ -82,41 +82,45 @@
                 <ul>
                     <?php // 根据用户角色动态生成导航菜单 ?>
                     <?php if (user_has_role('admin')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_dashboard" class="<?php echo ($page === 'admin_dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_dashboard" class="<?php echo ($page === 'admin_dashboard'  || $page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
+                    <?php else: ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
+                    <?php endif; ?>
+                    <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users' || $page === 'admin_change_admin_password') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_items_dashboard" class="<?php echo (strpos($page, 'admin_item') !== false || strpos($page, 'admin_lab_test') !== false || strpos($page, 'admin_imaging_exam') !== false || strpos($page, 'admin_drug') !== false || strpos($page, 'admin_disposal') !== false || $page === 'admin_items_dashboard') ? 'active' : ''; ?>">项目与药品</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_system_settings" class="<?php echo ($page === 'admin_system_settings') ? 'active' : ''; ?>">系统设置</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('receptionist')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard' || $page === 'reception_dashboard') ? 'active' : ''; ?>">工作台</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_register" class="<?php echo ($page === 'reception_register') ? 'active' : ''; ?>">患者挂号</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_appointments" class="<?php echo ($page === 'reception_appointments') ? 'active' : ''; ?>">挂号管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('doctor')): ?>
                         <?php
-                        // 根据医生是否已选择科室，动态决定链接目标
+                        // [关键修复] 根据医生是否已选择科室，动态决定链接目标
                         $workbench_link = isset($_SESSION['current_doctor_department_id'])
                             ? APP_BASE_URL . 'index.php?page=doctor_patient_list'
                             : APP_BASE_URL . 'index.php?page=doctor_dashboard';
 
                         // 高亮逻辑：只要是医生工作流程中的页面，就高亮“我的工作台”
-                        $is_doctor_page_active = (strpos($page, 'doctor_') === 0 || $page === 'dashboard');
+                        $is_doctor_page_active = (strpos($page, 'doctor_') === 0);
                         ?>
                         <li><a href="<?php echo $workbench_link; ?>" class="<?php echo $is_doctor_page_active ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('lab_technician')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo (strpos($page, 'lab_technician_') === 0 || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation" class="<?php echo (strpos($page, 'lab_technician_') === 0) ? 'active' : ''; ?>">检验工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('radiology_technician')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo (strpos($page, 'imaging_technician_') === 0 || $page === 'dashboard') ? 'active' : ''; ?>">影像工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_workstation" class="<?php echo (strpos($page, 'imaging_technician_') === 0) ? 'active' : ''; ?>">影像工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('pharmacist')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo (strpos($page, 'pharmacist_') === 0 || $page === 'dashboard') ? 'active' : ''; ?>">药房工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_workstation" class="<?php echo (strpos($page, 'pharmacist_') === 0) ? 'active' : ''; ?>">药房工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('nurse')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard' || strpos($page, 'nurse_') === 0) ? 'active' : ''; ?>">护士工作站</a></li>
+                        <?php // [关键修复] 为护士提供两个链接 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_workstation" class="<?php echo (strpos($page, 'nurse_') === 0) ? 'active' : ''; ?>">护士工作站</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
