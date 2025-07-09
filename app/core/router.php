@@ -24,7 +24,6 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
     // 使用 'case' 语句来匹配不同的页面请求
     switch ($page) {
         // --- 管理员 (Admin) 路由 ---
-        // [关键修复] 为管理员仪表盘创建专属路由
         case 'admin_dashboard':
             if (user_has_role('admin')) {
                 admin_dashboard($pdo);
@@ -40,8 +39,9 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     admin_dashboard($pdo);
                     break;
                 case 'receptionist':
-                    // [关键修复] 将此处从 reception_register_form 改为 receptionist_dashboard
-                    receptionist_dashboard($pdo);
+                    // [关键修复] 实例化 ReceptionController 并调用其 dashboard 方法
+                    $receptionController = new ReceptionController($pdo);
+                    $receptionController->dashboard();
                     break;
                 case 'doctor':
                     doctor_dashboard_or_select_department($pdo);
@@ -59,7 +59,6 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     nurse_dashboard($pdo);
                     break;
                 default:
-                    // 如果没有匹配的角色，可以显示一个通用页面或错误
                     echo "<p>欢迎来到系统。您的角色尚无默认主页。</p>";
                     break;
             }
@@ -142,11 +141,13 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
         case 'reception_appointments':
         case 'reception_billing':
             if (user_has_role('receptionist')) {
-                 switch($page) {
-                    case 'reception_register': reception_register_form($pdo); break;
-                    case 'reception_appointments': reception_appointment_list($pdo); break;
-                    case 'reception_billing': reception_billing_form($pdo); break;
-                 }
+                // [关键修复] 实例化 ReceptionController 并调用相应方法
+                $receptionController = new ReceptionController($pdo);
+                switch($page) {
+                   case 'reception_register': $receptionController->reception_register_form(); break;
+                   case 'reception_appointments': $receptionController->reception_appointment_list(); break;
+                   case 'reception_billing': $receptionController->reception_billing_form(); break;
+                }
             } else {
                 set_error_message("您没有权限访问此页面。");
                 header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
@@ -201,7 +202,7 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             break;
 
         // --- 护士 (Nurse) 路由 ---
-        case 'nurse_workstation': // [新增] 护士工作站的路由
+        case 'nurse_workstation':
         case 'nurse_patient_record':
             if (user_has_role('nurse')) {
                 if ($page === 'nurse_workstation') {
@@ -226,4 +227,3 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             break;
     }
 }
-?>

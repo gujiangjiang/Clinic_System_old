@@ -26,6 +26,23 @@ function handle_action_request(string $page, PDO $pdo): void
         exit;
     }
 
+    // [关键修复] 检查是否为挂号收费员的动作
+    if (strpos($page, 'reception_') === 0) {
+        if (user_has_role('receptionist')) {
+            $receptionController = new ReceptionController($pdo);
+            // 将 'page' 参数中的 '_action' 后缀去掉，以匹配方法名
+            $methodName = str_replace('_action', '', $page);
+            if (method_exists($receptionController, $methodName)) {
+                $receptionController->$methodName();
+                exit;
+            }
+        } else {
+            set_error_message("您没有权限执行此操作。");
+            header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+            exit;
+        }
+    }
+
     // 根据动作名称分发请求
     switch ($page) {
         // 管理员动作
@@ -59,24 +76,6 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
         case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
 
-        // 前台动作
-        case 'reception_search_patient_action': reception_search_patient($pdo); break;
-        case 'reception_process_registration_action': reception_process_registration($pdo); break;
-        case 'reception_confirm_payment_action': reception_confirm_payment($pdo); break;
-        case 'reception_cancel_appointment_action': reception_cancel_appointment_action($pdo); break;
-        case 'reception_process_refund_action': reception_process_refund_action($pdo); break;
-        case 'reception_process_bill_payment_action': reception_process_bill_payment_action($pdo); break;
-        case 'reception_process_item_refund_action': reception_process_item_refund_action($pdo); break;
-        case 'reception_ajax_process_registration_action': reception_ajax_process_registration($pdo); break;
-        case 'reception_ajax_confirm_payment_action': reception_ajax_confirm_payment($pdo); break;
-        case 'reception_ajax_cancel_appointment_action': reception_ajax_cancel_appointment($pdo); break;
-        case 'reception_ajax_process_refund_action': reception_ajax_process_refund($pdo); break;
-
-        // [新增] 用于AJAX批量缴费的动作
-        case 'reception_ajax_process_bill_payment_action': reception_ajax_process_bill_payment($pdo); break;
-        // [新增] 用于AJAX单个项目退费的动作
-        case 'reception_ajax_process_item_refund_action': reception_ajax_process_item_refund($pdo); break;
-
         // 医生动作
         case 'doctor_set_working_department_action': doctor_set_working_department($pdo); break;
         case 'doctor_save_medical_record_action': doctor_save_medical_record_action($pdo); break;
@@ -89,7 +88,6 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'doctor_delete_prescription_action': doctor_delete_prescription_action($pdo); break;
         case 'doctor_order_disposal_item_action': doctor_order_disposal_item_action($pdo); break;
         case 'doctor_delete_ordered_disposal_action': doctor_delete_ordered_disposal_action($pdo); break;
-        // [关键修复] 将切换科室的请求也视为一个动作
         case 'doctor_switch_department': doctor_switch_department($pdo); break;
 
         // 其他角色动作
@@ -107,4 +105,3 @@ function handle_action_request(string $page, PDO $pdo): void
             break;
     }
 }
-?>

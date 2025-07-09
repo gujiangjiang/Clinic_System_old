@@ -78,9 +78,13 @@ if (in_array($page, $api_routes)) {
         case 'reception_ajax_search_appointments':
         case 'reception_ajax_search_billing_info': // 新增
             if (user_has_role('receptionist')) {
-                // 动态调用函数，函数名与page参数匹配
-                if (function_exists($page)) {
-                    call_user_func($page, $pdo);
+                // [关键修复] 实例化 ReceptionController 并调用其方法
+                $receptionController = new ReceptionController($pdo);
+                if (method_exists($receptionController, $page)) {
+                    $receptionController->$page();
+                } else {
+                    http_response_code(404);
+                    echo json_encode(['error' => 'API endpoint not found.']);
                 }
             } else {
                 header('Content-Type: application/json; charset=utf-8');
