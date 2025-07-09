@@ -6,17 +6,12 @@
  */
 
 // --- 1. 核心依赖加载 ---
-// 加载应用基础配置 (如数据库连接信息, APP_BASE_URL) 并启动会话
 require_once __DIR__ . '/../config/app.php';
-
-// 加载所有助手函数
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/helpers/datetime_helper.php';
 require_once __DIR__ . '/../app/helpers/message_helper.php';
 require_once __DIR__ . '/../app/helpers/status_helper.php';
-
-// 加载所有模块的控制器文件
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
@@ -27,23 +22,16 @@ require_once __DIR__ . '/../app/controllers/LabTechnicianController.php';
 require_once __DIR__ . '/../app/controllers/ImagingTechnicianController.php';
 require_once __DIR__ . '/../app/controllers/PharmacistController.php';
 require_once __DIR__ . '/../app/controllers/NurseController.php';
-
-// [关键修改] 加载核心路由器和动作处理器
 require_once __DIR__ . '/../app/core/router.php';
 require_once __DIR__ . '/../app/core/action_handler.php';
 
-
 // --- 2. 初始化与预处理 ---
 $pdo = get_pdo_connection();
-if (!$pdo) {
-    die("数据库连接失败。");
-}
+if (!$pdo) { die("数据库连接失败。"); }
 
-// 检查系统安装状态和用户登录状态
 try {
     if (!function_exists('getSystemSettings')) require_once __DIR__ . '/../app/models/Setting.php';
     $site_settings = getSystemSettings($pdo);
-
     if (!$site_settings || (int)$site_settings['initial_setup_complete'] === 0) {
         if (basename($_SERVER['PHP_SELF']) !== 'setup_admin.php') {
             header('Location: ' . APP_BASE_URL . 'setup_admin.php');
@@ -68,32 +56,68 @@ try {
 
 $page = $_GET['page'] ?? 'dashboard';
 
+// --- API / AJAX 请求处理专区 ---
+$api_routes = [
+    'reception_ajax_search_patient',
+    'search_icd_codes_action'
+    // 注意：以 _action 结尾的请求不在此处处理
+];
+
+if (in_array($page, $api_routes)) {
+    if (!is_logged_in()) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(401);
+        echo json_encode(['error' => '用户未登录或会话已过期']);
+        exit;
+    }
+
+    switch ($page) {
+        case 'reception_ajax_search_patient':
+            if (user_has_role('receptionist')) {
+                reception_ajax_search_patient($pdo);
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode(['error' => '权限不足']);
+            }
+            break;
+        
+        case 'search_icd_codes_action':
+            if (user_has_role('doctor') || user_has_role('admin')) {
+                search_icd_codes_action();
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode(['error' => '权限不足']);
+            }
+            break;
+    }
+    exit;
+}
+
+
 // --- 3. 动作请求处理 (Action Handling) ---
-// [关键修改] 将动作处理逻辑委托给 action_handler.php
+// [关键修改] 将所有以 _action 结尾的请求都交给 action_handler.php
 if (strpos($page, '_action') !== false) {
     handle_action_request($page, $pdo);
     exit;
 }
 
 // --- 4. 页面渲染流程 ---
-// 对于需要渲染完整页面的请求
-
 // 打印请求的特殊处理
 if ($page === 'doctor_print_medical_record') {
-    if (!is_logged_in() || !user_has_role('doctor')) {
-        die('权限不足。');
-    }
+    if (!is_logged_in() || !user_has_role('doctor')) { die('权限不足。'); }
     doctor_print_medical_record_page($pdo);
     exit;
 }
 
-// 登录和设置页面是特例，它们有自己的完整HTML，不需要通用布局
+// 登录和设置页面是特例
 if ($page === 'login' || $page === 'setup_admin') {
     header('Location: ' . APP_BASE_URL . ($page === 'login' ? 'login.php' : 'setup_admin.php'));
     exit;
 }
 
-// 除上述特例外，所有页面都需要登录
+// 所有常规页面都需要登录
 require_login();
 
 // 准备视图所需的数据
@@ -127,11 +151,6 @@ switch ($page) {
 }
 
 // --- 渲染 ---
-// 1. 引入通用头部
 require_once __DIR__ . '/../app/views/layouts/header.php';
-
-// 2. 调用路由器来处理请求并输出核心内容
 route_request($page, $pdo, $user_role);
-
-// 3. 引入通用尾部
 require_once __DIR__ . '/../app/views/layouts/footer.php';

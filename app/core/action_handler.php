@@ -1,6 +1,6 @@
 <?php
 /**
- * 文件路径: app/core/action_handler.php (新建)
+ * 文件路径: app/core/action_handler.php (已更新)
  * 描述: 应用程序的核心动作处理器。
  * 根据URL中的 'page' 参数，将所有以 '_action' 结尾的请求分发到对应的控制器函数。
  */
@@ -67,6 +67,10 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'reception_process_refund_action': reception_process_refund_action($pdo); break;
         case 'reception_process_bill_payment_action': reception_process_bill_payment_action($pdo); break;
         case 'reception_process_item_refund_action': reception_process_item_refund_action($pdo); break;
+        case 'reception_ajax_process_registration_action': reception_ajax_process_registration($pdo); break;
+        
+        // [新增] 用于AJAX确认缴费的动作
+        case 'reception_ajax_confirm_payment_action': reception_ajax_confirm_payment($pdo); break;
 
         // 医生动作
         case 'doctor_set_working_department_action': doctor_set_working_department($pdo); break;
@@ -91,7 +95,6 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'nurse_execute_disposal_action': nurse_execute_disposal_action($pdo); break;
 
         default:
-            // 如果动作未定义，记录错误并重定向
             error_log("未定义的动作请求: " . htmlspecialchars($page));
             header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
             break;

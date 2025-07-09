@@ -2,33 +2,63 @@
 // 文件路径: app/controllers/partials/_reception_payment.php
 // 描述: 包含挂号缴费确认和项目批量缴费的功能。
 
-// 修复: 明确包含 message_helper.php 以确保 set_success_message 等函数可用。
 require_once __DIR__ . '/../../helpers/message_helper.php';
 
 /**
- * 确认患者的初始挂号费已缴费。
+ * [旧方法] 确认患者的初始挂号费已缴费 (页面刷新方式)。
  * @param PDO $pdo PDO数据库连接对象。
  */
 function reception_confirm_payment(PDO $pdo): void {
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['appointment_id_for_payment'])) {
         $appointment_id = (int)$_POST['appointment_id_for_payment'];
         
-        $appointment_details = null;
-        if (function_exists('getAppointmentDetailsByIdWithPatient')) {
-             $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
-        }
+        $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
         $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
 
-        if (function_exists('confirmAppointmentPayment') && confirmAppointmentPayment($pdo, $appointment_id)) {
-            set_success_message("门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。"); // <-- 修复
+        if (confirmAppointmentPayment($pdo, $appointment_id)) {
+            set_success_message("门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。");
             $_SESSION['auto_print_receipt_id'] = $appointment_id;
         } else {
-            set_error_message("确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。"); // <-- 修复
+            set_error_message("确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。");
         }
     }
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
     exit;
 }
+
+/**
+ * [新方法] 处理AJAX的挂号费缴费确认请求。
+ * @param PDO $pdo PDO数据库连接对象。
+ */
+function reception_ajax_confirm_payment(PDO $pdo): void {
+    header('Content-Type: application/json; charset=utf-8');
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !isset($_POST['appointment_id_for_payment'])) {
+        echo json_encode(['success' => false, 'message' => '无效的请求。']);
+        exit;
+    }
+
+    $appointment_id = (int)$_POST['appointment_id_for_payment'];
+    
+    $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
+    $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
+
+    if (confirmAppointmentPayment($pdo, $appointment_id)) {
+        // 成功后，需要返回一个可以打印的ID
+        echo json_encode([
+            'success' => true, 
+            'message' => "门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。",
+            'auto_print_receipt_id' => $appointment_id
+        ]);
+    } else {
+        echo json_encode([
+            'success' => false, 
+            'message' => "确认门诊号 " . $display_identifier . " 的缴费失败。可能已缴费或预约不存在。"
+        ]);
+    }
+    exit;
+}
+
 
 /**
  * 处理收费确认 (针对选中的项目)。
@@ -113,4 +143,3 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
     exit;
 }
-

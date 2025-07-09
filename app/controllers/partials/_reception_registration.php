@@ -49,10 +49,11 @@ function reception_register_form(PDO $pdo): void {
 }
 
 /**
- * 处理通过身份证号查询患者信息的请求 (用于挂号登记时自动填充)。
+ * [旧方法] 处理通过页面刷新方式查询患者信息的请求。
+ * 此方法将被新的AJAX方法取代，但暂时保留以供参考。
  * @param PDO $pdo PDO数据库连接对象。
  */
-function reception_search_patient(PDO $pdo): void {
+function reception_search_patient_action(PDO $pdo): void {
     // 仅处理POST请求，并检查是否提交了身份证号搜索字段
     if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['id_card_number_search'])) {
         $id_card_number = trim($_POST['id_card_number_search']); // 获取并清理身份证号
@@ -64,19 +65,15 @@ function reception_search_patient(PDO $pdo): void {
         unset($_SESSION['form_input_data']); 
 
         if (empty($id_card_number)) {
-            // 修复: 使用新的消息助手
             set_error_message('请输入身份证号码进行查询。');
         } elseif (function_exists('isValidChineseIdCard') && !isValidChineseIdCard($id_card_number)) {
-            // 修复: 使用新的消息助手
             set_error_message('输入的身份证号码格式或校验位不正确。');
         } else {
             $patient = getPatientByIdCard($pdo, $id_card_number);
             if ($patient) {
                 $_SESSION['searched_patient_data'] = $patient; 
-                // 修复: 使用新的消息助手 (提示类消息)
                 set_info_message('已找到患者信息，请核对并继续挂号。');
             } else {
-                // 修复: 使用新的消息助手 (提示类消息)
                 set_info_message('未找到该身份证对应的患者信息，请为新患者登记。');
                 $_SESSION['id_card_to_autofill_on_new'] = $id_card_number; 
             }
@@ -84,5 +81,52 @@ function reception_search_patient(PDO $pdo): void {
     }
     // 操作完成后重定向回挂号登记页面
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_register');
+    exit;
+}
+
+/**
+ * [新方法] 处理通过AJAX查询患者信息的请求。
+ * 此函数不进行页面跳转，而是直接返回JSON格式的数据。
+ * @param PDO $pdo PDO数据库连接对象。
+ */
+function reception_ajax_search_patient(PDO $pdo): void {
+    // 设置响应头为JSON
+    header('Content-Type: application/json; charset=utf-8');
+
+    $id_card_number = trim($_GET['id_card_number'] ?? '');
+    $response = [
+        'status' => 'error',
+        'message' => '',
+        'data' => null
+    ];
+
+    if (empty($id_card_number)) {
+        $response['message'] = '请输入身份证号码进行查询。';
+        echo json_encode($response);
+        exit;
+    }
+
+    if (function_exists('isValidChineseIdCard') && !isValidChineseIdCard($id_card_number)) {
+        $response['message'] = '输入的身份证号码格式或校验位不正确。';
+        echo json_encode($response);
+        exit;
+    }
+
+    try {
+        $patient = getPatientByIdCard($pdo, $id_card_number);
+        if ($patient) {
+            $response['status'] = 'found';
+            $response['message'] = '已找到患者信息，请核对。';
+            $response['data'] = $patient;
+        } else {
+            $response['status'] = 'not_found';
+            $response['message'] = '未找到该身份证对应的患者信息，请为新患者登记。';
+        }
+    } catch (PDOException $e) {
+        error_log("AJAX查询患者失败: " . $e->getMessage());
+        $response['message'] = '数据库查询时发生错误，请稍后重试。';
+    }
+
+    echo json_encode($response);
     exit;
 }
