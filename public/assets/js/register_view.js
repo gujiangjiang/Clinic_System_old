@@ -1,5 +1,5 @@
 /**
- * 文件路径: public/assets/js/register_view.js (已更新为AJAX版本)
+ * 文件路径: public/assets/js/register_view.js (已更新)
  * 描述: 挂号页面的专属交互脚本，包括身份证校验、科室联动和患者信息AJAX查询。
  */
 document.addEventListener('DOMContentLoaded', function() {
@@ -45,10 +45,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     async function performPatientSearch() {
         const idCardValue = searchInput.value.trim();
-        if (idCardValue === '') { displaySearchMessage('请输入身份证号码进行查询。', 'error'); return; }
-        if (!isValidChineseIdCard(idCardValue)) { displaySearchMessage('输入的身份证号码格式或校验位不正确。', 'error'); return; }
+        // [关键修复] 使用 showToast 替代 displaySearchMessage
+        if (idCardValue === '') {
+            showToast('请输入身份证号码进行查询。', 'info');
+            return;
+        }
+        if (!isValidChineseIdCard(idCardValue)) {
+            showToast('输入的身份证号码格式或校验位不正确。', 'error');
+            return;
+        }
 
-        displaySearchMessage('正在查询，请稍候...', 'info');
         searchButton.disabled = true;
         searchButton.textContent = '查询中...';
 
@@ -57,7 +63,9 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!response.ok) throw new Error(`服务器响应错误: ${response.statusText}`);
             const result = await response.json();
             
-            displaySearchMessage(result.message, result.status === 'error' ? 'error' : 'info');
+            // [关键修复] 使用 showToast 替代 displaySearchMessage
+            showToast(result.message, result.status === 'error' ? 'error' : 'info');
+
             if (result.status === 'found' && result.data) {
                 fillPatientForm(result.data);
             } else {
@@ -65,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         } catch (error) {
             console.error('查询患者时发生错误:', error);
-            displaySearchMessage('查询失败，请检查网络或联系管理员。', 'error');
+            showToast('查询失败，请检查网络或联系管理员。', 'error');
         } finally {
             searchButton.disabled = false;
             searchButton.textContent = '查询患者';
@@ -98,14 +106,10 @@ document.addEventListener('DOMContentLoaded', function() {
             const result = await response.json();
 
             if (result.success) {
-                // [诊断日志] 在控制台打印收到的数据和即将操作的容器
-                console.log("挂号成功，准备渲染缴费模块。收到的数据:", result.data);
-                console.log("将要渲染到的容器元素:", paymentConfirmationContainer);
-
                 showToast(result.message, 'success');
                 resetPatientForm();
                 searchInput.value = '';
-                displaySearchMessage('', 'info');
+                if(messageContainer) messageContainer.innerHTML = ''; // 清空查询消息
                 renderPaymentConfirmation(result.data);
             } else {
                 showToast(result.message, 'error');
@@ -146,16 +150,14 @@ document.addEventListener('DOMContentLoaded', function() {
         handleIdCardChange(idCardToKeep);
     }
     
+    // [关键修改] 此函数不再被使用，但保留以防万一
     function displaySearchMessage(message, type) {
         if (!messageContainer) return;
         messageContainer.innerHTML = message ? `<div class="message ${type}-message">${message}</div>` : '';
     }
 
     function renderPaymentConfirmation(apptData) {
-        // [诊断日志] 确认函数被调用，并检查传入的参数
-        console.log("renderPaymentConfirmation 被调用。容器元素:", paymentConfirmationContainer, "预约数据:", apptData);
         if (!paymentConfirmationContainer || !apptData) {
-            console.error("无法渲染缴费模块：容器或数据为空。");
             return;
         }
         const fee = parseFloat(apptData.registration_fee || 0).toFixed(2);
