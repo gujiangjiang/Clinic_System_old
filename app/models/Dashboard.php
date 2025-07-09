@@ -196,27 +196,61 @@ class DashboardModel
     }
 
     /**
-     * [关键修改] 获取护士工作台的统计数据。
+     * [关键修改] 获取护士工作台的详细统计数据。
      * @return array
      */
     public function getNurseDashboardStats(): array
     {
         $stats = [
-            'pending_disposals' => 0,
-            'completed_today' => 0 // 新增：今日已完成
+            'pending_patients' => 0,
+            'completed_patients' => 0,
+            'total_revenue' => 0
         ];
+        $today_date = date('Y-m-d');
         try {
-            // 待执行
-            $stats['pending_disposals'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_disposal_items WHERE status = 'awaiting_execution'")->fetchColumn();
+            $stmt_pending = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) FROM ordered_disposal_items WHERE status = 'awaiting_execution'");
+            $stmt_pending->execute();
+            $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
             
-            // 今日已执行
-            $today_date = date('Y-m-d');
-            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM ordered_disposal_items WHERE status = 'completed' AND DATE(executed_at) = ?");
-            $stmt->execute([$today_date]);
-            $stats['completed_today'] = (int)$stmt->fetchColumn();
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order * quantity) as revenue FROM ordered_disposal_items WHERE status = 'completed' AND DATE(executed_at) = ?");
+            $stmt_completed->execute([$today_date]);
+            $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
+            $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
+            $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
 
         } catch (PDOException $e) {
             error_log("获取护士仪表盘统计失败: " . $e->getMessage());
+        }
+        return $stats;
+    }
+
+    /**
+     * [关键修改] 获取医技科室的通用统计数据。
+     * @param string $table 表名 (e.g., 'ordered_lab_tests')
+     * @param string $pending_status 待处理状态 (e.g., 'awaiting_sample')
+     * @param string $completed_timestamp_col 完成时间字段 (e.g., 'completed_at')
+     * @return array
+     */
+    private function getTechDeptStats(string $table, string $pending_status, string $completed_timestamp_col): array
+    {
+        $stats = [
+            'pending_patients' => 0,
+            'completed_patients' => 0,
+            'total_revenue' => 0
+        ];
+        $today_date = date('Y-m-d');
+        try {
+            $stmt_pending = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) FROM {$table} WHERE status = ?");
+            $stmt_pending->execute([$pending_status]);
+            $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
+
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order) as revenue FROM {$table} WHERE status = 'completed' AND DATE({$completed_timestamp_col}) = ?");
+            $stmt_completed->execute([$today_date]);
+            $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
+            $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
+            $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
+        } catch (PDOException $e) {
+            error_log("获取医技科室 {$table} 统计失败: " . $e->getMessage());
         }
         return $stats;
     }
@@ -227,14 +261,7 @@ class DashboardModel
      */
     public function getLabTechDashboardStats(): array
     {
-        $stats = ['awaiting_sample' => 0, 'processing' => 0];
-        try {
-            $stats['awaiting_sample'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_lab_tests WHERE status = 'awaiting_sample'")->fetchColumn();
-            $stats['processing'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_lab_tests WHERE status = 'sampled' OR status = 'processing'")->fetchColumn();
-        } catch (PDOException $e) {
-            error_log("获取检验科仪表盘统计失败: " . $e->getMessage());
-        }
-        return $stats;
+        return $this->getTechDeptStats('ordered_lab_tests', 'awaiting_sample', 'completed_at');
     }
 
     /**
@@ -243,14 +270,7 @@ class DashboardModel
      */
     public function getImagingTechDashboardStats(): array
     {
-        $stats = ['awaiting_exam' => 0, 'processing' => 0];
-        try {
-            $stats['awaiting_exam'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_imaging_exams WHERE status = 'awaiting_exam'")->fetchColumn();
-            $stats['processing'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_imaging_exams WHERE status = 'processing'")->fetchColumn();
-        } catch (PDOException $e) {
-            error_log("获取影像科仪表盘统计失败: " . $e->getMessage());
-        }
-        return $stats;
+        return $this->getTechDeptStats('ordered_imaging_exams', 'awaiting_exam', 'completed_at');
     }
 
     /**
@@ -259,9 +279,22 @@ class DashboardModel
      */
     public function getPharmacistDashboardStats(): array
     {
-        $stats = ['pending_dispense' => 0];
+        $stats = [
+            'pending_patients' => 0,
+            'completed_patients' => 0,
+            'total_revenue' => 0
+        ];
+        $today_date = date('Y-m-d');
         try {
-            $stats['pending_dispense'] = (int)$this->pdo->query("SELECT COUNT(*) FROM prescriptions WHERE status = 'pending_pharmacy' AND payment_status = 'paid'")->fetchColumn();
+            $stmt_pending = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) FROM prescriptions WHERE status = 'pending_pharmacy' AND payment_status = 'paid'");
+            $stmt_pending->execute();
+            $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
+
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(total_price) as revenue FROM prescriptions WHERE status = 'dispensed' AND DATE(dispensed_at) = ?");
+            $stmt_completed->execute([$today_date]);
+            $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
+            $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
+            $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
         } catch (PDOException $e) {
             error_log("获取药房仪表盘统计失败: " . $e->getMessage());
         }

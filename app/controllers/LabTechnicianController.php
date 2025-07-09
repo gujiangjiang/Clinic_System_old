@@ -27,20 +27,24 @@ function lab_technician_dashboard(PDO $pdo): void {
 
     $dashboard_cards = [
         [
-            'title' => '等待采样项目数',
-            'main_number' => $lab_stats['awaiting_sample'] ?? 0,
+            'title' => '待检验人次',
+            'main_number' => $lab_stats['pending_patients'] ?? 0,
             'sub_stats' => []
         ],
         [
-            'title' => '检验中项目数',
-            'main_number' => $lab_stats['processing'] ?? 0,
+            'title' => '今日已检验人次',
+            'main_number' => $lab_stats['completed_patients'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日检验费用合计 (元)',
+            'main_number' => number_format($lab_stats['total_revenue'] ?? 0, 2),
             'sub_stats' => []
         ]
     ];
     
     require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
 }
-
 /**
  * [重命名] 显示检验科工作台/待处理检验申请列表。
  * @param PDO $pdo PDO数据库连接对象

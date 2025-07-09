@@ -27,13 +27,18 @@ function imaging_technician_dashboard(PDO $pdo): void {
 
     $dashboard_cards = [
         [
-            'title' => '等待检查项目数',
-            'main_number' => $imaging_stats['awaiting_exam'] ?? 0,
+            'title' => '待检查人次',
+            'main_number' => $imaging_stats['pending_patients'] ?? 0,
             'sub_stats' => []
         ],
         [
-            'title' => '检查中项目数',
-            'main_number' => $imaging_stats['processing'] ?? 0,
+            'title' => '今日已检查人次',
+            'main_number' => $imaging_stats['completed_patients'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日检查费用合计 (元)',
+            'main_number' => number_format($imaging_stats['total_revenue'] ?? 0, 2),
             'sub_stats' => []
         ]
     ];

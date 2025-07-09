@@ -28,8 +28,18 @@ function pharmacist_dashboard(PDO $pdo): void {
 
     $dashboard_cards = [
         [
-            'title' => '待发药处方数',
-            'main_number' => $pharma_stats['pending_dispense'] ?? 0,
+            'title' => '待发药人次',
+            'main_number' => $pharma_stats['pending_patients'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日已发药人次',
+            'main_number' => $pharma_stats['completed_patients'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日发出药品总费用 (元)',
+            'main_number' => number_format($pharma_stats['total_revenue'] ?? 0, 2),
             'sub_stats' => []
         ]
     ];

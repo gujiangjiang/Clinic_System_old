@@ -28,16 +28,21 @@ function nurse_dashboard(PDO $pdo): void {
     $dashboardModel = new DashboardModel($pdo);
     $nurse_stats = $dashboardModel->getNurseDashboardStats();
 
-    // [关键修复] 添加“今日已执行”卡片
+    // [关键修复] 添加新的数据卡片
     $dashboard_cards = [
         [
-            'title' => '待执行处置项目',
-            'main_number' => $nurse_stats['pending_disposals'] ?? 0,
+            'title' => '待处置人次',
+            'main_number' => $nurse_stats['pending_patients'] ?? 0,
             'sub_stats' => []
         ],
         [
-            'title' => '今日已执行处置',
-            'main_number' => $nurse_stats['completed_today'] ?? 0,
+            'title' => '今日已处置人次',
+            'main_number' => $nurse_stats['completed_patients'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日处置费用合计 (元)',
+            'main_number' => number_format($nurse_stats['total_revenue'] ?? 0, 2),
             'sub_stats' => []
         ]
     ];
