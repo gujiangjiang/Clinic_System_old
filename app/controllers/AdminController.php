@@ -14,6 +14,8 @@ require_once __DIR__ . '/../models/Drug.php';
 require_once __DIR__ . '/../models/DisposalItem.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/database_helper.php'; 
+// [新增] 引入新的Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 // 全局加载选项数据，以便在多个函数中使用
 $all_options_data_file = __DIR__ . '/../../config/options_data.php';
@@ -33,7 +35,7 @@ if (file_exists($all_options_data_file)) {
 }
 
 /**
- * 显示管理员仪表盘。
+ * [关键修改] 显示全新的、数据驱动的管理员仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function admin_dashboard(PDO $pdo): void {
@@ -43,6 +45,21 @@ function admin_dashboard(PDO $pdo): void {
         exit;
     }
     $page_title = "管理员仪表盘";
+
+    // 1. 实例化 DashboardModel
+    $dashboardModel = new DashboardModel($pdo);
+
+    // 2. 获取所有仪表盘所需的数据
+    $today = date('Y-m-d');
+    $today_registration_stats = $dashboardModel->getRegistrationStats($today);
+    $today_revenue_stats = $dashboardModel->getRevenueStats($today);
+    $system_entity_counts = $dashboardModel->getSystemEntityCounts();
+    $weekly_trend_data = $dashboardModel->getWeeklyTrendData();
+
+    // 3. 将所有获取到的数据传递给视图
+    // PHP 8+ 可以使用 compact() 函数简化
+    // extract(compact('today_registration_stats', 'today_revenue_stats', 'system_entity_counts', 'weekly_trend_data'));
+    
     require_once __DIR__ . '/../views/admin/dashboard_view.php';
 }
 
