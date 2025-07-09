@@ -6,9 +6,11 @@ require_once __DIR__ . '/../models/Prescription.php';
 require_once __DIR__ . '/../models/Patient.php';     
 require_once __DIR__ . '/../models/User.php';       
 require_once __DIR__ . '/../helpers/auth_helper.php';
+// [新增] 引入Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
- * 显示药房工作台/处方列表 (根据状态筛选)。
+ * [新增] 显示药房仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function pharmacist_dashboard(PDO $pdo): void {
@@ -18,29 +20,45 @@ function pharmacist_dashboard(PDO $pdo): void {
         exit;
     }
 
+    $page_title = "药房仪表盘";
+    $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '药剂师') . "！";
+
+    $dashboardModel = new DashboardModel($pdo);
+    $pharma_stats = $dashboardModel->getPharmacistDashboardStats();
+
+    $dashboard_cards = [
+        [
+            'title' => '待发药处方数',
+            'main_number' => $pharma_stats['pending_dispense'] ?? 0,
+            'sub_stats' => []
+        ]
+    ];
+    
+    require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
+}
+
+/**
+ * [重命名] 显示药房工作台/处方列表 (根据状态筛选)。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function pharmacist_workstation(PDO $pdo): void {
+    if (!user_has_role('pharmacist')) {
+        set_error_message("您没有权限访问此页面。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+        exit;
+    }
+
     $page_title = "药房工作台";
     
-    // 获取状态筛选参数
-    // 'pending_dispense' -> payment_status = 'paid' AND status = 'pending_pharmacy'
-    // 'dispensed_today' -> status = 'dispensed' (可能需要日期筛选)
     $current_status_filter = $_GET['status_filter'] ?? 'pending_dispense'; 
-    
     $prescriptions_list = [];
 
-    if (function_exists('getPrescriptionsByStatusAndPayment')) {
-        if ($current_status_filter === 'pending_dispense') {
-            $page_title .= " - 待发药处方";
-            $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'pending_pharmacy', 'paid');
-        } elseif ($current_status_filter === 'dispensed_today') {
-            $page_title .= " - 今日已发药";
-            // 模型函数 getPrescriptionsByStatusAndPayment 需要能处理日期筛选，或者创建新函数
-            // 暂时只按状态获取所有已发药的
-            $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'dispensed', null); 
-            // TODO: 实际应用中，这里应该只获取当天的已发药记录
-        }
-    } else {
-        error_log("PharmacistController: CRITICAL - getPrescriptionsByStatusAndPayment 函数未找到。");
-        set_error_message("系统错误：无法加载处方列表。");
+    if ($current_status_filter === 'pending_dispense') {
+        $page_title .= " - 待发药处方";
+        $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'pending_pharmacy', 'paid');
+    } elseif ($current_status_filter === 'dispensed_today') {
+        $page_title .= " - 今日已发药";
+        $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'dispensed', null); 
     }
 
     require_once __DIR__ . '/../views/pharmacist/dashboard_view.php'; 

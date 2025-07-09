@@ -183,10 +183,10 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;
 
-        case 'pharmacist_dashboard':
+        case 'pharmacist_workstation':
         case 'pharmacist_dispense_form':
             if (user_has_role('pharmacist')) {
-                if ($page === 'pharmacist_dashboard') pharmacist_dashboard($pdo);
+                if ($page === 'pharmacist_workstation') pharmacist_workstation($pdo);
                 else pharmacist_dispense_prescription_form($pdo);
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;
