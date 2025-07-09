@@ -112,7 +112,8 @@
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="<?php echo (strpos($page, 'pharmacist_') !== false || ($page === 'dashboard' && user_has_role('pharmacist'))) ? 'active' : ''; ?>">药房工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('nurse')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="<?php echo (strpos($page, 'nurse_') !== false || ($page === 'dashboard' && user_has_role('nurse'))) ? 'active' : ''; ?>">护士工作站</a></li>
+                        <?php // [关键修复] 为护士提供两个链接 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_workstation" class="<?php echo (strpos($page, 'nurse_') === 0) ? 'active' : ''; ?>">护士工作站</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>

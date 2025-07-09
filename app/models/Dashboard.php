@@ -137,7 +137,7 @@ class DashboardModel
     }
 
     /**
-     * [关键修改] 获取特定医生的、更详细的当日统计数据。
+     * 获取特定医生的、更详细的当日统计数据。
      * @param int $doctorId 医生用户ID
      * @param string $date 'Y-m-d' 格式的日期
      * @return array
@@ -167,12 +167,10 @@ class DashboardModel
             }
 
             // 2. 产生费用统计 (分项)
-            // 挂号费 (只计算该医生接诊的)
             $stmt_reg = $this->pdo->prepare("SELECT SUM(registration_fee_at_order) FROM appointments WHERE doctor_id = :doctor_id AND appointment_date = :app_date AND payment_status = 'paid'");
             $stmt_reg->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
             $stats['revenue']['registration'] = (float)$stmt_reg->fetchColumn();
             
-            // 其他费用
             $stmt_lab = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_lab_tests WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
             $stmt_lab->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
             $stats['revenue']['lab_test'] = (float)$stmt_lab->fetchColumn();
@@ -189,11 +187,83 @@ class DashboardModel
             $stmt_disp->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
             $stats['revenue']['disposal'] = (float)$stmt_disp->fetchColumn();
 
-            // 计算总费用
-            $stats['revenue']['total'] = $stats['revenue']['registration'] + $stats['revenue']['lab_test'] + $stats['revenue']['imaging_exam'] + $stats['revenue']['prescription'] + $stats['revenue']['disposal'];
+            $stats['revenue']['total'] = array_sum(array_slice($stats['revenue'], 0, 5));
 
         } catch (PDOException $e) {
             error_log("获取医生当日详细统计失败 (医生ID: {$doctorId}): " . $e->getMessage());
+        }
+        return $stats;
+    }
+
+    /**
+     * [关键修改] 获取护士工作台的统计数据。
+     * @return array
+     */
+    public function getNurseDashboardStats(): array
+    {
+        $stats = [
+            'pending_disposals' => 0,
+            'completed_today' => 0 // 新增：今日已完成
+        ];
+        try {
+            // 待执行
+            $stats['pending_disposals'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_disposal_items WHERE status = 'awaiting_execution'")->fetchColumn();
+            
+            // 今日已执行
+            $today_date = date('Y-m-d');
+            $stmt = $this->pdo->prepare("SELECT COUNT(*) FROM ordered_disposal_items WHERE status = 'completed' AND DATE(executed_at) = ?");
+            $stmt->execute([$today_date]);
+            $stats['completed_today'] = (int)$stmt->fetchColumn();
+
+        } catch (PDOException $e) {
+            error_log("获取护士仪表盘统计失败: " . $e->getMessage());
+        }
+        return $stats;
+    }
+
+    /**
+     * 获取检验科技师工作台的统计数据。
+     * @return array
+     */
+    public function getLabTechDashboardStats(): array
+    {
+        $stats = ['awaiting_sample' => 0, 'processing' => 0];
+        try {
+            $stats['awaiting_sample'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_lab_tests WHERE status = 'awaiting_sample'")->fetchColumn();
+            $stats['processing'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_lab_tests WHERE status = 'sampled' OR status = 'processing'")->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("获取检验科仪表盘统计失败: " . $e->getMessage());
+        }
+        return $stats;
+    }
+
+    /**
+     * 获取影像科技师工作台的统计数据。
+     * @return array
+     */
+    public function getImagingTechDashboardStats(): array
+    {
+        $stats = ['awaiting_exam' => 0, 'processing' => 0];
+        try {
+            $stats['awaiting_exam'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_imaging_exams WHERE status = 'awaiting_exam'")->fetchColumn();
+            $stats['processing'] = (int)$this->pdo->query("SELECT COUNT(*) FROM ordered_imaging_exams WHERE status = 'processing'")->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("获取影像科仪表盘统计失败: " . $e->getMessage());
+        }
+        return $stats;
+    }
+
+    /**
+     * 获取药剂师工作台的统计数据。
+     * @return array
+     */
+    public function getPharmacistDashboardStats(): array
+    {
+        $stats = ['pending_dispense' => 0];
+        try {
+            $stats['pending_dispense'] = (int)$this->pdo->query("SELECT COUNT(*) FROM prescriptions WHERE status = 'pending_pharmacy' AND payment_status = 'paid'")->fetchColumn();
+        } catch (PDOException $e) {
+            error_log("获取药房仪表盘统计失败: " . $e->getMessage());
         }
         return $stats;
     }

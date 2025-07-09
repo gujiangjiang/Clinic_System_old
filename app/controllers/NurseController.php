@@ -8,19 +8,55 @@ require_once __DIR__ . '/../models/VitalSign.php';
 require_once __DIR__ . '/../models/Prescription.php'; 
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+// [新增] 引入Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
- * 显示护士工作台 - 患者查询页面或待执行处置列表。
+ * [关键修复] 显示护士的统计数据仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function nurse_dashboard(PDO $pdo): void {
+    if (!user_has_role('nurse')) {
+        set_error_message("您没有权限访问此页面。");
+        header('Location: ' . APP_BASE_URL . 'index.php');
+        exit;
+    }
+
+    $page_title = "护士仪表盘";
+    $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '护士') . "！";
+
+    $dashboardModel = new DashboardModel($pdo);
+    $nurse_stats = $dashboardModel->getNurseDashboardStats();
+
+    // [关键修复] 添加“今日已执行”卡片
+    $dashboard_cards = [
+        [
+            'title' => '待执行处置项目',
+            'main_number' => $nurse_stats['pending_disposals'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '今日已执行处置',
+            'main_number' => $nurse_stats['completed_today'] ?? 0,
+            'sub_stats' => []
+        ]
+    ];
+
+    require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
+}
+
+/**
+ * [关键修复] 显示护士的核心工作站页面（患者查询和待执行列表）。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function nurse_workstation(PDO $pdo): void {
     if (!user_has_role('nurse')) {
         set_error_message("您没有权限访问此页面。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
         exit;
     }
 
-    $page_title = "护士工作台";
+    $page_title = "护士工作站";
     $search_term = trim($_GET['search_term'] ?? '');
     $search_type = $_GET['search_type'] ?? 'outpatient_id'; 
     $patients_found = []; 
@@ -30,74 +66,48 @@ function nurse_dashboard(PDO $pdo): void {
         $page_title .= " - 患者查询结果";
 
         if ($search_type === 'outpatient_id') {
-            $appointment_details = null;
-            if (function_exists('getAppointmentByOutpatientId')) { 
-                $appointment_details = getAppointmentByOutpatientId($pdo, $search_term);
-            }
+            $appointment_details = getAppointmentByOutpatientId($pdo, $search_term);
             if ($appointment_details) {
-                // 从 $appointment_details 提取并映射到 $patients_found 期望的结构
                 $patients_found[] = [
-                    'id' => $appointment_details['patient_id'], // 患者表主键
+                    'id' => $appointment_details['patient_id'],
                     'patient_uid' => $appointment_details['patient_uid'] ?? 'N/A',
-                    'name' => $appointment_details['patient_name'] ?? 'N/A', // 映射
-                    'gender' => $appointment_details['patient_gender'] ?? 'N/A', // 映射
-                    'age' => $appointment_details['patient_age'] ?? 'N/A',    // 映射
+                    'name' => $appointment_details['patient_name'] ?? 'N/A',
+                    'gender' => $appointment_details['patient_gender'] ?? 'N/A',
+                    'age' => $appointment_details['patient_age'] ?? 'N/A',
                     'id_card_number' => $appointment_details['id_card_number'] ?? 'N/A', 
                     'full_outpatient_id' => $appointment_details['full_outpatient_id'], 
-                    'appointment_id' => $appointment_details['id'], // 这是 appointments.id
-                    'appointment_date' => $appointment_details['appointment_date'],
-                    'department_name' => $appointment_details['department_name'] ?? '未知科室'
+                    'appointment_id' => $appointment_details['id'],
                 ];
             }
         } elseif ($search_type === 'id_card') {
-            $patient = null;
-            if (function_exists('getPatientByIdCard')) {
-                $patient = getPatientByIdCard($pdo, $search_term);
-            }
+            $patient = getPatientByIdCard($pdo, $search_term);
             if ($patient) {
-                $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
+                $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
                 $stmt_last_appt->execute([$patient['id']]);
-                $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
-                if ($last_appt_info) {
-                    if (isset($last_appt_info['department_id']) && function_exists('getDepartmentById')) {
-                        $dept = getDepartmentById($pdo, $last_appt_info['department_id']);
-                        $last_appt_info['department_name'] = $dept['name'] ?? '未知科室';
-                    }
+                if ($last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC)) {
                     $patient = array_merge($patient, $last_appt_info);
                 }
                 $patients_found[] = $patient; 
             }
         } elseif ($search_type === 'patient_uid') { 
-            $patient = null;
-            if (function_exists('getPatientByPatientUid')) { 
-                $patient = getPatientByPatientUid($pdo, $search_term);
-            }
+            $patient = getPatientByPatientUid($pdo, $search_term);
             if ($patient) {
-                $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
+                 $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
                 $stmt_last_appt->execute([$patient['id']]);
-                $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
-                if ($last_appt_info) {
-                     if (isset($last_appt_info['department_id']) && function_exists('getDepartmentById')) {
-                        $dept = getDepartmentById($pdo, $last_appt_info['department_id']);
-                        $last_appt_info['department_name'] = $dept['name'] ?? '未知科室';
-                    }
+                if ($last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC)) {
                     $patient = array_merge($patient, $last_appt_info);
                 }
                 $patients_found[] = $patient;
             }
         } 
         elseif ($search_type === 'name') {
-            if (function_exists('searchPatientsByName')) { 
+            // [关键修复] 恢复对按姓名查询的逻辑判断和提示
+            if (function_exists('searchPatientsByName')) {
                  $patients_from_db = searchPatientsByName($pdo, $search_term); 
                  foreach ($patients_from_db as $p_data) {
-                    $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id, appointment_date, department_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
+                    $stmt_last_appt = $pdo->prepare("SELECT id as appointment_id, full_outpatient_id FROM appointments WHERE patient_id = ? ORDER BY created_at DESC LIMIT 1");
                     $stmt_last_appt->execute([$p_data['id']]);
-                    $last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC);
-                    if ($last_appt_info) {
-                         if (isset($last_appt_info['department_id']) && function_exists('getDepartmentById')) {
-                            $dept = getDepartmentById($pdo, $last_appt_info['department_id']);
-                            $last_appt_info['department_name'] = $dept['name'] ?? '未知科室';
-                        }
+                    if ($last_appt_info = $stmt_last_appt->fetch(PDO::FETCH_ASSOC)) {
                         $p_data = array_merge($p_data, $last_appt_info);
                     }
                     $patients_found[] = $p_data;
@@ -107,22 +117,16 @@ function nurse_dashboard(PDO $pdo): void {
             }
         }
         
-        if (empty($patients_found) && !isset($_SESSION['error_message']) && !isset($_SESSION['info_message'])) {
+        if (empty($patients_found) && !is_message_set('error') && !is_message_set('info')) {
             set_info_message("未找到与 “" . htmlspecialchars($search_term) . "” 相关的患者信息。");
         }
     } else { 
         $page_title .= " - 待执行处置";
-        if (function_exists('getDisposalOrdersByStatus')) {
-            $awaiting_execution_disposals = getDisposalOrdersByStatus($pdo, ['awaiting_execution']);
-        } else {
-            error_log("NurseController: CRITICAL - getDisposalOrdersByStatus 函数未找到。");
-            set_error_message("系统错误：无法加载待执行处置列表。");
-        }
+        $awaiting_execution_disposals = getDisposalOrdersByStatus($pdo, ['awaiting_execution']);
     }
 
     require_once __DIR__ . '/../views/nurse/dashboard_view.php'; 
 }
-
 /**
  * 显示患者的护理记录页面 (包括生命体征历史和录入表单)。
  * @param PDO $pdo PDO数据库连接对象

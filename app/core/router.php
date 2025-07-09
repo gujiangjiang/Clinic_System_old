@@ -191,12 +191,20 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;
 
-        case 'nurse_dashboard':
+        // --- 护士 (Nurse) 路由 ---
+        case 'nurse_workstation': // [新增] 护士工作站的路由
         case 'nurse_patient_record':
             if (user_has_role('nurse')) {
-                if ($page === 'nurse_dashboard') nurse_dashboard($pdo);
-                else nurse_patient_record_page($pdo);
-            } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
+                if ($page === 'nurse_workstation') {
+                    nurse_workstation($pdo);
+                } else {
+                    nurse_patient_record_page($pdo);
+                }
+            } else { 
+                set_error_message("权限不足。"); 
+                header('Location: index.php?page=dashboard'); 
+                exit; 
+            }
             break;
 
         // --- 默认路由 ---

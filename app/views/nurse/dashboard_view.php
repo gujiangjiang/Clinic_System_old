@@ -23,8 +23,9 @@ $current_search_type = $search_type ?? 'outpatient_id';
 
     <fieldset class="form-fieldset">
         <legend>患者查询</legend>
+        <?php // [关键修复] 将表单的 page 参数指向 nurse_workstation ?>
         <form action="<?php echo APP_BASE_URL; ?>index.php" method="GET" class="form-inline search-patient-form-nurse">
-            <input type="hidden" name="page" value="nurse_dashboard">
+            <input type="hidden" name="page" value="nurse_workstation">
             <div class="form-group">
                 <label for="search_type_nurse">查询类型:</label>
                 <select name="search_type" id="search_type_nurse" class="form-control-sm">
@@ -40,7 +41,7 @@ $current_search_type = $search_type ?? 'outpatient_id';
             </div>
             <button type="submit" class="btn btn-primary btn-sm">查询患者</button>
             <?php if (!empty($current_search_term)): ?>
-                <a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="btn btn-secondary btn-sm">清空查询</a>
+                <a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_workstation" class="btn btn-secondary btn-sm">清空查询</a>
             <?php endif; ?>
         </form>
     </fieldset>
