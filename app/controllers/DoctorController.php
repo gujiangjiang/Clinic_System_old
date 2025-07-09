@@ -15,63 +15,102 @@ require_once __DIR__ . '/../models/DisposalItem.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/validation_helper.php'; 
 require_once __DIR__ . '/../helpers/number_helper.php'; // [修改] 新增对单号生成助手的引用
+// [新增] 引入新的Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
- * 医生工作站主页/仪表盘。
- * (此函数保持与用户提供的v22版本一致)
+ * [关键修改] 医生工作站的统一入口。
+ * - 如果未选择科室，则显示科室选择界面。
+ * - 如果已选择科室，则显示包含统计数据的工作台仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_dashboard_or_select_department(PDO $pdo): void {
     $doctor_id = get_current_user_id();
-    if (!$doctor_id || get_current_user_role() !== 'doctor') {
+    if (!$doctor_id || !user_has_role('doctor')) {
         set_error_message("访问被拒绝或无效的用户角色。");
         header('Location: ' . APP_BASE_URL . 'login.php');
         exit;
     }
+
+    // 检查会话中是否已选择工作科室
     if (isset($_SESSION['current_doctor_department_id'])) {
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
-        exit;
-    }
-    $active_departments = [];
-    if (function_exists('getDoctorActiveDepartments')) {
-        $active_departments = getDoctorActiveDepartments($pdo, $doctor_id);
-    } else {
-        error_log("DoctorController: CRITICAL - getDoctorActiveDepartments 函数未找到。");
-        set_error_message("系统内部错误：无法加载医生科室信息，请联系管理员。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); 
-        exit;
-    }
-    if (count($active_departments) === 1) {
-        $selected_department = array_shift($active_departments);
-        $_SESSION['current_doctor_department_id'] = $selected_department['department_id'];
-        $_SESSION['current_doctor_department_name'] = $selected_department['department_name'];
+        // 如果已选择科室，显示数据仪表盘
+        $page_title = "医生工作台";
+        $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '医生') . "！";
         
-        // 从科室详情获取科室类型并存入会话
-        $dept_details = null;
-        if (function_exists('getDepartmentById')) {
-            $dept_details = getDepartmentById($pdo, $selected_department['department_id']);
-        }
-        $_SESSION['current_doctor_department_type'] = $dept_details['type'] ?? 'outpatient';
+        $dashboardModel = new DashboardModel($pdo);
+        $today = date('Y-m-d');
 
+        // 获取全院的统计数据
+        $today_registration_stats = $dashboardModel->getRegistrationStats($today);
+        $today_revenue_stats = $dashboardModel->getRevenueStats($today);
+        
+        // 获取当前医生专属的统计数据
+        $doctor_today_stats = $dashboardModel->getDoctorTodayStats($doctor_id, $today);
 
-        $doctor_user_info = null;
-        if (function_exists('getUserById')) {
-            $doctor_user_info = getUserById($pdo, $doctor_id);
-        }
-        $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
-        $_SESSION['title'] = $doctor_user_info['title'] ?? '';
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
-        exit;
-    } elseif (count($active_departments) > 1) {
-        $page_title = "选择工作科室";
-        $departments_for_selection = $active_departments; 
-        require_once __DIR__ . '/../views/doctor/select_department_view.php';
+        // 准备要传递给通用视图的数据卡片
+        $dashboard_cards = [
+            [
+                'title' => '今日全院挂号人次',
+                'main_number' => $today_registration_stats['total'] ?? 0,
+                'sub_stats' => [
+                    ['label' => '门诊', 'value' => $today_registration_stats['outpatient'] ?? 0],
+                    ['label' => '急诊', 'value' => $today_registration_stats['emergency'] ?? 0]
+                ]
+            ],
+            [
+                'title' => '今日全院总收入 (元)',
+                'main_number' => number_format($today_revenue_stats['total'] ?? 0, 2),
+                'details_class' => 'revenue-details',
+                'sub_stats' => [
+                    ['label' => '挂号费', 'value' => number_format($today_revenue_stats['registration'] ?? 0, 2)],
+                    ['label' => '药品费', 'value' => number_format($today_revenue_stats['prescription'] ?? 0, 2)],
+                    ['label' => '各项费用', 'value' => '...'] // 为简洁起见，可省略部分明细
+                ]
+            ],
+            [
+                'title' => '我今日诊毕人次',
+                'main_number' => $doctor_today_stats['patients_seen'] ?? 0,
+                'sub_stats' => []
+            ],
+            [
+                'title' => '我今日产生费用 (元)',
+                'main_number' => number_format($doctor_today_stats['revenue_generated'] ?? 0, 2),
+                'sub_stats' => []
+            ]
+        ];
+
+        // 加载通用仪表盘视图
+        require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
+        
     } else {
-        $page_title = "无可用科室";
-        set_info_message("您当前未被分配到任何激活的科室，请联系管理员。");
-        require_once __DIR__ . '/../views/doctor/no_department_view.php';
+        // 如果未选择科室，显示科室选择逻辑
+        $active_departments = getDoctorActiveDepartments($pdo, $doctor_id);
+        
+        if (count($active_departments) === 1) {
+            // 只有一个科室，自动选择并重定向回仪表盘
+            $selected_department = array_shift($active_departments);
+            $_SESSION['current_doctor_department_id'] = $selected_department['department_id'];
+            $_SESSION['current_doctor_department_name'] = $selected_department['department_name'];
+            $dept_details = getDepartmentById($pdo, $selected_department['department_id']);
+            $_SESSION['current_doctor_department_type'] = $dept_details['type'] ?? 'outpatient';
+            $doctor_user_info = getUserById($pdo, $doctor_id);
+            $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
+            $_SESSION['title'] = $doctor_user_info['title'] ?? '';
+            header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); // 重定向回dashboard
+            exit;
+        } elseif (count($active_departments) > 1) {
+            // 有多个科室，显示选择页面
+            $page_title = "选择工作科室";
+            $departments_for_selection = $active_departments; 
+            require_once __DIR__ . '/../views/doctor/select_department_view.php';
+        } else {
+            // 没有可用科室，显示提示页面
+            $page_title = "无可用科室";
+            set_info_message("您当前未被分配到任何激活的科室，请联系管理员。");
+            require_once __DIR__ . '/../views/doctor/no_department_view.php';
+        }
     }
-    // exit; // 确保在 require_once 之后有 exit (如果这是最终操作，但这里不是)
 }
 
 /**
@@ -121,7 +160,8 @@ function doctor_set_working_department(PDO $pdo): void {
         $_SESSION['full_name'] = $doctor_user_info['full_name'] ?? ($_SESSION['username'] ?? '未知用户');
         $_SESSION['title'] = $doctor_user_info['title'] ?? '';
         set_success_message("已选择工作科室：" . htmlspecialchars($selected_department_name));
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
+        // [关键修改] 选择科室后，重定向到仪表盘而不是患者列表
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); 
     } else {
         set_error_message("无效的科室选择或您无权访问该科室。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_dashboard');

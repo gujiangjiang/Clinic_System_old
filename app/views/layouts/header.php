@@ -92,7 +92,8 @@
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('doctor')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_dashboard" class="<?php echo (strpos($page, 'doctor_') !== false || $page === 'dashboard' || $page === 'doctor_print_medical_record') ? 'active' : ''; ?>">我的工作台</a></li>
+                        <?php // [关键修复] 将 "我的工作台" 的链接指向患者列表页 ?>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patient_list" class="<?php echo (strpos($page, 'doctor_') !== false && $page !== 'dashboard') ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('lab_technician')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="<?php echo (strpos($page, 'lab_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
