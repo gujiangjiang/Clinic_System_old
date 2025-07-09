@@ -23,10 +23,6 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
     // 根据用户角色和页面参数，调用相应的控制器函数
     // 使用 'case' 语句来匹配不同的页面请求
     switch ($page) {
-        // [关键修改] 移除了 'reception_ajax_search_patient' 的 case,
-        // 因为它现在由 index.php 在输出HTML前直接处理。
-        // API 相关的 case 'search_icd_codes_action' 也一并移除。
-
         // --- 管理员 (Admin) 路由 ---
         case 'dashboard':
             // 仪表盘是多角色共享的入口，根据角色分发
@@ -35,7 +31,8 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     admin_dashboard($pdo);
                     break;
                 case 'receptionist':
-                    reception_register_form($pdo);
+                    // [关键修复] 将此处从 reception_register_form 改为 receptionist_dashboard
+                    receptionist_dashboard($pdo);
                     break;
                 case 'doctor':
                     doctor_dashboard_or_select_department($pdo);
