@@ -78,7 +78,7 @@
             <nav>
                 <ul>
                     <?php // 根据用户角色动态生成导航菜单 ?>
-                    <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=dashboard" class="<?php echo ($page === 'dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
+                    <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_dashboard" class="<?php echo ($page === 'admin_dashboard') ? 'active' : ''; ?>">仪表盘</a></li>
                     <?php if (user_has_role('admin')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_users" class="<?php echo (strpos($page, 'admin_user') !== false || $page === 'admin_users' || $page === 'admin_change_admin_password') ? 'active' : ''; ?>">用户管理</a></li>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_departments" class="<?php echo (strpos($page, 'admin_department') !== false || $page === 'admin_departments') ? 'active' : ''; ?>">科室管理</a></li>

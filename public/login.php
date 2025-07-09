@@ -138,8 +138,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 // 使用消息助手设置提示信息
                 set_info_message($welcome_message);
 
-                // 3. 重定向到主仪表盘
-                header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+                // [关键修复] 使用更健壮的方式判断角色并执行跳转
+                $user_role = isset($user_data_for_session['role']) ? strtolower(trim($user_data_for_session['role'])) : '';
+                if ($user_role === 'admin') {
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_dashboard');
+                } else {
+                    header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+                }
                 exit;
             }
 

@@ -12,6 +12,7 @@ require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/helpers/datetime_helper.php';
 require_once __DIR__ . '/../app/helpers/message_helper.php';
 require_once __DIR__ . '/../app/helpers/status_helper.php';
+require_once __DIR__ . '/../app/helpers/asset_helper.php';
 require_once __DIR__ . '/../app/controllers/AdminController.php';
 require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
@@ -138,6 +139,11 @@ $page_title = $page_titles[$page] ?? ucfirst(str_replace(['_', '-'], ' ', $page)
 $page_specific_stylesheets = [];
 $page_specific_scripts = [];
 switch ($page) {
+    // [关键修改] 为 admin_dashboard 添加专属资源
+    case 'admin_dashboard':
+        $page_specific_stylesheets[] = 'assets/css/admin_dashboard.css';
+        $page_specific_scripts[] = 'assets/js/admin_dashboard.js';
+        break;
     case 'reception_billing':
         $page_specific_stylesheets[] = 'assets/css/billing_view.css';
         $page_specific_scripts[] = 'assets/js/billing_view.js';

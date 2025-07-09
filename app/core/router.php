@@ -24,6 +24,15 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
     // 使用 'case' 语句来匹配不同的页面请求
     switch ($page) {
         // --- 管理员 (Admin) 路由 ---
+        // [关键修复] 为管理员仪表盘创建专属路由
+        case 'admin_dashboard':
+            if (user_has_role('admin')) {
+                admin_dashboard($pdo);
+            } else {
+                set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit;
+            }
+            break;
+            
         case 'dashboard':
             // 仪表盘是多角色共享的入口，根据角色分发
             switch ($user_role) {
