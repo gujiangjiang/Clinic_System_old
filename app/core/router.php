@@ -175,10 +175,10 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;
 
-        case 'imaging_technician_dashboard':
+        case 'imaging_technician_workstation':
         case 'imaging_technician_enter_report':
             if (user_has_role('radiology_technician')) {
-                if ($page === 'imaging_technician_dashboard') imaging_technician_dashboard($pdo);
+                if ($page === 'imaging_technician_workstation') imaging_technician_workstation($pdo);
                 else imaging_technician_enter_report_form($pdo);
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;

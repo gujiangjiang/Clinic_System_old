@@ -5,12 +5,47 @@
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../models/ImagingExamItem.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+// [新增] 引入Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
- * 显示影像科工作台/待处理检查申请列表。
+ * [新增] 显示影像科仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function imaging_technician_dashboard(PDO $pdo): void {
+    if (!user_has_role('radiology_technician')) { 
+        set_error_message("您没有权限访问此页面。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+        exit;
+    }
+
+    $page_title = "影像科仪表盘";
+    $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '影像技师') . "！";
+
+    $dashboardModel = new DashboardModel($pdo);
+    $imaging_stats = $dashboardModel->getImagingTechDashboardStats();
+
+    $dashboard_cards = [
+        [
+            'title' => '等待检查项目数',
+            'main_number' => $imaging_stats['awaiting_exam'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '检查中项目数',
+            'main_number' => $imaging_stats['processing'] ?? 0,
+            'sub_stats' => []
+        ]
+    ];
+    
+    require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
+}
+
+/**
+ * [重命名] 显示影像科工作台/待处理检查申请列表。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function imaging_technician_workstation(PDO $pdo): void {
     if (!user_has_role('radiology_technician')) { 
         set_error_message("您没有权限访问此页面。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
@@ -39,12 +74,7 @@ function imaging_technician_dashboard(PDO $pdo): void {
             break;
     }
     
-    $pending_imaging_orders = [];
-    if (function_exists('getImagingOrdersByStatus')) { 
-        $pending_imaging_orders = getImagingOrdersByStatus($pdo, $statuses_to_fetch);
-    } else {
-        set_error_message("系统错误：无法加载待处理检查单列表。");
-    }
+    $pending_imaging_orders = getImagingOrdersByStatus($pdo, $statuses_to_fetch);
 
     require_once __DIR__ . '/../views/imaging_technician/dashboard_view.php';
 }

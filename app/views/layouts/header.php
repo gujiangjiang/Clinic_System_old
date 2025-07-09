@@ -106,7 +106,7 @@
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation" class="<?php echo (strpos($page, 'lab_technician_') === 0) ? 'active' : ''; ?>">检验工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('radiology_technician')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="<?php echo (strpos($page, 'imaging_technician_') !== false || ($page === 'dashboard' && user_has_role('radiology_technician'))) ? 'active' : ''; ?>">影像工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_workstation" class="<?php echo (strpos($page, 'imaging_technician_') === 0) ? 'active' : ''; ?>">影像工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('pharmacist')): ?>
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="<?php echo (strpos($page, 'pharmacist_') !== false || ($page === 'dashboard' && user_has_role('pharmacist'))) ? 'active' : ''; ?>">药房工作台</a></li>
