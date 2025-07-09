@@ -89,6 +89,8 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'doctor_delete_prescription_action': doctor_delete_prescription_action($pdo); break;
         case 'doctor_order_disposal_item_action': doctor_order_disposal_item_action($pdo); break;
         case 'doctor_delete_ordered_disposal_action': doctor_delete_ordered_disposal_action($pdo); break;
+        // [关键修复] 将切换科室的请求也视为一个动作
+        case 'doctor_switch_department': doctor_switch_department($pdo); break;
 
         // 其他角色动作
         case 'lab_technician_update_status_action': lab_technician_update_order_status_action($pdo); break;

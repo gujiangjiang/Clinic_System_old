@@ -103,7 +103,11 @@ if (in_array($page, $api_routes)) {
 
 
 // --- 3. 动作请求处理 (Action Handling) ---
-if (strpos($page, '_action') !== false) {
+// [关键修复] 将 doctor_switch_department 也视为一个动作
+$action_like_pages = ['doctor_switch_department'];
+$is_action_request = (strpos($page, '_action') !== false) || in_array($page, $action_like_pages);
+
+if ($is_action_request) {
     handle_action_request($page, $pdo);
     exit;
 }

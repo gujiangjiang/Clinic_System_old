@@ -47,8 +47,7 @@
     </script>
     
     <?php
-    // [关键修改] 将PHP的状态映射表注入为全局JS对象
-    // 确保 StatusHelper 类已在 index.php 中被加载
+    // 将PHP的状态映射表注入为全局JS对象
     if (class_exists('StatusHelper')) {
         $status_maps_for_js = [
             'workflow' => StatusHelper::get_workflow_status_map(),
@@ -92,20 +91,28 @@
                         <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_billing" class="<?php echo ($page === 'reception_billing') ? 'active' : ''; ?>">患者缴费</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('doctor')): ?>
-                        <?php // [关键修复] 将 "我的工作台" 的链接指向患者列表页 ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=doctor_patient_list" class="<?php echo (strpos($page, 'doctor_') !== false && $page !== 'dashboard') ? 'active' : ''; ?>">我的工作台</a></li>
+                        <?php
+                        // [关键修复] 根据医生是否已选择科室，动态决定链接目标
+                        $workbench_link = isset($_SESSION['current_doctor_department_id'])
+                            ? APP_BASE_URL . 'index.php?page=doctor_patient_list'
+                            : APP_BASE_URL . 'index.php?page=doctor_dashboard';
+
+                        // 高亮逻辑：只要是医生工作流程中的页面，就高亮“我的工作台”
+                        $is_doctor_page_active = (strpos($page, 'doctor_') === 0);
+                        ?>
+                        <li><a href="<?php echo $workbench_link; ?>" class="<?php echo $is_doctor_page_active ? 'active' : ''; ?>">我的工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('lab_technician')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="<?php echo (strpos($page, 'lab_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">检验工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="<?php echo (strpos($page, 'lab_technician_') !== false || ($page === 'dashboard' && user_has_role('lab_technician'))) ? 'active' : ''; ?>">检验工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('radiology_technician')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="<?php echo (strpos($page, 'imaging_technician_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">影像工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="<?php echo (strpos($page, 'imaging_technician_') !== false || ($page === 'dashboard' && user_has_role('radiology_technician'))) ? 'active' : ''; ?>">影像工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('pharmacist')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="<?php echo (strpos($page, 'pharmacist_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">药房工作台</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="<?php echo (strpos($page, 'pharmacist_') !== false || ($page === 'dashboard' && user_has_role('pharmacist'))) ? 'active' : ''; ?>">药房工作台</a></li>
                     <?php endif; ?>
                     <?php if (user_has_role('nurse')): ?>
-                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="<?php echo (strpos($page, 'nurse_') !== false || $page === 'dashboard') ? 'active' : ''; ?>">护士工作站</a></li>
+                        <li><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="<?php echo (strpos($page, 'nurse_') !== false || ($page === 'dashboard' && user_has_role('nurse'))) ? 'active' : ''; ?>">护士工作站</a></li>
                     <?php endif; ?>
                 </ul>
             </nav>
