@@ -1,6 +1,7 @@
 /**
- * 文件路径: public/assets/js/billing_view.js (已修复)
+ * 文件路径: public/assets/js/billing_view.js (已更新)
  * 描述: 患者缴费与退费页面的专属交互脚本。
+ * [关键修改] 移除了本地硬编码的状态映射，改为使用 header.php 注入的全局变量 window.APP_STATUS_MAPS。
  */
 document.addEventListener('DOMContentLoaded', function() {
     // --- 获取DOM元素 ---
@@ -12,13 +13,18 @@ document.addEventListener('DOMContentLoaded', function() {
     const loadingIndicator = document.getElementById('billingLoadingIndicator');
     const billingFooter = document.getElementById('billing-footer');
     
+    // --- 从全局JS变量获取配置 ---
     const APP_BASE_URL = window.APP_BASE_URL || '/';
+    // [关键修改] 从全局变量获取状态映射，并提供空对象作为回退
+    const STATUS_MAPS = window.APP_STATUS_MAPS || {
+        workflow: {},
+        payment: {},
+        itemType: {},
+        departmentType: {}
+    };
 
     // --- 核心功能函数 ---
 
-    /**
-     * 执行查询账单信息的AJAX请求
-     */
     async function fetchBillingInfo() {
         const searchTerm = searchInput.value.trim();
         if (!searchTerm) {
@@ -26,10 +32,9 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        // 更新UI为加载状态
         loadingIndicator.style.display = 'block';
-        emptyMessage.style.display = 'none';
-        detailsContainer.innerHTML = ''; // 清空旧内容
+        if(emptyMessage) emptyMessage.style.display = 'none';
+        detailsContainer.innerHTML = ''; 
         billingFooter.style.display = 'none';
 
         try {
@@ -56,21 +61,15 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    /**
-     * 渲染整个账单详情区域
-     * @param {object} data - 包含 patient_info 和 items_grouped 的数据对象
-     */
     function renderBillingDetails(data) {
-        detailsContainer.innerHTML = ''; // 清空
+        detailsContainer.innerHTML = ''; 
 
         if (!data || !data.patient_info) {
-            return; // 如果没有患者信息，不渲染任何内容
+            return; 
         }
 
-        // 1. 渲染患者信息概要
         detailsContainer.innerHTML += renderPatientSummary(data.patient_info);
 
-        // 2. 渲染账单项目
         if (data.items_grouped && Object.keys(data.items_grouped).length > 0) {
             const formHtml = `
                 <form id="billingForm" action="${APP_BASE_URL}index.php?page=reception_ajax_process_bill_payment_action" method="POST" class="form-styled">
@@ -84,9 +83,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    /**
-     * 生成患者信息概要的HTML
-     */
     function renderPatientSummary(patient) {
         return `
             <div class="patient-summary-for-billing" data-patient-name="${patient.name || ''}">
@@ -101,12 +97,7 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
     }
 
-    /**
-     * 生成单个就诊分组的HTML
-     */
     function renderAppointmentGroup(group) {
-        const typeMap = { 'registration': '挂号费', 'lab_test': '检验费', 'imaging_exam': '检查费', 'prescription': '药品费', 'disposal': '处置费' };
-        const workflowStatusMap = { 'pending_payment': '等待缴费', 'awaiting_consultation': '等待就诊', 'in_consultation': '就诊中', 'consultation_completed': '就诊完毕', 'cancelled': '已取消', 'refunded': '已退费', 'pending': '待支付', 'awaiting_sample': '待采样', 'awaiting_exam': '待检查', 'pending_pharmacy': '待发药', 'awaiting_execution': '待执行', 'completed': '已完成' };
         const refundableStatuses = { 'registration': ['awaiting_consultation'], 'lab_test': ['awaiting_sample'], 'imaging_exam': ['awaiting_exam'], 'prescription': ['pending_pharmacy'], 'disposal': ['awaiting_execution'] };
 
         let totalPaidInGroup = 0;
@@ -132,11 +123,11 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (canRefund) {
                 actionsHtml = `<button type="button" class="btn btn-xs btn-danger refund-button" data-item-id="${item.item_ordered_id}" data-item-type="${item.item_type}">申请退费</button>`;
             } else {
-                actionsHtml = `<span class="text-success">已支付</span><small>(${workflowStatusMap[item.workflow_status] || item.workflow_status})</small>`;
+                // [关键修改] 使用全局状态映射
+                actionsHtml = `<span class="text-success">已支付</span><small>(${STATUS_MAPS.workflow[item.workflow_status] || item.workflow_status})</small>`;
             }
 
-            // [关键修复] 只有当 item.item_no 存在时，才显示申请单号
-            let itemNameHtml = item.item_name.replace(/\n/g, '<br>'); // 允许项目名称换行
+            let itemNameHtml = item.item_name.replace(/\n/g, '<br>');
             if (item.item_no && item.item_type !== 'registration') {
                 const label = item.item_type === 'prescription' ? '处方号' : '申请单号';
                 itemNameHtml += `<br><small style="color: var(--text-color-secondary);">(${label}: ${item.item_no})</small>`;
@@ -146,7 +137,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 <tr>
                     <td style="text-align:center;">${isPayable ? `<input type="checkbox" name="selected_items[]" value="${itemIdVal}" class="bill-item-checkbox" data-price="${subtotal}" data-appointment-id="${item.appointment_id_assoc}">` : ''}</td>
                     <td>${itemNameHtml}</td>
-                    <td>${typeMap[item.item_type] || item.item_type}</td>
+                    <td>${STATUS_MAPS.itemType[item.item_type] || item.item_type}</td>
                     <td>${item.full_outpatient_id_assoc || 'N/A'}<br><small>(${item.appointment_date_assoc || ''})</small></td>
                     <td>${item.ordered_by_doctor_name || 'N/A'}</td>
                     <td style="text-align: center;">${parseInt(item.quantity) || 1}</td>
@@ -174,9 +165,6 @@ document.addEventListener('DOMContentLoaded', function() {
         `;
     }
 
-    /**
-     * 更新底部结算栏的状态和总金额
-     */
     function updateTotalAndFooter() {
         const billingForm = document.getElementById('billingForm');
         if (!billingForm || !billingFooter) {
@@ -239,14 +227,9 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    /**
-     * 处理动态生成的账单区域内的点击事件
-     * @param {Event} event
-     */
     async function handleBillingDetailsClick(event) {
         const target = event.target;
 
-        // 处理复选框和全选框
         if (target.matches('.bill-item-checkbox, .select-all-in-group')) {
             if (target.matches('.select-all-in-group')) {
                 const group = target.closest('.appointment-item-group');
@@ -258,7 +241,6 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        // 处理退费按钮
         if (target.matches('.refund-button')) {
             const itemId = target.dataset.itemId;
             const itemType = target.dataset.itemType;
@@ -279,9 +261,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 const result = await response.json();
                 showToast(result.message, result.success ? 'success' : 'error');
                 if (result.success) {
-                    fetchBillingInfo(); // 成功后刷新整个账单
+                    fetchBillingInfo(); 
                 } else {
-                    target.disabled = false; // 失败后恢复按钮
+                    target.disabled = false; 
                     target.textContent = '申请退费';
                 }
             } catch(error) {
@@ -293,9 +275,6 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
-    /**
-     * 处理底部确认收费按钮的点击
-     */
     async function handleConfirmPaymentClick() {
         const billingForm = document.getElementById('billingForm');
         if (!billingForm || this.disabled) return;
@@ -314,7 +293,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const result = await response.json();
             showToast(result.message, result.success ? 'success' : 'error');
             if (result.success) {
-                fetchBillingInfo(); // 成功后刷新账单
+                fetchBillingInfo(); 
             }
         } catch(error) {
             console.error('收费失败:', error);
@@ -324,7 +303,6 @@ document.addEventListener('DOMContentLoaded', function() {
             this.textContent = '确认收费 (选中项目)';
         }
     }
-
 
     // --- 事件绑定 ---
     if (searchForm) {

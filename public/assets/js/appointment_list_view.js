@@ -1,6 +1,7 @@
 /**
  * 文件路径: public/assets/js/appointment_list_view.js (已更新)
  * 描述: 挂号记录管理页面的专属交互脚本。
+ * [关键修改] 移除了本地硬编码的状态映射，改为使用 header.php 注入的全局变量 window.APP_STATUS_MAPS。
  */
 document.addEventListener('DOMContentLoaded', function() {
     // --- 获取DOM元素 ---
@@ -8,13 +9,20 @@ document.addEventListener('DOMContentLoaded', function() {
     const searchDateInput = document.getElementById('search_date');
     const searchQueryInput = document.getElementById('search_query_appt');
     const searchBtn = document.getElementById('searchBtn');
-    const searchTodayBtn = document.getElementById('searchTodayBtn'); // [新增] 获取“查询今日”按钮
+    const searchTodayBtn = document.getElementById('searchTodayBtn');
     const tableBody = document.getElementById('appointmentListTableBody');
     const loadingIndicator = document.getElementById('listLoadingIndicator');
     const emptyMessage = document.getElementById('listEmptyMessage');
     
-    // 从全局JS变量获取根URL
+    // --- 从全局JS变量获取配置 ---
     const APP_BASE_URL = window.APP_BASE_URL || '/';
+    // [关键修改] 从全局变量获取状态映射，并提供空对象作为回退
+    const STATUS_MAPS = window.APP_STATUS_MAPS || {
+        workflow: {},
+        payment: {},
+        gender: {},
+        departmentType: {}
+    };
 
     // --- 核心功能函数 ---
 
@@ -26,7 +34,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (emptyMessage) emptyMessage.style.display = 'none';
         tableBody.innerHTML = ''; 
         searchBtn.disabled = true;
-        searchTodayBtn.disabled = true; // [新增] 禁用“查询今日”按钮
+        searchTodayBtn.disabled = true;
         searchBtn.textContent = '查询中...';
 
         const date = searchDateInput.value;
@@ -52,7 +60,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } finally {
             if (loadingIndicator) loadingIndicator.style.display = 'none';
             searchBtn.disabled = false;
-            searchTodayBtn.disabled = false; // [新增] 恢复“查询今日”按钮
+            searchTodayBtn.disabled = false;
             searchBtn.textContent = '查询';
         }
     }
@@ -69,9 +77,7 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
 
-        const statusMap = { 'pending_payment': '等待缴费', 'awaiting_consultation': '等待就诊', 'in_consultation': '就诊中', 'consultation_completed': '就诊完毕', 'cancelled': '已取消', 'refunded': '已退费' };
-        const paymentStatusMap = { 'pending': '待支付', 'paid': '已支付', 'refunded': '已退费' };
-        const genderMap = { 'male': '男', 'female': '女', 'other': '其他' };
+        // [关键修改] 不再需要本地定义 statusMap, paymentStatusMap, genderMap
 
         appointments.forEach((appt, index) => {
             const row = document.createElement('tr');
@@ -90,17 +96,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 actionsHtml += `<button class="btn btn-xs btn-warning refund-appt-btn" data-id="${appt.id}">退费</button> `;
             }
 
+            // [关键修改] 使用全局状态映射
             row.innerHTML = `
                 <td>${index + 1}</td>
                 <td>${appt.patient_uid || 'N/A'}</td>
                 <td>${appt.full_outpatient_id}</td>
                 <td>${appt.patient_name}</td>
-                <td>${genderMap[appt.patient_gender] || appt.patient_gender}</td>
+                <td>${STATUS_MAPS.gender[appt.patient_gender] || appt.patient_gender}</td>
                 <td>${appt.patient_age}</td>
-                <td>${appt.initial_department_name || '未知'}${appt.initial_department_type ? ` (${appt.initial_department_type === 'emergency' ? '急诊' : '门诊'})` : ''}</td>
+                <td>${appt.initial_department_name || '未知'}${appt.initial_department_type ? ` (${STATUS_MAPS.departmentType[appt.initial_department_type] || appt.initial_department_type})` : ''}</td>
                 <td>${formatDateTime(appt.created_at)}</td>
-                <td><span class="status-${appt.status}">${statusMap[appt.status] || appt.status}</span></td>
-                <td><span class="payment-status-${appt.payment_status}">${paymentStatusMap[appt.payment_status] || appt.payment_status}</span></td>
+                <td><span class="status-${appt.status}">${STATUS_MAPS.workflow[appt.status] || appt.status}</span></td>
+                <td><span class="payment-status-${appt.payment_status}">${STATUS_MAPS.payment[appt.payment_status] || appt.payment_status}</span></td>
                 <td class="actions-cell">${actionsHtml || '--'}</td>
             `;
             tableBody.appendChild(row);
@@ -194,7 +201,6 @@ document.addEventListener('DOMContentLoaded', function() {
         searchBtn.addEventListener('click', fetchAppointments);
     }
     
-    // [新增] 为“查询今日”按钮绑定事件
     if (searchTodayBtn) {
         searchTodayBtn.addEventListener('click', () => {
             const today = new Date();
@@ -203,8 +209,8 @@ document.addEventListener('DOMContentLoaded', function() {
             const day = String(today.getDate()).padStart(2, '0');
             
             searchDateInput.value = `${year}-${month}-${day}`;
-            searchQueryInput.value = ''; // 清空综合查询条件
-            fetchAppointments(); // 执行查询
+            searchQueryInput.value = ''; 
+            fetchAppointments(); 
         });
     }
     

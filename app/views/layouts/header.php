@@ -1,6 +1,6 @@
 <?php
 /**
- * 文件路径: app/views/layouts/header.php (新建)
+ * 文件路径: app/views/layouts/header.php (已更新)
  * 描述: 网站的通用头部、侧边栏和顶部导航栏布局文件。
  */
 
@@ -45,6 +45,21 @@
     <script>
         window.APP_BASE_URL = '<?php echo APP_BASE_URL; ?>';
     </script>
+    
+    <?php
+    // [关键修改] 将PHP的状态映射表注入为全局JS对象
+    // 确保 StatusHelper 类已在 index.php 中被加载
+    if (class_exists('StatusHelper')) {
+        $status_maps_for_js = [
+            'workflow' => StatusHelper::get_workflow_status_map(),
+            'payment' => StatusHelper::get_payment_status_map(),
+            'gender' => StatusHelper::get_gender_map(),
+            'itemType' => StatusHelper::get_item_type_map(),
+            'departmentType' => StatusHelper::get_pepartment_type_map()
+        ];
+        echo '<script>window.APP_STATUS_MAPS = ' . json_encode($status_maps_for_js, JSON_UNESCAPED_UNICODE) . ';</script>';
+    }
+    ?>
 </head>
 <body>
     <div class="page-wrapper">
