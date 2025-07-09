@@ -57,10 +57,10 @@ try {
 $page = $_GET['page'] ?? 'dashboard';
 
 // --- API / AJAX 请求处理专区 ---
-// [关键修复] 将挂号管理页面的新AJAX路由添加到此数组中
 $api_routes = [
     'reception_ajax_search_patient',
-    'reception_ajax_search_appointments', // 新增：用于查询挂号记录
+    'reception_ajax_search_appointments',
+    'reception_ajax_search_billing_info', // 新增：用于查询账单信息
     'search_icd_codes_action'
 ];
 
@@ -74,8 +74,13 @@ if (in_array($page, $api_routes)) {
 
     switch ($page) {
         case 'reception_ajax_search_patient':
+        case 'reception_ajax_search_appointments':
+        case 'reception_ajax_search_billing_info': // 新增
             if (user_has_role('receptionist')) {
-                reception_ajax_search_patient($pdo);
+                // 动态调用函数，函数名与page参数匹配
+                if (function_exists($page)) {
+                    call_user_func($page, $pdo);
+                }
             } else {
                 header('Content-Type: application/json; charset=utf-8');
                 http_response_code(403);
@@ -83,16 +88,6 @@ if (in_array($page, $api_routes)) {
             }
             break;
         
-        case 'reception_ajax_search_appointments': // 新增
-            if (user_has_role('receptionist')) {
-                reception_ajax_search_appointments($pdo);
-            } else {
-                header('Content-Type: application/json; charset=utf-8');
-                http_response_code(403);
-                echo json_encode(['error' => '权限不足']);
-            }
-            break;
-
         case 'search_icd_codes_action':
             if (user_has_role('doctor') || user_has_role('admin')) {
                 search_icd_codes_action();
@@ -158,7 +153,6 @@ switch ($page) {
         $page_specific_stylesheets[] = 'assets/css/register_view.css';
         $page_specific_scripts[] = 'assets/js/register_view.js';
         break;
-    // [新增] 为挂号管理页面添加专属JS
     case 'reception_appointments':
         $page_specific_scripts[] = 'assets/js/appointment_list_view.js';
         break;

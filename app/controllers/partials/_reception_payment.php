@@ -1,6 +1,7 @@
 <?php
 // 文件路径: app/controllers/partials/_reception_payment.php
 // 描述: 包含挂号缴费确认和项目批量缴费的功能。
+// [已更新] 添加了用于AJAX操作的新函数。
 
 require_once __DIR__ . '/../../helpers/message_helper.php';
 
@@ -44,7 +45,6 @@ function reception_ajax_confirm_payment(PDO $pdo): void {
     $display_identifier = $appointment_details ? htmlspecialchars($appointment_details['full_outpatient_id']) : "ID " . htmlspecialchars($appointment_id);
 
     if (confirmAppointmentPayment($pdo, $appointment_id)) {
-        // 成功后，需要返回一个可以打印的ID
         echo json_encode([
             'success' => true, 
             'message' => "门诊号 " . $display_identifier . " 缴费已确认！患者可以就诊。",
@@ -59,9 +59,8 @@ function reception_ajax_confirm_payment(PDO $pdo): void {
     exit;
 }
 
-
 /**
- * 处理收费确认 (针对选中的项目)。
+ * [旧方法] 处理收费确认 (针对选中的项目) (页面刷新方式)。
  * @param PDO $pdo
  */
 function reception_process_bill_payment_action(PDO $pdo): void {
@@ -120,7 +119,7 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     }
 
     if (empty($itemsToPay)) {
-        if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
+        if (!is_message_set('error')) {
             set_error_message("选择的支付项目无效或解析失败。");
         }
         header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
@@ -131,7 +130,7 @@ function reception_process_bill_payment_action(PDO $pdo): void {
         if (markSelectedItemsAsPaid($pdo, $itemsToPay, $main_appointment_id_from_post)) {
             set_success_message("选中项目的收费已成功处理！");
         } else {
-            if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
+            if (!is_message_set('error')) {
                  set_error_message("收费处理失败，请检查系统日志。");
             }
         }
@@ -141,5 +140,73 @@ function reception_process_bill_payment_action(PDO $pdo): void {
     }
 
     header('Location: ' . APP_BASE_URL . 'index.php?page=reception_billing&billing_search_term=' . urlencode($original_search_term));
+    exit;
+}
+
+/**
+ * [新方法] 处理AJAX的项目批量缴费请求。
+ * @param PDO $pdo
+ */
+function reception_ajax_process_bill_payment(PDO $pdo): void {
+    header('Content-Type: application/json; charset=utf-8');
+
+    if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+        echo json_encode(['success' => false, 'message' => '无效的请求方式。']);
+        exit;
+    }
+
+    if (!isset($_POST['appointment_id_for_billing']) || empty(trim($_POST['appointment_id_for_billing']))) {
+        echo json_encode(['success' => false, 'message' => '未指定账单所属的预约记录。']);
+        exit;
+    }
+
+    $main_appointment_id_from_post = (int)$_POST['appointment_id_for_billing'];
+    $operator_id = get_current_user_id();
+    $selected_item_values_from_post = $_POST['selected_items'] ?? [];
+
+    if ($operator_id === null) {
+        echo json_encode(['success' => false, 'message' => '无法确定操作员身份，支付失败。']);
+        exit;
+    }
+
+    if (empty($selected_item_values_from_post)) {
+        echo json_encode(['success' => false, 'message' => '没有选择任何项目进行支付。']);
+        exit;
+    }
+
+    $itemsToPay = [];
+    foreach ($selected_item_values_from_post as $value_string) {
+        $parts = explode('_', $value_string);
+        if (count($parts) >= 3) {
+            $item_ordered_id_str = array_pop($parts);
+            $item_assoc_appointment_id_str = array_pop($parts);
+            $item_type_actual = implode('_', $parts);
+            if (ctype_digit($item_ordered_id_str) && ctype_digit($item_assoc_appointment_id_str)) {
+                $item_ordered_id_int = (int)$item_ordered_id_str;
+                $item_assoc_appointment_id_int = (int)$item_assoc_appointment_id_str;
+                if ($item_assoc_appointment_id_int !== $main_appointment_id_from_post) {
+                    continue; // 跳过不匹配的项目
+                }
+                if ($item_ordered_id_int > 0) {
+                    $itemsToPay[] = ['item_type' => $item_type_actual, 'item_ordered_id' => $item_ordered_id_int];
+                }
+            }
+        }
+    }
+
+    if (empty($itemsToPay)) {
+        echo json_encode(['success' => false, 'message' => '选择的支付项目无效或解析失败。']);
+        exit;
+    }
+
+    if (function_exists('markSelectedItemsAsPaid')) {
+        if (markSelectedItemsAsPaid($pdo, $itemsToPay, $main_appointment_id_from_post)) {
+            echo json_encode(['success' => true, 'message' => '选中项目的收费已成功处理！']);
+        } else {
+            echo json_encode(['success' => false, 'message' => '收费处理失败，请检查系统日志。']);
+        }
+    } else {
+        echo json_encode(['success' => false, 'message' => '系统配置错误：收费处理功能不可用。']);
+    }
     exit;
 }

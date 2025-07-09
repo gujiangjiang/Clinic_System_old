@@ -69,10 +69,13 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'reception_process_item_refund_action': reception_process_item_refund_action($pdo); break;
         case 'reception_ajax_process_registration_action': reception_ajax_process_registration($pdo); break;
         case 'reception_ajax_confirm_payment_action': reception_ajax_confirm_payment($pdo); break;
-
-        // [新增] 挂号管理页面的AJAX动作
         case 'reception_ajax_cancel_appointment_action': reception_ajax_cancel_appointment($pdo); break;
         case 'reception_ajax_process_refund_action': reception_ajax_process_refund($pdo); break;
+
+        // [新增] 用于AJAX批量缴费的动作
+        case 'reception_ajax_process_bill_payment_action': reception_ajax_process_bill_payment($pdo); break;
+        // [新增] 用于AJAX单个项目退费的动作
+        case 'reception_ajax_process_item_refund_action': reception_ajax_process_item_refund($pdo); break;
 
         // 医生动作
         case 'doctor_set_working_department_action': doctor_set_working_department($pdo); break;
