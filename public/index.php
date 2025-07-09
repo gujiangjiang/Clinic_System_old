@@ -57,10 +57,11 @@ try {
 $page = $_GET['page'] ?? 'dashboard';
 
 // --- API / AJAX 请求处理专区 ---
+// [关键修复] 将挂号管理页面的新AJAX路由添加到此数组中
 $api_routes = [
     'reception_ajax_search_patient',
+    'reception_ajax_search_appointments', // 新增：用于查询挂号记录
     'search_icd_codes_action'
-    // 注意：以 _action 结尾的请求不在此处处理
 ];
 
 if (in_array($page, $api_routes)) {
@@ -82,6 +83,16 @@ if (in_array($page, $api_routes)) {
             }
             break;
         
+        case 'reception_ajax_search_appointments': // 新增
+            if (user_has_role('receptionist')) {
+                reception_ajax_search_appointments($pdo);
+            } else {
+                header('Content-Type: application/json; charset=utf-8');
+                http_response_code(403);
+                echo json_encode(['error' => '权限不足']);
+            }
+            break;
+
         case 'search_icd_codes_action':
             if (user_has_role('doctor') || user_has_role('admin')) {
                 search_icd_codes_action();
@@ -97,7 +108,6 @@ if (in_array($page, $api_routes)) {
 
 
 // --- 3. 动作请求处理 (Action Handling) ---
-// [关键修改] 将所有以 _action 结尾的请求都交给 action_handler.php
 if (strpos($page, '_action') !== false) {
     handle_action_request($page, $pdo);
     exit;
@@ -147,6 +157,10 @@ switch ($page) {
     case 'reception_register':
         $page_specific_stylesheets[] = 'assets/css/register_view.css';
         $page_specific_scripts[] = 'assets/js/register_view.js';
+        break;
+    // [新增] 为挂号管理页面添加专属JS
+    case 'reception_appointments':
+        $page_specific_scripts[] = 'assets/js/appointment_list_view.js';
         break;
 }
 

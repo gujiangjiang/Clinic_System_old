@@ -1,27 +1,22 @@
 <?php
-// 文件路径: app/views/receptionist/appointment_list_view.php
-// 描述: 挂号记录查询与管理视图
+/**
+ * 文件路径: app/views/receptionist/appointment_list_view.php (已更新)
+ * 描述: 挂号记录查询与管理视图。
+ */
 
 // 引入统一的状态助手
 require_once __DIR__ . '/../../helpers/status_helper.php';
-require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添加此行
+require_once __DIR__ . '/../../helpers/message_helper.php';
 
-// 控制器应传递: $page_title, $appointments, $search_params
+// 默认的搜索参数，用于页面首次加载
 $search_date = $search_params['date'] ?? date('Y-m-d');
 $search_query = $search_params['query'] ?? '';
 
-// 从Helper获取映射数组
-$status_map = StatusHelper::get_workflow_status_map();
-$payment_status_map = StatusHelper::get_payment_status_map();
-$gender_map_display = StatusHelper::get_gender_map();
 ?>
 <div class="reception-content appointment-list-container">
     <h2><?php echo htmlspecialchars($page_title ?? '挂号记录管理'); ?></h2>
 
-    <!-- 全局消息提示 -->
-    <?php display_flash_messages(); // <-- 重构后的代码 ?>
-
-    <form action="<?php echo APP_BASE_URL; ?>index.php" method="GET" class="form-inline search-form" style="margin-bottom: 20px;">
+    <form id="appointmentSearchForm" class="form-inline search-form" style="margin-bottom: 20px;">
         <input type="hidden" name="page" value="reception_appointments">
         <div class="form-group">
             <label for="search_date">日期:</label>
@@ -31,91 +26,36 @@ $gender_map_display = StatusHelper::get_gender_map();
             <label for="search_query_appt">综合查询:</label>
             <input type="text" id="search_query_appt" name="search_query" value="<?php echo htmlspecialchars($search_query); ?>" placeholder="姓名/门诊号/患者ID/身份证" class="form-control-sm">
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">查询</button>
-        <a href="<?php echo APP_BASE_URL; ?>index.php?page=reception_appointments&search_date=<?php echo date('Y-m-d'); ?>" class="btn btn-secondary btn-sm">查询今日</a>
+        <button type="button" id="searchBtn" class="btn btn-primary btn-sm">查询</button>
+        <?php // [关键修改] 将 a 标签改为 button 标签，并添加 id ?>
+        <button type="button" id="searchTodayBtn" class="btn btn-secondary btn-sm">查询今日</button>
     </form>
 
-    <?php if (isset($appointments) && !empty($appointments)): ?>
-        <div class="table-responsive">
-            <table class="table-styled appointment-list-table">
-                <thead>
-                    <tr>
-                        <th>序号</th>
-                        <th>患者唯一ID</th>
-                        <th>门诊号</th>
-                        <th>患者姓名</th>
-                        <th>性别</th>
-                        <th>年龄</th>
-                        <th>挂号科室</th>
-                        <th>挂号时间</th>
-                        <th>就诊状态</th>
-                        <th>支付状态</th>
-                        <th>操作</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    <?php foreach ($appointments as $index => $appt): ?>
-                        <tr>
-                            <td><?php echo $index + 1; ?></td>
-                            <td><?php echo htmlspecialchars($appt['patient_uid'] ?? 'N/A'); ?></td>
-                            <td><?php echo htmlspecialchars($appt['full_outpatient_id']); ?></td>
-                            <td><?php echo htmlspecialchars($appt['patient_name']); ?></td>
-                            <td><?php echo htmlspecialchars($gender_map_display[$appt['patient_gender']] ?? $appt['patient_gender']); ?></td>
-                            <td><?php echo htmlspecialchars($appt['patient_age']); ?></td>
-                            <td>
-                                <?php 
-                                // 显示首次挂号的科室名称和类型
-                                $initial_dept_name = htmlspecialchars($appt['initial_department_name'] ?? '未知科室');
-                                $initial_dept_type_key = $appt['initial_department_type'] ?? '';
-                                $initial_dept_type_text = $department_type_display_map_for_list[$initial_dept_type_key] ?? '';
-                                echo $initial_dept_name . ($initial_dept_type_text ? ' (' . $initial_dept_type_text . ')' : '');
-                                ?>
-                            </td>
-                            <td><?php echo htmlspecialchars(format_datetime_for_display($appt['created_at'])); ?></td>
-                            <td><span class="status-<?php echo htmlspecialchars($appt['status']); ?>"><?php echo htmlspecialchars($status_map[$appt['status']] ?? $appt['status']); ?></span></td>
-                            <td><span class="payment-status-<?php echo htmlspecialchars($appt['payment_status']); ?>"><?php echo htmlspecialchars($payment_status_map[$appt['payment_status']] ?? $appt['payment_status']); ?></span></td>
-                            <td class="actions-cell">
-                                <?php if ($appt['payment_status'] === 'paid'): // 只有已支付的才允许补打 ?>
-<a href="#" 
-   onclick="window.open('<?php echo APP_BASE_URL; ?>print_handler.php?type=registration_receipt&id=<?php echo $appt['id']; ?>', '_blank', 'width=800,height=600,scrollbars=yes,resizable=yes'); return false;"
-   class="btn btn-xs btn-outline-info" 
-   title="补打挂号凭条">补打凭条</a>
-                                <?php endif; ?>
-
-                                <?php if ($appt['status'] === 'pending_payment' && $appt['payment_status'] === 'pending'): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_confirm_payment_action" method="POST" style="display:inline; margin-top: 5px;">
-                                        <input type="hidden" name="appointment_id_for_payment" value="<?php echo $appt['id']; ?>">
-                                        <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
-                                        <button type="submit" class="btn btn-xs btn-success">确认缴费</button>
-                                    </form>
-                                <?php endif; ?>
-                                <?php if (in_array($appt['status'], ['pending_payment', 'awaiting_consultation'])): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_cancel_appointment_action" method="POST" style="display:inline; margin-top: 5px;" onsubmit="return confirm('确定取消此挂号吗？');">
-                                        <input type="hidden" name="appointment_id_to_cancel" value="<?php echo $appt['id']; ?>">
-                                        <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
-                                        <button type="submit" class="btn btn-xs btn-danger">取消挂号</button>
-                                    </form>
-                                <?php endif; ?>
-                                 <?php if ($appt['payment_status'] === 'paid' && ($appt['status'] === 'cancelled' || $appt['status'] === 'awaiting_consultation') ): ?>
-                                    <form action="<?php echo APP_BASE_URL; ?>index.php?page=reception_process_refund_action" method="POST" style="display:inline; margin-top: 5px;" onsubmit="return confirm('确定为此挂号办理退费吗？');">
-                                        <input type="hidden" name="appointment_id_for_refund" value="<?php echo $appt['id']; ?>">
-                                        <input type="hidden" name="search_params_query" value="<?php echo htmlspecialchars(json_encode($search_params)); ?>">
-                                        <button type="submit" class="btn btn-xs btn-warning">退费</button>
-                                    </form>
-                                <?php elseif ($appt['payment_status'] === 'refund_requested'): ?>
-                                     <span class="text-muted btn-xs">退费处理中</span>
-                                <?php elseif ($appt['payment_status'] === 'refunded'): ?>
-                                     <span class="text-success btn-xs">已退费</span>
-                                <?php endif; ?>
-                            </td>
-                        </tr>
-                    <?php endforeach; ?>
-                </tbody>
-            </table>
-        </div>
-    <?php elseif ($_SERVER['REQUEST_METHOD'] === 'GET' && (isset($_GET['search_date']) || isset($_GET['search_query']))): ?>
-        <div class="message info-message" style="margin-top: 20px;">没有找到符合条件的挂号记录。</div>
-    <?php else: ?>
-        <div class="message info-message" style="margin-top: 20px;">请输入查询条件以查看挂号记录。</div>
-    <?php endif; ?>
+    <div class="table-responsive">
+        <table class="table-styled appointment-list-table">
+            <thead>
+                <tr>
+                    <th>序号</th>
+                    <th>患者唯一ID</th>
+                    <th>门诊号</th>
+                    <th>患者姓名</th>
+                    <th>性别</th>
+                    <th>年龄</th>
+                    <th>挂号科室</th>
+                    <th>挂号时间</th>
+                    <th>就诊状态</th>
+                    <th>支付状态</th>
+                    <th>操作</th>
+                </tr>
+            </thead>
+            <tbody id="appointmentListTableBody">
+                <tr>
+                    <td colspan="11" style="text-align:center; padding: 20px;">
+                        <div id="listLoadingIndicator" style="display: none;">正在加载数据...</div>
+                        <div id="listEmptyMessage">请输入查询条件以开始。</div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
 </div>
