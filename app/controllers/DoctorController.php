@@ -34,53 +34,39 @@ function doctor_dashboard_or_select_department(PDO $pdo): void {
 
     // 检查会话中是否已选择工作科室
     if (isset($_SESSION['current_doctor_department_id'])) {
-        // 如果已选择科室，显示数据仪表盘
         $page_title = "医生工作台";
         $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '医生') . "！";
         
         $dashboardModel = new DashboardModel($pdo);
         $today = date('Y-m-d');
 
-        // 获取全院的统计数据
-        $today_registration_stats = $dashboardModel->getRegistrationStats($today);
-        $today_revenue_stats = $dashboardModel->getRevenueStats($today);
-        
-        // 获取当前医生专属的统计数据
-        $doctor_today_stats = $dashboardModel->getDoctorTodayStats($doctor_id, $today);
+        // [关键修改] 调用新的、获取医生个人详细数据的方法
+        $doctor_stats = $dashboardModel->getDoctorTodayDetailedStats($doctor_id, $today);
 
-        // 准备要传递给通用视图的数据卡片
+        // [关键修改] 构建只包含医生个人数据的卡片
         $dashboard_cards = [
             [
-                'title' => '今日全院挂号人次',
-                'main_number' => $today_registration_stats['total'] ?? 0,
-                'sub_stats' => [
-                    ['label' => '门诊', 'value' => $today_registration_stats['outpatient'] ?? 0],
-                    ['label' => '急诊', 'value' => $today_registration_stats['emergency'] ?? 0]
-                ]
-            ],
-            [
-                'title' => '今日全院总收入 (元)',
-                'main_number' => number_format($today_revenue_stats['total'] ?? 0, 2),
-                'details_class' => 'revenue-details',
-                'sub_stats' => [
-                    ['label' => '挂号费', 'value' => number_format($today_revenue_stats['registration'] ?? 0, 2)],
-                    ['label' => '药品费', 'value' => number_format($today_revenue_stats['prescription'] ?? 0, 2)],
-                    ['label' => '各项费用', 'value' => '...'] // 为简洁起见，可省略部分明细
-                ]
-            ],
-            [
                 'title' => '我今日诊毕人次',
-                'main_number' => $doctor_today_stats['patients_seen'] ?? 0,
-                'sub_stats' => []
+                'main_number' => $doctor_stats['patients_seen']['total'] ?? 0,
+                'sub_stats' => [
+                    ['label' => '门诊', 'value' => $doctor_stats['patients_seen']['outpatient'] ?? 0],
+                    ['label' => '急诊', 'value' => $doctor_stats['patients_seen']['emergency'] ?? 0]
+                ]
             ],
             [
                 'title' => '我今日产生费用 (元)',
-                'main_number' => number_format($doctor_today_stats['revenue_generated'] ?? 0, 2),
-                'sub_stats' => []
+                'main_number' => number_format($doctor_stats['revenue']['total'] ?? 0, 2),
+                'details_class' => 'revenue-details',
+                'sub_stats' => [
+                    ['label' => '挂号费', 'value' => number_format($doctor_stats['revenue']['registration'] ?? 0, 2)],
+                    ['label' => '药品费', 'value' => number_format($doctor_stats['revenue']['prescription'] ?? 0, 2)],
+                    ['label' => '检验费', 'value' => number_format($doctor_stats['revenue']['lab_test'] ?? 0, 2)],
+                    ['label' => '检查费', 'value' => number_format($doctor_stats['revenue']['imaging_exam'] ?? 0, 2)],
+                    ['label' => '处置费', 'value' => number_format($doctor_stats['revenue']['disposal'] ?? 0, 2)],
+                ]
             ]
         ];
 
-        // 加载通用仪表盘视图
         require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
         
     } else {

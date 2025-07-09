@@ -1,6 +1,6 @@
 <?php
 /**
- * 文件路径: app/models/Dashboard.php (新建)
+ * 文件路径: app/models/Dashboard.php (已更新)
  * 描述: 提供仪表盘所需的所有数据聚合和统计功能。
  */
 
@@ -137,37 +137,63 @@ class DashboardModel
     }
 
     /**
-     * 获取特定医生的当日统计数据。
+     * [关键修改] 获取特定医生的、更详细的当日统计数据。
      * @param int $doctorId 医生用户ID
      * @param string $date 'Y-m-d' 格式的日期
      * @return array
      */
-    public function getDoctorTodayStats(int $doctorId, string $date): array
+    public function getDoctorTodayDetailedStats(int $doctorId, string $date): array
     {
-        $stats = ['patients_seen' => 0, 'revenue_generated' => 0];
-        try {
-            // 诊毕人次
-            $stmt_seen = $this->pdo->prepare("SELECT COUNT(*) FROM appointments WHERE doctor_id = :doctor_id AND status IN ('consultation_completed', 'treatment_completed') AND appointment_date = :app_date");
-            $stmt_seen->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
-            $stats['patients_seen'] = (int)$stmt_seen->fetchColumn();
+        $stats = [
+            'patients_seen' => ['total' => 0, 'outpatient' => 0, 'emergency' => 0],
+            'revenue' => ['registration' => 0, 'lab_test' => 0, 'imaging_exam' => 0, 'prescription' => 0, 'disposal' => 0, 'total' => 0]
+        ];
 
-            // 产生费用 (这是一个简化的估算，实际可能更复杂)
-            $stmt_revenue = $this->pdo->prepare("
-                SELECT SUM(total) as total_revenue FROM (
-                    SELECT SUM(olt.price_at_order) as total FROM ordered_lab_tests olt JOIN appointments a ON olt.appointment_id = a.id WHERE a.doctor_id = :doctor_id AND a.appointment_date = :app_date AND olt.status != 'cancelled'
-                    UNION ALL
-                    SELECT SUM(oie.price_at_order) as total FROM ordered_imaging_exams oie JOIN appointments a ON oie.appointment_id = a.id WHERE a.doctor_id = :doctor_id AND a.appointment_date = :app_date AND oie.status != 'cancelled'
-                    UNION ALL
-                    SELECT SUM(pr.total_price) as total FROM prescriptions pr JOIN appointments a ON pr.appointment_id = a.id WHERE a.doctor_id = :doctor_id AND a.appointment_date = :app_date AND pr.status != 'cancelled'
-                    UNION ALL
-                    SELECT SUM(odi.price_at_order * odi.quantity) as total FROM ordered_disposal_items odi JOIN appointments a ON odi.appointment_id = a.id WHERE a.doctor_id = :doctor_id AND a.appointment_date = :app_date AND odi.status != 'cancelled'
-                ) as revenue_sources
-            ");
-            $stmt_revenue->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
-            $stats['revenue_generated'] = (float)$stmt_revenue->fetchColumn();
+        try {
+            // 1. 诊毕人次统计 (按门诊/急诊分类)
+            $sql_seen = "SELECT 
+                            COUNT(*) as total,
+                            SUM(CASE WHEN initial_department_type = 'outpatient' THEN 1 ELSE 0 END) as outpatient,
+                            SUM(CASE WHEN initial_department_type = 'emergency' THEN 1 ELSE 0 END) as emergency
+                         FROM appointments 
+                         WHERE doctor_id = :doctor_id 
+                           AND status IN ('consultation_completed', 'treatment_completed') 
+                           AND appointment_date = :app_date";
+            $stmt_seen = $this->pdo->prepare($sql_seen);
+            $stmt_seen->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
+            $patients_seen_data = $stmt_seen->fetch(PDO::FETCH_ASSOC);
+            if ($patients_seen_data) {
+                $stats['patients_seen'] = $patients_seen_data;
+            }
+
+            // 2. 产生费用统计 (分项)
+            // 挂号费 (只计算该医生接诊的)
+            $stmt_reg = $this->pdo->prepare("SELECT SUM(registration_fee_at_order) FROM appointments WHERE doctor_id = :doctor_id AND appointment_date = :app_date AND payment_status = 'paid'");
+            $stmt_reg->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
+            $stats['revenue']['registration'] = (float)$stmt_reg->fetchColumn();
+            
+            // 其他费用
+            $stmt_lab = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_lab_tests WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            $stmt_lab->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stats['revenue']['lab_test'] = (float)$stmt_lab->fetchColumn();
+
+            $stmt_img = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_imaging_exams WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            $stmt_img->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stats['revenue']['imaging_exam'] = (float)$stmt_img->fetchColumn();
+
+            $stmt_presc = $this->pdo->prepare("SELECT SUM(total_price) FROM prescriptions WHERE doctor_id = :doctor_id AND DATE(created_at) = :created_date AND payment_status = 'paid'");
+            $stmt_presc->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stats['revenue']['prescription'] = (float)$stmt_presc->fetchColumn();
+            
+            $stmt_disp = $this->pdo->prepare("SELECT SUM(price_at_order * quantity) FROM ordered_disposal_items WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            $stmt_disp->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stats['revenue']['disposal'] = (float)$stmt_disp->fetchColumn();
+
+            // 计算总费用
+            $stats['revenue']['total'] = $stats['revenue']['registration'] + $stats['revenue']['lab_test'] + $stats['revenue']['imaging_exam'] + $stats['revenue']['prescription'] + $stats['revenue']['disposal'];
 
         } catch (PDOException $e) {
-            error_log("获取医生当日统计失败 (医生ID: {$doctorId}): " . $e->getMessage());
+            error_log("获取医生当日详细统计失败 (医生ID: {$doctorId}): " . $e->getMessage());
         }
         return $stats;
     }
