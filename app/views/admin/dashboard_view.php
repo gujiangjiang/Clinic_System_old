@@ -6,8 +6,9 @@
 ?>
 
 <div class="admin-content dashboard-container">
+    <?php // [关键修复 1] 使用当前用户的全名作为欢迎语 ?>
     <h2><?php echo htmlspecialchars($page_title ?? '管理员仪表盘'); ?></h2>
-    <p>欢迎回来，管理员！这里是您的系统运营数据概览。</p>
+    <p>欢迎回来，<?php echo htmlspecialchars($_SESSION['full_name'] ?? '管理员'); ?>！这里是您的系统运营数据概览。</p>
 
     <!-- 1. 今日核心数据统计 -->
     <div class="dashboard-section">
