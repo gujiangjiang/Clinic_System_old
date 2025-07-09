@@ -3,9 +3,8 @@
  * 文件描述: 首次安装设置页面的特定脚本。
  */
 
-/**
- * 根据系统偏好应用初始主题。
- */
+// [关键修复] 移除此函数，其功能已由 theme_init.js 在页面头部同步执行
+/*
 function applyInitialThemeForSetup() {
     const htmlElement = document.documentElement;
     if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
@@ -14,9 +13,11 @@ function applyInitialThemeForSetup() {
         htmlElement.setAttribute('data-theme', 'light');
     }
 }
+*/
 
 document.addEventListener('DOMContentLoaded', function() {
-    applyInitialThemeForSetup();
+    // [关键修复] 移除此处的初始调用
+    // applyInitialThemeForSetup();
     
     // 自动选择浏览器所在时区
     const timezoneSelect = document.getElementById('timezone');

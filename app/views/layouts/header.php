@@ -24,6 +24,9 @@
     <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
         <link rel="icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon">
     <?php endif; ?>
+    
+    <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/theme_init.js'); ?>"></script>
 
     <?php // 引入Google字体 ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">

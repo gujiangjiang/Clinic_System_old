@@ -29,32 +29,32 @@ function handleResize() {
 
 /**
  * 更改系统主题，并通过AJAX将会话中的偏好更新到服务器。
- * [已修改] 现在会在成功时显示Toast通知。
  * @param {string} theme - 'auto', 'light', 或 'dark'
  */
 function changeTheme(theme) {
-    document.documentElement.setAttribute('data-theme', theme);
-    // 注意：window.APP_BASE_URL 是由PHP在HTML中定义的全局变量
+    // [关键修复] 将主题偏好保存到 localStorage，以便 theme_init.js 可以立即访问
+    try {
+        window.localStorage.setItem('theme_preference_v2', theme);
+    } catch (e) {
+        console.warn("无法访问 localStorage，主题偏好将不会被持久化。");
+    }
+
+    applySystemThemePreference(); // 立即应用主题，不再依赖服务器响应
+
+    // 异步更新服务器端的会话
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${window.APP_BASE_URL}update_theme.php`, true);
     xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
     xhr.onload = function() {
         if (xhr.status >= 200 && xhr.status < 300) {
-            // --- 核心修改：处理AJAX响应并显示Toast ---
             try {
                 const response = JSON.parse(xhr.responseText);
-                // 检查响应状态是否成功，以及 showToast 函数是否存在
                 if (response.status === 'success' && typeof showToast === 'function') {
-                    // 调用全局的 showToast 函数显示成功消息
-                    showToast(response.message, 'success');
+                    // 不再在此处显示Toast，因为用户体验是即时的。如果需要，可以取消注释。
+                     showToast(response.message, 'success');
                 }
             } catch (e) {
                 console.error('解析主题更新响应失败:', e);
-            }
-            // --- 修改结束 ---
-
-            if (theme === 'auto') {
-                applySystemThemePreference();
             }
         } else {
             console.error("更新主题偏好失败。服务器响应: " + xhr.status);
@@ -79,11 +79,18 @@ function applySystemThemePreference() {
     const themeSelect = document.getElementById('theme_select');
     if (!themeSelect) return;
     const currentSelectedTheme = themeSelect.value;
+    
     if (currentSelectedTheme === 'auto') {
-        if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-            document.documentElement.setAttribute('data-theme', 'dark');
+        // [关键修复] 当选择“自动”时，也尝试从 localStorage 获取，如果不存在再检测系统
+        const storedTheme = window.localStorage.getItem('theme_preference_v2');
+        if (storedTheme && storedTheme !== 'auto') {
+             document.documentElement.setAttribute('data-theme', storedTheme);
         } else {
-            document.documentElement.setAttribute('data-theme', 'light');
+            if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+            } else {
+                document.documentElement.setAttribute('data-theme', 'light');
+            }
         }
     } else {
         document.documentElement.setAttribute('data-theme', currentSelectedTheme);
@@ -92,12 +99,24 @@ function applySystemThemePreference() {
 
 // --- 页面加载完成后的事件监听 ---
 document.addEventListener('DOMContentLoaded', () => {
-    applySystemThemePreference();
+    // [关键修复] 移除此处的初始调用，因为它已由 theme_init.js 在 <head> 中处理
+    // applySystemThemePreference(); 
+    
     const darkModeMediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-    if (darkModeMediaQuery.addEventListener) {
-        darkModeMediaQuery.addEventListener('change', applySystemThemePreference);
-    } else if (darkModeMediaQuery.addListener) {
-        darkModeMediaQuery.addListener(applySystemThemePreference);
+    
+    // 当系统主题发生变化时，如果用户选择的是“自动”，则同步更新页面主题
+    function handleSystemThemeChange(event) {
+        const themeSelect = document.getElementById('theme_select');
+        if (themeSelect && themeSelect.value === 'auto') {
+             document.documentElement.setAttribute('data-theme', event.matches ? 'dark' : 'light');
+        }
     }
+
+    if (darkModeMediaQuery.addEventListener) {
+        darkModeMediaQuery.addEventListener('change', handleSystemThemeChange);
+    } else if (darkModeMediaQuery.addListener) {
+        darkModeMediaQuery.addListener(handleSystemThemeChange);
+    }
+    
     window.addEventListener('resize', handleResize);
 });

@@ -122,6 +122,10 @@ $initial_theme_for_setup = 'auto';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo APP_NAME; ?> - 初始管理员设置</title>
+    
+    <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js"></script>
+    
     <!-- 引用主样式、设置页特定样式和Toast通知样式 -->
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/setup_page.css">

@@ -174,6 +174,10 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
     <?php if (!empty($hospital_logo_display_path)): ?>
         <link rel="icon" href="<?php echo $hospital_logo_display_path; ?>" type="image/x-icon">
     <?php endif; ?>
+    
+    <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js"></script>
+    
     <!-- 引用主样式、登录页特定样式和Toast通知样式 -->
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/login_page.css">
