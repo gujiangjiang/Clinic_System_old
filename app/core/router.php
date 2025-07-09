@@ -166,11 +166,11 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             }
             break;
         
-        // --- 其他医技科室路由 (检验、影像、药房、护士) ---
-        case 'lab_technician_dashboard':
+        // --- 医技科室路由 ---
+        case 'lab_technician_workstation':
         case 'lab_technician_enter_result':
             if (user_has_role('lab_technician')) {
-                if ($page === 'lab_technician_dashboard') lab_technician_dashboard($pdo);
+                if ($page === 'lab_technician_workstation') lab_technician_workstation($pdo);
                 else lab_technician_enter_result_form($pdo);
             } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
             break;

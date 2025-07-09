@@ -2,7 +2,7 @@
 // 文件路径: app/views/lab_technician/dashboard_view.php
 // 描述: 检验科工作台 - 待处理检验申请列表视图 (版本3 - 优化单号显示)
 
-// 由 LabTechnicianController 中的 lab_technician_dashboard 函数加载
+// 由 LabTechnicianController 中的 lab_technician_workstation 函数加载
 // 控制器应传递:
 // $page_title
 // $pending_lab_orders (根据当前筛选状态获取的检验单列表)
@@ -30,13 +30,13 @@ $current_filter = $current_status_filter ?? 'awaiting_sample'; // 默认筛选
         <div class="status-filters">
             <span>筛选状态:</span>
             <?php foreach ($status_filters_lab as $key => $label): ?>
-                <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard&status_filter=<?php echo $key; ?>"
+                <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation&status_filter=<?php echo $key; ?>"
                    class="btn btn-sm <?php echo ($current_filter === $key) ? 'btn-primary active' : 'btn-outline-primary'; ?>">
                     <?php echo htmlspecialchars($label); ?>
                 </a>
             <?php endforeach; ?>
         </div>
-        <button onclick="window.location.href = '<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard&status_filter=<?php echo $current_filter; ?>';" class="btn btn-sm btn-info">
+        <button onclick="window.location.href = '<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation&status_filter=<?php echo $current_filter; ?>';" class="btn btn-sm btn-info">
              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-arrow-clockwise" viewBox="0 0 16 16" style="margin-right: 5px; vertical-align: text-bottom;">
                 <path fill-rule="evenodd" d="M8 3a5 5 0 1 0 4.546 2.914.5.5 0 0 1 .908-.417A6 6 0 1 1 8 2z"/>
                 <path d="M8 4.466V.534a.25.25 0 0 1 .41-.192l2.36 1.966c.12.1.12.284 0 .384L8.41 4.658A.25.25 0 0 1 8 4.466"/>

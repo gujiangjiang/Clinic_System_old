@@ -5,12 +5,47 @@
 require_once __DIR__ . '/../models/Appointment.php'; 
 require_once __DIR__ . '/../models/LabTestItem.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+// [新增] 引入Dashboard模型
+require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
- * 显示检验科工作台/待处理检验申请列表。
+ * [新增] 显示检验科仪表盘。
  * @param PDO $pdo PDO数据库连接对象
  */
 function lab_technician_dashboard(PDO $pdo): void {
+    if (!user_has_role('lab_technician')) {
+        set_error_message("您没有权限访问此页面。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+        exit;
+    }
+
+    $page_title = "检验科仪表盘";
+    $welcome_message = "欢迎回来，" . htmlspecialchars($_SESSION['full_name'] ?? '检验技师') . "！";
+
+    $dashboardModel = new DashboardModel($pdo);
+    $lab_stats = $dashboardModel->getLabTechDashboardStats();
+
+    $dashboard_cards = [
+        [
+            'title' => '等待采样项目数',
+            'main_number' => $lab_stats['awaiting_sample'] ?? 0,
+            'sub_stats' => []
+        ],
+        [
+            'title' => '检验中项目数',
+            'main_number' => $lab_stats['processing'] ?? 0,
+            'sub_stats' => []
+        ]
+    ];
+    
+    require_once __DIR__ . '/../views/dashboard/general_dashboard_view.php';
+}
+
+/**
+ * [重命名] 显示检验科工作台/待处理检验申请列表。
+ * @param PDO $pdo PDO数据库连接对象
+ */
+function lab_technician_workstation(PDO $pdo): void {
     if (!user_has_role('lab_technician')) {
         set_error_message("您没有权限访问此页面。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
@@ -39,13 +74,7 @@ function lab_technician_dashboard(PDO $pdo): void {
             break;
     }
     
-    $pending_lab_orders = [];
-    if (function_exists('getLabOrdersByStatus')) { 
-        $pending_lab_orders = getLabOrdersByStatus($pdo, $statuses_to_fetch);
-    } else {
-        error_log("LabTechnicianController: CRITICAL - getLabOrdersByStatus 函数未找到。");
-        set_error_message("系统错误：无法加载待处理检验单列表。");
-    }
+    $pending_lab_orders = getLabOrdersByStatus($pdo, $statuses_to_fetch);
 
     require_once __DIR__ . '/../views/lab_technician/dashboard_view.php';
 }
