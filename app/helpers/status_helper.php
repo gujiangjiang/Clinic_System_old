@@ -29,6 +29,7 @@ class StatusHelper {
         return [
             'dashboard' => '仪表盘',
             // 管理员
+            'admin_dashboard' => '管理员仪表盘',
             'admin_users' => '用户管理',
             'admin_add_user' => '添加新用户',
             'admin_edit_user' => '编辑用户',
