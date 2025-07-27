@@ -54,16 +54,16 @@ class StatusHelper {
             'doctor_switch_department' => '切换科室',
             'doctor_show_transfer_form' => '患者转科',
             // 检验科
-            'lab_technician_dashboard' => '检验工作台',
+            'lab_technician_workstation' => '检验工作台',
             'lab_technician_enter_result' => '录入检验结果',
             // 影像科
-            'imaging_technician_dashboard' => '影像工作台',
+            'imaging_technician_workstation' => '影像工作台',
             'imaging_technician_enter_report' => '录入检查报告',
             // 药房
-            'pharmacist_dashboard' => '药房工作台',
+            'pharmacist_workstation' => '药房工作台',
             'pharmacist_dispense_form' => '处方发药',
             // 护士
-            'nurse_dashboard' => '护士工作站',
+            'nurse_workstation' => '护士工作站',
             'nurse_patient_record' => '患者护理记录',
         ];
     }
