@@ -37,7 +37,7 @@ $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender
 ?>
 <div class="lab-technician-content enter-result-container">
     <h2><?php echo htmlspecialchars($page_title ?? '录入检验结果'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
 
     <!-- 全局消息提示 -->
     <?php display_flash_messages(); // <-- 重构后的代码 ?>
@@ -84,7 +84,7 @@ $patient_gender_display = $gender_map_display[$lab_order_details['patient_gender
                     <?php if ($is_readonly && $current_status === 'completed' && !(isset($_GET['edit']) && $_GET['edit'] === 'true')): ?>
                          <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_enter_result&ordered_lab_test_id=<?php echo $ordered_lab_test_id_for_form; ?>&edit=true" class="btn btn-warning">修改结果</a>
                     <?php endif; ?>
-                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_dashboard" class="btn btn-secondary">返回工作台</a>
+                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=lab_technician_workstation" class="btn btn-secondary">返回工作台</a>
                 </div>
             </form>
         <?php else: ?>

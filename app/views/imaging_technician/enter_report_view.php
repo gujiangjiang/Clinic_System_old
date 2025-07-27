@@ -36,7 +36,7 @@ $patient_gender_display = $gender_map_display[$imaging_order_details['patient_ge
 ?>
 <div class="imaging-technician-content enter-report-container">
     <h2><?php echo htmlspecialchars($page_title ?? '录入检查报告'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_workstation" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
 
     <!-- 全局消息提示 -->
     <?php display_flash_messages(); // <-- 重构后的代码 ?>
@@ -82,7 +82,7 @@ $patient_gender_display = $gender_map_display[$imaging_order_details['patient_ge
                     <?php if ($is_readonly && $current_status === 'completed'): ?>
                          <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_enter_report&ordered_imaging_exam_id=<?php echo $ordered_imaging_exam_id_for_form; ?>&edit=true" class="btn btn-warning">修改报告</a>
                     <?php endif; ?>
-                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_dashboard" class="btn btn-secondary">返回工作台</a>
+                    <a href="<?php echo APP_BASE_URL; ?>index.php?page=imaging_technician_workstation" class="btn btn-secondary">返回工作台</a>
                 </div>
             </form>
         <?php else: ?>

@@ -148,7 +148,7 @@ function nurse_patient_record_page(PDO $pdo): void {
 
     if (empty($patient_id) || !ctype_digit((string)$patient_id)) {
         set_error_message("无效的患者ID。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation');
         exit;
     }
     $patient_id = (int)$patient_id;
@@ -159,7 +159,7 @@ function nurse_patient_record_page(PDO $pdo): void {
     }
     if (!$patient) {
         set_error_message("找不到患者信息 (ID: {$patient_id})。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation');
         exit;
     }
     
@@ -232,7 +232,7 @@ function nurse_patient_record_page(PDO $pdo): void {
 function nurse_save_vital_signs_action(PDO $pdo): void {
     if (!user_has_role('nurse') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         set_error_message("非法操作。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation');
         exit;
     }
 
@@ -244,7 +244,7 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
     $redirect_patient_id = !empty($patient_id) && ctype_digit((string)$patient_id) ? (int)$patient_id : null;
     $redirect_appointment_id = !empty($appointment_id) && ctype_digit((string)$appointment_id) ? (int)$appointment_id : null;
     
-    $redirect_url = APP_BASE_URL . 'index.php?page=nurse_dashboard'; // 默认回工作台
+    $redirect_url = APP_BASE_URL . 'index.php?page=nurse_workstation'; // 默认回工作台
     if($redirect_patient_id) {
         $redirect_url = APP_BASE_URL . 'index.php?page=nurse_patient_record&patient_id=' . $redirect_patient_id;
         if($redirect_appointment_id) {
@@ -304,7 +304,7 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
 function nurse_execute_disposal_action(PDO $pdo): void {
     if (!user_has_role('nurse') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         set_error_message("非法操作。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation');
         exit;
     }
 
@@ -313,7 +313,7 @@ function nurse_execute_disposal_action(PDO $pdo): void {
 
     if (empty($ordered_disposal_item_id) || !ctype_digit((string)$ordered_disposal_item_id) || $nurse_id === null) {
         set_error_message("无效的处置项目ID或无法确定护士身份。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation');
         exit;
     }
     $ordered_disposal_item_id = (int)$ordered_disposal_item_id;
@@ -347,7 +347,7 @@ function nurse_execute_disposal_action(PDO $pdo): void {
         set_error_message("系统错误：无法执行处置操作。");
         error_log("NurseController: CRITICAL - updateOrderedDisposalItemStatus 函数未找到。");
     }
-    header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_dashboard'); // 或重定向回患者护理记录页
+    header('Location: ' . APP_BASE_URL . 'index.php?page=nurse_workstation'); // 或重定向回患者护理记录页
     exit;
 }
 

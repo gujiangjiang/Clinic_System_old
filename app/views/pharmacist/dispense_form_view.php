@@ -32,7 +32,7 @@ $can_dispense = ($prescription_details_full['status'] === 'pending_pharmacy' && 
 ?>
 <div class="pharmacist-content dispense-form-container">
     <h2><?php echo htmlspecialchars($page_title ?? '处方发药确认'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=pharmacist_workstation" class="btn btn-sm btn-secondary">&laquo; 返回工作台</a></p>
 
     <!-- 全局消息提示 -->
     <?php display_flash_messages(); // <-- 重构后的代码 ?>

@@ -30,7 +30,7 @@ $patient_gender_display = $gender_map_display[$patient['gender']] ?? $patient['g
 ?>
 <div class="nurse-content patient-nursing-record-container">
     <h2><?php echo htmlspecialchars($page_title ?? '患者护理记录'); ?></h2>
-    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_dashboard" class="btn btn-sm btn-secondary">&laquo; 返回患者查询/工作台</a></p>
+    <p><a href="<?php echo APP_BASE_URL; ?>index.php?page=nurse_workstation" class="btn btn-sm btn-secondary">&laquo; 返回患者查询/工作台</a></p>
 
     <!-- 全局消息提示 -->
     <?php display_flash_messages(); // <-- 重构后的代码 ?>

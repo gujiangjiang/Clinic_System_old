@@ -88,7 +88,7 @@ function pharmacist_dispense_prescription_form(PDO $pdo): void {
     $prescription_id = $_GET['prescription_id'] ?? null;
     if (empty($prescription_id) || !ctype_digit((string)$prescription_id)) {
         set_error_message("无效的处方ID。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_workstation');
         exit;
     }
     $prescription_id = (int)$prescription_id;
@@ -99,7 +99,7 @@ function pharmacist_dispense_prescription_form(PDO $pdo): void {
     } else {
         error_log("PharmacistController: CRITICAL - getPrescriptionByIdWithDetailsAndPatient 函数未找到。");
         set_error_message("系统错误：无法加载处方详情。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_workstation');
         exit;
     }
 
@@ -123,7 +123,7 @@ function pharmacist_dispense_prescription_form(PDO $pdo): void {
 function pharmacist_confirm_dispense_action(PDO $pdo): void {
     if (!user_has_role('pharmacist') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         set_error_message("非法操作。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_workstation');
         exit;
     }
 
@@ -132,7 +132,7 @@ function pharmacist_confirm_dispense_action(PDO $pdo): void {
 
     if (empty($prescription_id) || !ctype_digit((string)$prescription_id) || $pharmacist_id === null) {
         set_error_message("无效的处方ID或无法确定药剂师身份。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_workstation');
         exit;
     }
     $prescription_id = (int)$prescription_id;
@@ -157,7 +157,7 @@ function pharmacist_confirm_dispense_action(PDO $pdo): void {
     } else {
         set_error_message("系统错误：无法执行发药操作。");
     }
-    header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_dashboard');
+    header('Location: ' . APP_BASE_URL . 'index.php?page=pharmacist_workstation');
     exit;
 }
 

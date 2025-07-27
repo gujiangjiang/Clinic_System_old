@@ -91,7 +91,7 @@ function lab_technician_workstation(PDO $pdo): void {
 function lab_technician_update_order_status_action(PDO $pdo): void {
     if (!user_has_role('lab_technician') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         set_error_message("非法操作。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation');
         exit;
     }
 
@@ -105,7 +105,7 @@ function lab_technician_update_order_status_action(PDO $pdo): void {
     if (empty($ordered_lab_test_id) || !ctype_digit((string)$ordered_lab_test_id) || 
         empty($new_status) || !in_array($new_status, $allowed_statuses_to_set)) {
         set_error_message("无效的请求参数。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard&status_filter=' . $current_filter_for_redirect);
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation&status_filter=' . $current_filter_for_redirect);
         exit;
     }
     $ordered_lab_test_id = (int)$ordered_lab_test_id;
@@ -133,7 +133,7 @@ function lab_technician_update_order_status_action(PDO $pdo): void {
     } else {
         set_error_message("系统错误：无法更新检验单状态。");
     }
-    header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard&status_filter=' . $redirect_filter_after_update);
+    header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation&status_filter=' . $redirect_filter_after_update);
     exit;
 }
 
@@ -150,7 +150,7 @@ function lab_technician_enter_result_form(PDO $pdo): void {
     $ordered_lab_test_id = $_GET['ordered_lab_test_id'] ?? null;
     if (empty($ordered_lab_test_id) || !ctype_digit((string)$ordered_lab_test_id)) {
         set_error_message("无效的检验单ID。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation');
         exit;
     }
     $ordered_lab_test_id = (int)$ordered_lab_test_id;
@@ -160,7 +160,7 @@ function lab_technician_enter_result_form(PDO $pdo): void {
         $lab_order_details = getOrderedLabTestDetailsById($pdo, $ordered_lab_test_id);
     } else {
         set_error_message("系统错误：无法加载检验单详情。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation');
         exit;
     }
     
@@ -171,7 +171,7 @@ function lab_technician_enter_result_form(PDO $pdo): void {
 
     if (!$lab_order_details) {
         set_error_message("找不到指定的检验单 (" . $display_identifier . ")。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation');
         exit;
     }
     
@@ -201,7 +201,7 @@ function lab_technician_enter_result_form(PDO $pdo): void {
 function lab_technician_submit_result_action(PDO $pdo): void {
     if (!user_has_role('lab_technician') || $_SERVER['REQUEST_METHOD'] !== 'POST') {
         set_error_message("非法操作。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard');
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation');
         exit;
     }
 
@@ -209,7 +209,7 @@ function lab_technician_submit_result_action(PDO $pdo): void {
     $result_text = trim($_POST['result_text'] ?? '');
     $current_user_id = get_current_user_id();
 
-    $redirect_url_on_error = APP_BASE_URL . 'index.php?page=lab_technician_dashboard';
+    $redirect_url_on_error = APP_BASE_URL . 'index.php?page=lab_technician_workstation';
     if (!empty($ordered_lab_test_id) && ctype_digit((string)$ordered_lab_test_id)) {
         $redirect_url_on_error = APP_BASE_URL . 'index.php?page=lab_technician_enter_result&ordered_lab_test_id=' . $ordered_lab_test_id;
     }
@@ -247,7 +247,7 @@ function lab_technician_submit_result_action(PDO $pdo): void {
     if ($save_success) {
         // [修改] 使用新的标识符显示成功消息
         set_success_message("检验单 (" . $display_identifier . ") 结果已成功保存并标记为完成。");
-        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_dashboard&status_filter=completed'); 
+        header('Location: ' . APP_BASE_URL . 'index.php?page=lab_technician_workstation&status_filter=completed'); 
     } else {
         if (!is_message_set('error')) {  // 使用新函数，而不是直接访问 $_SESSION
              set_error_message("保存检验结果 (" . $display_identifier . ") 失败。");
