@@ -48,34 +48,19 @@ function get_pdo_connection(): ?PDO
 
                 // ======================= 优化后的时区同步代码开始 =======================
                 try {
-                    // 1. [已修复] 从数据库的 settings 表中直接查询 'timezone' 字段
+                    // 不再查询本地时区设置，直接将MySQL会话时区设置为UTC (+00:00)
+                    $pdo_instance->exec("SET time_zone = '+00:00'");
+                    
+                    // 同时，确保PHP脚本的默认时区与管理员在后台设定的时区一致
                     $stmt = $pdo_instance->query("SELECT timezone FROM settings WHERE id = 1 LIMIT 1");
                     $setting_timezone = $stmt->fetchColumn();
-
-                    // 2. 确定要使用的时区
-                    // 如果数据库中有设置，则使用它；否则，回退到PHP环境的默认时区
                     $app_timezone = $setting_timezone ?: date_default_timezone_get();
-
-                    // 3. 将此最终时区应用到PHP环境中 (如果不同)
                     if (date_default_timezone_get() !== $app_timezone) {
                         date_default_timezone_set($app_timezone);
                     }
-                    
-                    // 4. 计算时区偏移量 (例如, +08:00)，以最大限度兼容所有MySQL服务器
-                    $dt = new DateTime("now", new DateTimeZone($app_timezone));
-                    $offset_seconds = $dt->getOffset();
-                    $offset_string = sprintf('%+03d:%02d', $offset_seconds / 3600, abs(($offset_seconds % 3600) / 60));
-                    
-                    // 5. 为当前数据库连接会话设置时区
-                    $pdo_instance->exec("SET time_zone = '" . $offset_string . "'");
-
                 } catch (Exception $tz_e) {
-                    // 如果在上述过程中发生任何错误 (例如 settings 表不存在), 
-                    // 记录错误日志，但程序不中断执行，以保证基础功能可用。
                     error_log("Database Timezone Sync Error: " . $tz_e->getMessage());
                 }
-                // ======================= 优化后的时区同步代码结束 =======================
-
                 break;
 
             case 'sqlite':

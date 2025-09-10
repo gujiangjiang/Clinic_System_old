@@ -123,13 +123,39 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     /**
-     * 格式化日期时间字符串
-     * @param {string} dateTimeString - 'YYYY-MM-DD HH:MM:SS' 格式的字符串
-     * @returns {string} 'YYYY-MM-DD HH:MM' 格式的字符串
+     * [已修复] 格式化从服务器收到的UTC日期时间字符串为浏览器本地时间。
+     * @param {string} utcDateTimeString - 'YYYY-MM-DD HH:MM:SS' 格式的UTC时间字符串
+     * @returns {string} 'YYYY-MM-DD HH:MM' 格式的本地时间字符串
      */
-    function formatDateTime(dateTimeString) {
-        if (!dateTimeString) return 'N/A';
-        return dateTimeString.substring(0, 16);
+    function formatDateTime(utcDateTimeString) {
+        if (!utcDateTimeString) return 'N/A';
+
+        try {
+            // JavaScript Date对象可以解析 'YYYY-MM-DD HH:MM:SS'，但默认会把它当作本地时间。
+            // 为了正确地将其解析为UTC时间，我们需要将格式调整为ISO 8601标准格式，
+            // 即 'YYYY-MM-DDTHH:MM:SSZ'。
+            const isoUtcString = utcDateTimeString.replace(' ', 'T') + 'Z';
+            const date = new Date(isoUtcString);
+
+            // getFullYear(), getMonth() 等方法会返回基于浏览器本地时区的时间
+            const year = date.getFullYear();
+            const month = String(date.getMonth() + 1).padStart(2, '0');
+            const day = String(date.getDate()).padStart(2, '0');
+            const hours = String(date.getHours()).padStart(2, '0');
+            const minutes = String(date.getMinutes()).padStart(2, '0');
+
+            // 检查日期是否有效，防止因无效输入返回 'NaN-NaN-NaN NaN:NaN'
+            if (isNaN(year)) {
+                // 如果解析失败，返回原始字符串的截断版作为回退
+                return utcDateTimeString.substring(0, 16);
+            }
+
+            return `${year}-${month}-${day} ${hours}:${minutes}`;
+        } catch (e) {
+            console.error("日期格式化失败:", e);
+            // 如果发生任何错误，同样返回截断的原始字符串
+            return utcDateTimeString.substring(0, 16);
+        }
     }
 
     /**
