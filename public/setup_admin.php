@@ -131,7 +131,7 @@ $initial_theme_for_setup = 'auto';
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/setup_page.css">
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/toast.css">
 </head>
-<body>
+<body class="setup-page">
     <div class="setup-container">
         <h2>首次管理员设置</h2>
         <p class="info-message">欢迎使用 <?php echo APP_NAME; ?>！请设置您的管理员密码、医院名称和系统时区以完成初始配置。</p>
