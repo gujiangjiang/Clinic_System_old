@@ -90,6 +90,7 @@ function admin_users_list(PDO $pdo): void {
 function admin_add_user_form(PDO $pdo): void {
     global $all_options; // 使用全局加载的选项数据
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']); 
     $page_title = "添加新用户";
     $departments = getAllDepartments($pdo, true); 
     // $roles 变量将由视图文件内部的 USER_ROLES 常量提供
@@ -580,6 +581,7 @@ function admin_disposal_items_list(PDO $pdo): void {
  */
 function admin_add_disposal_item_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新处置项目";
     require_once __DIR__ . '/../views/admin/disposal_item_form_view.php';
 }
@@ -734,6 +736,7 @@ function admin_departments_list(PDO $pdo): void {
  */
 function admin_add_department_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新科室";
     require_once __DIR__ . '/../views/admin/department_form_view.php';
 }

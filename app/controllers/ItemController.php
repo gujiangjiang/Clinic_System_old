@@ -41,6 +41,7 @@ function admin_lab_test_categories_list(PDO $pdo): void {
  */
 function admin_add_lab_test_category_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新检验分类";
     require_once __DIR__ . '/../views/admin/lab_test_category_form_view.php';
 }
@@ -164,6 +165,7 @@ function admin_lab_test_items_list(PDO $pdo): void {
  */
 function admin_add_lab_test_item_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新检验项目";
     $categories = getAllLabTestCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/lab_test_item_form_view.php';
@@ -302,6 +304,7 @@ function admin_imaging_exam_categories_list(PDO $pdo): void {
  */
 function admin_add_imaging_exam_category_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新检查分类";
     require_once __DIR__ . '/../views/admin/imaging_exam_category_form_view.php';
 }
@@ -425,6 +428,7 @@ function admin_imaging_exam_items_list(PDO $pdo): void {
  */
 function admin_add_imaging_exam_item_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新检查项目";
     $categories = getAllImagingExamCategories($pdo, true);
     require_once __DIR__ . '/../views/admin/imaging_exam_item_form_view.php';

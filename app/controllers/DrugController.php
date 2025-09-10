@@ -24,6 +24,7 @@ function admin_drug_categories_list(PDO $pdo): void {
  */
 function admin_add_drug_category_form(PDO $pdo): void {
     if (!is_admin()) { set_error_message("您没有权限访问此页面。"); header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard'); exit; }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新药品分类";
     require_once __DIR__ . '/../views/admin/drug_category_form_view.php';
 }
@@ -150,6 +151,7 @@ function admin_add_drug_form(PDO $pdo): void {
         header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
         exit;
     }
+    unset($_SESSION['form_input_data']);
     $page_title = "添加新药品";
     $drug_categories = getAllDrugCategories($pdo, true); // 获取激活的药品分类用于下拉选择
     require_once __DIR__ . '/../views/admin/drug_form_view.php'; // 需要创建此视图
