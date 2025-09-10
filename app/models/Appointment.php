@@ -78,9 +78,11 @@ function checkExistingAppointmentToday(PDO $pdo, ?string $idCardNumber, ?int $pa
  */
 function getNextDepartmentDailySequence(PDO $pdo, int $departmentId, string $date): string {
     try {
+        $driver_name = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $cast_type = ($driver_name === 'mysql') ? 'UNSIGNED' : 'INTEGER';
         // 查询时使用 initial_department_id 来确定特定科室当天的最大序号
         // 并且只考虑那些状态不是已取消或已退费的有效挂号
-        $stmt = $pdo->prepare("SELECT MAX(CAST(department_visit_sequence AS INTEGER)) 
+        $stmt = $pdo->prepare("SELECT MAX(CAST(department_visit_sequence AS {$cast_type})) 
                                FROM appointments 
                                WHERE initial_department_id = :initial_department_id 
                                  AND appointment_date = :appointment_date
@@ -126,8 +128,8 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         $outpatient_id_sequence = (int)substr($full_outpatient_id, 6);
         $appointment_date = date('Y-m-d'); 
         $department_visit_sequence = getNextDepartmentDailySequence($pdo, (int)$appointmentData['department_id'], $appointment_date);
-        if ($department_visit_sequence === "000") { 
-            throw new Exception("无法生成科室就诊序号。");
+        if ($department_visit_sequence === "ERR" || $department_visit_sequence === "000") { 
+            throw new Exception("无法生成有效的科室就诊序号，数据库查询失败或返回了无效值。");
         }
 
         $sql = "INSERT INTO appointments 
