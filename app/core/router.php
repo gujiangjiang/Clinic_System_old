@@ -1,45 +1,43 @@
 <?php
 /**
- * 文件路径: app/core/router.php (已更新)
+ * 文件路径: app/core/router.php (已修复)
  * 描述: 应用程序的核心路由器。
- * 根据URL中的 'page' 参数，将请求分发到对应的控制器函数。
+ * 根据URL中的 'page' 参数，将页面渲染请求分发到对应的控制器函数。
+ * * [修复说明]:
+ * - 解决了在权限不足时因 header.php 已输出内容而导致的 "headers already sent" 警告。
+ * - 当用户无权访问某个页面时，不再直接调用 header() 跳转，
+ * 而是加载一个通用的 redirect_with_message_view.php 视图。
+ * - 这个视图会显示一个明确的错误消息（例如“权限不足”），然后通过JavaScript自动将用户跳转到他们自己的仪表盘，
+ * 从而提供了更稳定和友好的用户体验。
  */
 
-// 确保此文件不能被直接访问
+// 确保此文件不能被直接访问，通常由 index.php 引入
 if (!defined('PROJECT_ROOT')) {
     exit('直接访问被禁止。');
 }
 
 /**
- * 根据页面参数路由到相应的控制器函数。
+ * 根据页面参数路由到相应的控制器函数以渲染页面。
  *
  * @param string $page      从 $_GET['page'] 获取的页面标识符。
  * @param PDO    $pdo       数据库连接对象。
- * @param string $user_role 当前登录用户的角色。
+ * @param string|null $user_role 当前登录用户的角色。
  * @return void
  */
 function route_request(string $page, PDO $pdo, ?string $user_role): void 
 {
-    // 根据用户角色和页面参数，调用相应的控制器函数
-    // 使用 'case' 语句来匹配不同的页面请求
+    // 使用 'switch' 语句来匹配不同的页面渲染请求
     switch ($page) {
-        // --- 管理员 (Admin) 路由 ---
-        case 'admin_dashboard':
-            if (user_has_role('admin')) {
-                admin_dashboard($pdo);
-            } else {
-                set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit;
-            }
-            break;
-            
+        
+        // --- 仪表盘 (Dashboard) 路由 ---
+        // 这是一个多角色共享的入口点，根据当前用户的角色分发到不同的仪表盘页面。
         case 'dashboard':
-            // 仪表盘是多角色共享的入口，根据角色分发
             switch ($user_role) {
                 case 'admin':
                     admin_dashboard($pdo);
                     break;
                 case 'receptionist':
-                    // [关键修复] 实例化 ReceptionController 并调用其 dashboard 方法
+                    // 实例化 ReceptionController 并调用其 dashboard 方法
                     $receptionController = new ReceptionController($pdo);
                     $receptionController->dashboard();
                     break;
@@ -59,12 +57,15 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     nurse_dashboard($pdo);
                     break;
                 default:
+                    // 如果用户的角色没有定义特定的仪表盘，显示一个通用欢迎信息。
                     echo "<p>欢迎来到系统。您的角色尚无默认主页。</p>";
                     break;
             }
             break;
-        
-        // 管理员专属页面
+
+        // --- 管理员 (Admin) 路由 ---
+        // 将所有管理员专属的页面集中处理，首先进行一次权限检查。
+        case 'admin_dashboard':
         case 'admin_users':
         case 'admin_add_user':
         case 'admin_edit_user':
@@ -96,8 +97,9 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
         case 'admin_add_disposal_item':
         case 'admin_edit_disposal_item':
             if (user_has_role('admin')) {
-                // 简化版：直接用一个大的switch case
+                // 如果是管理员，则根据具体的页面参数调用对应的控制器函数
                 switch($page) {
+                    case 'admin_dashboard': admin_dashboard($pdo); break;
                     case 'admin_users': admin_users_list($pdo); break;
                     case 'admin_add_user': admin_add_user_form($pdo); break;
                     case 'admin_edit_user': admin_edit_user_form($pdo, (int)($_GET['id'] ?? 0)); break;
@@ -130,9 +132,11 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     case 'admin_edit_disposal_item': admin_edit_disposal_item_form($pdo, (int)($_GET['id'] ?? 0)); break;
                 }
             } else {
-                set_error_message("您没有权限访问此页面。");
-                header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-                exit;
+                // [修复] 如果非管理员访问，则加载消息跳转页面
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
             }
             break;
 
@@ -141,7 +145,7 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
         case 'reception_appointments':
         case 'reception_billing':
             if (user_has_role('receptionist')) {
-                // [关键修复] 实例化 ReceptionController 并调用相应方法
+                // 实例化 ReceptionController 并调用相应方法
                 $receptionController = new ReceptionController($pdo);
                 switch($page) {
                    case 'reception_register': $receptionController->reception_register_form(); break;
@@ -149,9 +153,11 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                    case 'reception_billing': $receptionController->reception_billing_form(); break;
                 }
             } else {
-                set_error_message("您没有权限访问此页面。");
-                header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-                exit;
+                // [修复] 如果非挂号收费员访问，则加载消息跳转页面
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
             }
             break;
 
@@ -170,19 +176,27 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     case 'doctor_show_transfer_form': doctor_show_transfer_department_form($pdo); break;
                 }
             } else {
-                set_error_message("您没有权限访问此页面。");
-                header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
-                exit;
+                // [修复] 如果非医生访问，则加载消息跳转页面
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
             }
             break;
         
-        // --- 医技科室路由 ---
+        // --- 医技科室路由 (检验、影像、药房) ---
         case 'lab_technician_workstation':
         case 'lab_technician_enter_result':
             if (user_has_role('lab_technician')) {
                 if ($page === 'lab_technician_workstation') lab_technician_workstation($pdo);
                 else lab_technician_enter_result_form($pdo);
-            } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
+            } else { 
+                // [修复] 权限不足处理
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+            }
             break;
 
         case 'imaging_technician_workstation':
@@ -190,7 +204,13 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             if (user_has_role('radiology_technician')) {
                 if ($page === 'imaging_technician_workstation') imaging_technician_workstation($pdo);
                 else imaging_technician_enter_report_form($pdo);
-            } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
+            } else { 
+                // [修复] 权限不足处理
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+            }
             break;
 
         case 'pharmacist_workstation':
@@ -198,7 +218,13 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
             if (user_has_role('pharmacist')) {
                 if ($page === 'pharmacist_workstation') pharmacist_workstation($pdo);
                 else pharmacist_dispense_prescription_form($pdo);
-            } else { set_error_message("权限不足。"); header('Location: index.php?page=dashboard'); exit; }
+            } else { 
+                // [修复] 权限不足处理
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+            }
             break;
 
         // --- 护士 (Nurse) 路由 ---
@@ -211,16 +237,18 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     nurse_patient_record_page($pdo);
                 }
             } else { 
-                set_error_message("权限不足。"); 
-                header('Location: index.php?page=dashboard'); 
-                exit; 
+                // [修复] 权限不足处理
+                $redirect_message = "权限不足，您无法访问此页面。";
+                $redirect_url = APP_BASE_URL . 'index.php?page=dashboard';
+                $message_type = 'error';
+                require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
             }
             break;
 
-        // --- 默认路由 ---
+        // --- 默认路由 (404 Not Found) ---
+        // 如果请求的 'page' 参数在以上所有 case 中都未匹配到，则执行此默认逻辑
         default:
-            // 如果页面未找到，可以显示404页面或重定向到仪表盘
-            http_response_code(404);
+            http_response_code(404); // 设置HTTP状态码为404
             echo "<h2>404 - 页面未找到</h2>";
             echo "<p>您请求的页面 '<strong>" . htmlspecialchars($page) . "</strong>' 不存在。</p>";
             echo '<a href="' . APP_BASE_URL . 'index.php?page=dashboard">返回仪表盘</a>';
