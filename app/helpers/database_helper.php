@@ -48,8 +48,8 @@ function get_pdo_connection(): ?PDO
 
                 // ======================= 优化后的时区同步代码开始 =======================
                 try {
-                    // 1. 从数据库的 settings 表中查询管理员设定的时区
-                    $stmt = $pdo_instance->query("SELECT value FROM settings WHERE `key` = 'timezone' LIMIT 1");
+                    // 1. [已修复] 从数据库的 settings 表中直接查询 'timezone' 字段
+                    $stmt = $pdo_instance->query("SELECT timezone FROM settings WHERE id = 1 LIMIT 1");
                     $setting_timezone = $stmt->fetchColumn();
 
                     // 2. 确定要使用的时区

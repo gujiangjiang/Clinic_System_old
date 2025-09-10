@@ -1279,6 +1279,8 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
     try {
         $status_placeholders = implode(',', array_fill(0, count($statuses), '?'));
         $today_date = date('Y-m-d');
+        $driver_name = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $cast_type = ($driver_name === 'mysql') ? 'UNSIGNED' : 'INTEGER';
         $sql = "SELECT a.id as appointment_id, a.full_outpatient_id, a.appointment_date, 
                        a.created_at as registration_time, a.status as appointment_status, 
                        a.department_visit_sequence, 
@@ -1291,7 +1293,7 @@ function getTodaysPatientsByDeptAndStatus(PDO $pdo, int $departmentId, array $st
                 JOIN patients p ON a.patient_id = p.id 
                 -- JOIN departments d ON a.department_id = d.id -- 这个JOIN获取的是当前科室信息
                 WHERE a.department_id = ? AND a.appointment_date = ? AND a.status IN ({$status_placeholders}) 
-                ORDER BY CAST(a.department_visit_sequence AS INTEGER) ASC, a.created_at ASC";
+                ORDER BY CAST(a.department_visit_sequence AS {$cast_type}) ASC, a.created_at ASC";
         $params = array_merge([$departmentId, $today_date], $statuses);
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
