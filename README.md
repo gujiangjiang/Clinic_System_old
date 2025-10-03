@@ -28,7 +28,7 @@
 ## **4\. 目录结构**
 
 建议采用以下目录结构，以保持代码的清晰和可维护性：
-
+```
 /clinic\_system/  
 ├── public/                  \# Web 服务器根目录 (Nginx 指向此目录)  
 │   ├── index.php            \# 应用程序主入口文件  
@@ -61,6 +61,7 @@
 │       └── logos/  
 └── templates/               \# 打印模板、邮件模板等  
     └── medical\_record\_template.html \# 病历打印模板示例
+```
 
 ## **5\. 数据库设计 (SQLite)**
 
