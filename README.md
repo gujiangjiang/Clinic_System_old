@@ -3,6 +3,7 @@
 
 ### 本网站使用 [Google Gemini 2.5](https://gemini.google.com/) 生成并优化
 ### 更新日志：[CHANGELOG](./docs/CHANGELOG.md)
+### 开发与协作规范：[AGENTS.md](./AGENTS.md)
 
 # **简易门诊一体化系统 \- 设计方案**
 
@@ -447,3 +448,21 @@ server {
 5. **集成与测试**: 逐步集成前后端，进行单元测试和集成测试。
 
 这是一个庞大的项目，建议采用敏捷开发的方式，小步快跑，逐步迭代完善。
+
+## **11\. 本地测试环境（FrankenPHP）**
+
+本地开发 / 测试推荐使用 [FrankenPHP](https://frankenphp.dev/) 单二进制（无需安装 Nginx / PHP-FPM）：
+
+```bash
+# 启动本地测试服务器（默认 http://localhost:8001）
+bash tools/start.sh
+```
+
+- 运行时定位：PATH 中的 `frankenphp` 或 `~/.local/bin/frankenphp`（PHP 8.5，含 pdo_sqlite / pdo_mysql / mbstring / gd 等扩展）
+- 首次访问会自动跳转「首次管理员设置」页，按提示设置管理员密码、医院名称与系统时区
+- 端口可通过环境变量覆盖：`PORT=9000 bash tools/start.sh`
+- 语法检查：`~/.local/bin/frankenphp php-cli tools/lint/php-lint.php`
+- 服务器健康检查（挂了自动重启）：`~/.local/bin/frankenphp php-cli tools/lint/php-server-check.php`
+- 重置测试数据：停止服务后删除 `data/clinic.sqlite`，下次访问重新进入首次安装流程
+
+详细开发规范与提交流程见 [AGENTS.md](./AGENTS.md)。

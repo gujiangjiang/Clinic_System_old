@@ -1,2 +1,4 @@
 data/clinic.sqlite
 /public/storage/uploads
+*.log
+.DS_Store
