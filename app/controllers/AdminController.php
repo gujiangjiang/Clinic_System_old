@@ -466,7 +466,7 @@ if (!is_dir($upload_dir)) {
     // 如果目录不存在，尝试使用该路径字符串来创建它
     // mkdir 的第三个参数 true 会递归创建所有不存在的父目录
     if (!mkdir($upload_dir, 0755, true) && !is_dir($upload_dir)) { // 创建后再次检查，确保万无一失
-        set_error_message("LOGO上传目录配置错误或无法创建：") . htmlspecialchars($upload_dir);
+        set_error_message("LOGO上传目录配置错误或无法创建：" . htmlspecialchars($upload_dir));
         error_log("AdminController: LOGO upload directory is invalid or not creatable: " . $upload_dir);
         header('Location: ' . APP_BASE_URL . 'index.php?page=admin_system_settings');
         exit;
