@@ -14,11 +14,13 @@
  */
 function generateDailySequentialNumber(PDO $pdo, string $prefix): string {
     try {
-        // 步骤 1: 确保当天该类型的前缀记录存在。
-        // ON CONFLICT...DO NOTHING 可以在没有活动事务的情况下安全地工作。
-        $stmt_insert = $pdo->prepare(
-            "INSERT INTO daily_sequences (prefix, last_sequence) VALUES (:prefix, 0) ON CONFLICT(prefix) DO NOTHING"
-        );
+        // 步骤 1: 确保当天该类型的前缀记录存在（按数据库驱动选择兼容语法）。
+        // SQLite: ON CONFLICT ... DO NOTHING；MySQL: INSERT IGNORE，两者在无活动事务下均安全。
+        $driver = $pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $insert_sql = ($driver === 'mysql')
+            ? "INSERT IGNORE INTO daily_sequences (prefix, last_sequence) VALUES (:prefix, 0)"
+            : "INSERT INTO daily_sequences (prefix, last_sequence) VALUES (:prefix, 0) ON CONFLICT(prefix) DO NOTHING";
+        $stmt_insert = $pdo->prepare($insert_sql);
         $stmt_insert->execute([':prefix' => $prefix]);
 
         // 步骤 2: 以原子方式将序列号加1。
