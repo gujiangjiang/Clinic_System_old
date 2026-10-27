@@ -6,11 +6,8 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
 
 $page_title = $page_title ?? '修改管理员密码'; // 确保 $page_title 已定义
 
-$form_data = $_SESSION['form_input_data'] ?? [];
-$error_message = $_SESSION['error_message'] ?? null;
-$success_message = $_SESSION['success_message'] ?? null;
-
-unset($_SESSION['form_input_data'], $_SESSION['error_message'], $_SESSION['success_message']);
+// 清理悬挂的表单回填数据（不清除 flash 消息，交给 display_flash_messages() 消费）
+unset($_SESSION['form_input_data']);
 
 $admin_username_to_display = $_SESSION['username'] ?? 'admin'; 
 
