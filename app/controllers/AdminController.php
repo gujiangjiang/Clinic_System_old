@@ -289,6 +289,39 @@ function admin_update_user(PDO $pdo): void {
 }
 
 /**
+ * 处理删除用户的请求。
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int|null $userId 要删除的用户ID
+ */
+function admin_delete_user(PDO $pdo, ?int $userId): void {
+    if (!is_admin()) {
+        set_error_message("您没有权限执行此操作。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
+        exit;
+    }
+
+    $current_user_id = get_current_user_id();
+    if ($userId === null || $userId <= 0) {
+        set_error_message("无效的用户ID。");
+    } elseif ($userId === $current_user_id) {
+        set_error_message("不能删除当前登录的账户。");
+    } else {
+        $user_to_delete = getUserById($pdo, $userId);
+        if (!$user_to_delete) {
+            set_error_message("要删除的用户不存在 (ID: {$userId})。");
+        } elseif (defined('SUPER_ADMIN_USERNAME') && $user_to_delete['username'] === SUPER_ADMIN_USERNAME && defined('ROLE_ADMIN') && $user_to_delete['role'] === ROLE_ADMIN) {
+            set_error_message("不能删除系统默认的超级管理员账户。");
+        } elseif (function_exists('deleteUser') && deleteUser($pdo, $userId)) {
+            set_success_message("用户 '" . htmlspecialchars($user_to_delete['username']) . "' 已成功删除。");
+        } else {
+            set_error_message("删除用户失败：该用户可能存在关联的业务数据（如挂号、病历等）。可改为将其停用（取消「账户已激活」）代替删除。");
+        }
+    }
+    header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
+    exit;
+}
+
+/**
  * 显示管理员修改自身密码的表单页面。
  * @param PDO $pdo PDO数据库连接对象
  */
