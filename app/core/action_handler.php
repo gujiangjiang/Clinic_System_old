@@ -42,10 +42,15 @@ function handle_action_request(string $page, PDO $pdo): void
     if (strpos($page, 'reception_') === 0) {
         if (user_has_role('receptionist')) {
             $receptionController = new ReceptionController($pdo);
-            // 将 'page' 参数中的 '_action' 后缀去掉，以匹配方法名
+            // 兼容两种方法命名：优先匹配去掉 '_action' 后缀的方法名（如 reception_ajax_process_registration），
+            // 回退匹配完整页面名（如 reception_confirm_payment_action，此前因分发逻辑无法命中）
             $methodName = str_replace('_action', '', $page);
             if (method_exists($receptionController, $methodName)) {
                 $receptionController->$methodName();
+                exit;
+            }
+            if (method_exists($receptionController, $page)) {
+                $receptionController->$page();
                 exit;
             }
         } else {
