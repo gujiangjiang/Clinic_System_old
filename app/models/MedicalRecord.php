@@ -108,6 +108,19 @@ function updateMedicalRecord(PDO $pdo, int $medicalRecordId, array $data): bool 
         return true; // 没有要更新的字段
     }
 
+    // 定稿保护（防御性兜底，控制器层亦有校验）：已定稿的病历不允许再被修改
+    try {
+        $status_stmt = $pdo->prepare("SELECT status FROM medical_records WHERE id = :id");
+        $status_stmt->execute([':id' => $medicalRecordId]);
+        if ($status_stmt->fetchColumn() === 'finalized') {
+            error_log("更新病历被拒绝：病历 ID {$medicalRecordId} 已定稿，不允许修改。");
+            return false;
+        }
+    } catch (PDOException $e) {
+        error_log("检查病历状态失败 (ID: {$medicalRecordId}): " . $e->getMessage());
+        return false;
+    }
+
     // updated_at 由数据库触发器自动更新
     $sql = "UPDATE medical_records SET " . implode(', ', $fields) . " WHERE id = :id";
     

@@ -359,13 +359,12 @@ function doctor_save_medical_record_action(PDO $pdo): void {
     $medical_record_id = (int)$medical_record_id; 
 
     $is_finishing_consultation = isset($_POST['finish_consultation']);
-    if (function_exists('getMedicalRecordById')) { 
-        $current_medical_record_for_status_check = getMedicalRecordById($pdo, $medical_record_id);
-        if ($current_medical_record_for_status_check && $current_medical_record_for_status_check['status'] === 'finalized' && !$is_finishing_consultation) {
-            set_error_message("病历已定稿，不能再通过普通保存进行修改。");
-            header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
-            exit;
-        }
+    // 病历定稿保护：已定稿的病历不允许再通过普通保存进行修改（诊毕操作本身除外）
+    if ($current_medical_record && isset($current_medical_record['status'])
+        && $current_medical_record['status'] === 'finalized' && !$is_finishing_consultation) {
+        set_error_message("病历已定稿，不能再通过普通保存进行修改。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id);
+        exit;
     }
     
     $doctor_full_name_for_signature = $_SESSION['full_name'] ?? $_SESSION['username']; 
