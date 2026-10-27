@@ -27,7 +27,8 @@
 
 - 启动：`bash tools/start.sh`（前台运行；默认端口 **8001**，`PORT` 环境变量可覆盖）
 - 运行时：PATH 中的 `frankenphp` 或 `~/.local/bin/frankenphp`（单二进制，PHP 8.5，已含 pdo_sqlite / pdo_mysql / mbstring / gd 等扩展）
-- 语法检查：`~/.local/bin/frankenphp php-cli tools/lint/php-lint.php`
+- 语法检查：`~/.local/bin/frankenphp php-cli tools/lint/php-lint.php`（PHP）、`bash tools/lint/js-lint.sh`（JS，基于 macOS JavaScriptCore）
+- 冒烟测试：`bash tools/lint/smoke.sh`（可重复；`--reset` 走完整首次安装流程）
 - 服务器健康检查 / 自愈重启：`~/.local/bin/frankenphp php-cli tools/lint/php-server-check.php`
 - 首次访问 http://localhost:8001 会自动跳转「首次管理员设置」页（设置 admin 密码、医院名称、时区）
 - 冒烟测试参考（已启用全局 CSRF，需先取页面 meta 中的令牌再做 POST）：
