@@ -39,9 +39,10 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
                         <td><?php echo htmlspecialchars(format_datetime_for_display($category['created_at'])); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_imaging_exam_category&id=<?php echo $category['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_imaging_exam_category_action&id=<?php echo $category['id']; ?>"
-                               class="btn btn-sm btn-danger"
-                               onclick="return confirm('您确定要删除检查分类 “<?php echo htmlspecialchars(addslashes($category['name'])); ?>” 吗？关联到此分类的检查项目将不再显示此分类。');">删除</a>
+                            <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_imaging_exam_category_action&id=<?php echo $category['id']; ?>" method="POST" style="display:inline-block; margin:0;"
+                                  onsubmit="return confirm('您确定要删除检查分类 “<?php echo htmlspecialchars(addslashes($category['name'])); ?>” 吗？关联到此分类的检查项目将不再显示此分类。');">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

@@ -43,9 +43,10 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
                         <td><?php echo htmlspecialchars(format_datetime_for_display($item['created_at'])); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_lab_test_item&id=<?php echo $item['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_lab_test_item_action&id=<?php echo $item['id']; ?>"
-                               class="btn btn-sm btn-danger"
-                               onclick="return confirm('您确定要删除检验项目 “<?php echo htmlspecialchars(addslashes($item['name'])); ?>” 吗？');">删除</a>
+                            <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_lab_test_item_action&id=<?php echo $item['id']; ?>" method="POST" style="display:inline-block; margin:0;"
+                                  onsubmit="return confirm('您确定要删除检验项目 “<?php echo htmlspecialchars(addslashes($item['name'])); ?>” 吗？');">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

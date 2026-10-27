@@ -49,7 +49,14 @@ if (isset($_GET['status']) && $_GET['status'] === 'logged_out' && !is_message_se
 $username_value = ''; 
 
 // --- 4. 登录逻辑处理 (仅当表单通过POST方法提交时) ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+// CSRF 校验：登录表单必须携带有效令牌
+$csrf_failed = false;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verify_csrf_token()) {
+    set_error_message('安全验证失败，请刷新页面后重试。');
+    $csrf_failed = true;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$csrf_failed) {
     $username = trim($_POST['username'] ?? '');
     $password = $_POST['password'] ?? '';
     $username_value = $username; // 保留用户输入的用户名，以便登录失败时回填

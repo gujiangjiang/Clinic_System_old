@@ -52,9 +52,10 @@ require_once __DIR__ . '/../../helpers/message_helper.php'; // <-- 修复: 添�
                             <td><?php echo (int)($drug['is_active'] ?? 0) === 1 ? '<span class="status-active">激活</span>' : '<span class="status-inactive">禁用</span>'; ?></td>
                             <td>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_drug&id=<?php echo $drug['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                                <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_drug_action&id=<?php echo $drug['id']; ?>"
-                                   class="btn btn-sm btn-danger"
-                                   onclick="return confirm('您确定要删除药品 “<?php echo htmlspecialchars(addslashes($drug['name'])); ?>” 吗？此操作不可恢复。');">删除</a>
+                                <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_drug_action&id=<?php echo $drug['id']; ?>" method="POST" style="display:inline-block; margin:0;"
+                                      onsubmit="return confirm('您确定要删除药品 “<?php echo htmlspecialchars(addslashes($drug['name'])); ?>” 吗？此操作不可恢复。');">
+                                    <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                                </form>
                             </td>
                         </tr>
                     <?php endforeach; ?>

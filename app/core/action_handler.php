@@ -26,6 +26,18 @@ function handle_action_request(string $page, PDO $pdo): void
         exit;
     }
 
+    // CSRF / 请求方法防护：
+    // - doctor_switch_department 仅重置会话中的工作科室，允许 GET；
+    // - 其余动作必须为 POST，且必须携带有效的 CSRF 令牌（表单隐藏字段或 X-CSRF-Token 请求头）。
+    if ($page !== 'doctor_switch_department') {
+        if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+            set_error_message("非法操作：该操作必须通过页面按钮提交。");
+            header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+            exit;
+        }
+        require_valid_csrf();
+    }
+
     // [关键修复] 检查是否为挂号收费员的动作
     if (strpos($page, 'reception_') === 0) {
         if (user_has_role('receptionist')) {

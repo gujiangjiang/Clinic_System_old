@@ -45,9 +45,10 @@ $department_type_map = StatusHelper::get_pepartment_type_map();
                         <td><?php echo htmlspecialchars(format_datetime_for_display($department['updated_at'])); ?></td>
                         <td>
                             <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_department&id=<?php echo $department['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
-                            <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_department_action&id=<?php echo $department['id']; ?>"
-                               class="btn btn-sm btn-danger"
-                               onclick="return confirm('您确定要删除科室 “<?php echo htmlspecialchars(addslashes($department['name'])); ?>” 吗？此操作不可恢复，并可能影响关联的用户和预约。');">删除</a>
+                            <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_department_action&id=<?php echo $department['id']; ?>" method="POST" style="display:inline-block; margin:0;"
+                                  onsubmit="return confirm('您确定要删除科室 “<?php echo htmlspecialchars(addslashes($department['name'])); ?>” 吗？此操作不可恢复，并可能影响关联的用户和预约。');">
+                                <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                            </form>
                         </td>
                     </tr>
                 <?php endforeach; ?>

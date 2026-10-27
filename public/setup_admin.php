@@ -49,7 +49,14 @@ try {
 }
 
 // --- 3. 表单提交处理 ---
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && empty($error_message)) {
+// CSRF 校验：首次安装表单必须携带有效令牌
+$csrf_failed = false;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !verify_csrf_token()) {
+    $error_message = '安全验证失败，请刷新页面后重试。';
+    $csrf_failed = true;
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$csrf_failed && empty($error_message)) {
     $new_password = $_POST['new_password'] ?? '';
     $confirm_password = $_POST['confirm_password'] ?? '';
     $hospital_name = trim($_POST['hospital_name'] ?? '中心医院');

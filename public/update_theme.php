@@ -5,8 +5,16 @@
 require_once __DIR__ . '/../config/app.php'; // 启动会话
 require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
+require_once __DIR__ . '/../app/helpers/csrf_helper.php';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && is_logged_in()) {
+    // CSRF 校验：主题更新请求必须携带有效令牌
+    if (!verify_csrf_token()) {
+        http_response_code(403);
+        echo json_encode(['status' => 'error', 'message' => '安全验证失败，请刷新页面后重试。']);
+        exit;
+    }
+
     $theme = $_POST['theme'] ?? 'auto';
     $allowed_themes = ['auto', 'light', 'dark'];
 

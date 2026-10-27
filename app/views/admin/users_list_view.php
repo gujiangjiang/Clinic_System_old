@@ -75,9 +75,10 @@ $loggedInUserRole = get_current_user_role();
                             <?php else: ?>
                                 <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_edit_user&id=<?php echo $user['id']; ?>" class="btn btn-sm btn-warning">编辑</a>
                                 <?php if ($user['id'] != $loggedInUserId): ?>
-                                <a href="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_user_action&id=<?php echo $user['id']; ?>"
-                                   class="btn btn-sm btn-danger"
-                                   onclick="return confirm('您确定要删除用户 \'<?php echo htmlspecialchars(addslashes($user['username'])); ?>\' 吗？此操作不可恢复。');">删除</a>
+                                <form action="<?php echo APP_BASE_URL; ?>index.php?page=admin_delete_user_action&id=<?php echo $user['id']; ?>" method="POST" style="display:inline-block; margin:0;"
+                                      onsubmit="return confirm('您确定要删除用户 \'<?php echo htmlspecialchars(addslashes($user['username'])); ?>\' 吗？此操作不可恢复。');">
+                                    <button type="submit" class="btn btn-sm btn-danger">删除</button>
+                                </form>
                                 <?php else: ?>
                                     <span class="text-muted btn-sm" title="不能删除当前登录的账户">--</span>
                                 <?php endif; ?>

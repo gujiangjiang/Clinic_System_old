@@ -294,5 +294,6 @@
 11. 服务端强制保护超级管理员核心属性：用户名不可修改、账户不可停用，防止登录双数据源校验失效
 12. 新增全局 CSRF 防护客户端基础：令牌助手（app/helpers/csrf_helper.php）、页面 meta 注入与自动附加脚本（assets/js/csrf.js），自动为全部 POST 表单与 AJAX 请求附加令牌
 13. csrf.js 补全程序化 form.submit() 与动态创建表单的令牌注入（包装 HTMLFormElement.prototype.submit）
+14. 服务端全局强制 CSRF 校验：所有动作请求必须为 POST 且携带有效令牌（登录、首次安装、主题接口同步启用）；管理员各列表页「删除」操作由 GET 链接改造为 POST 表单
 
 ---
