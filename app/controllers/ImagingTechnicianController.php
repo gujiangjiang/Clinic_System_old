@@ -241,7 +241,7 @@ function imaging_technician_submit_report_action(PDO $pdo): void {
         set_success_message("检查单 (" . $display_identifier . ") 报告已成功保存并标记为完成。");
         header('Location: ' . APP_BASE_URL . 'index.php?page=imaging_technician_workstation&status_filter=completed'); 
     } else {
-        if (!is_error_message_set()) { // 使用新函数，而不是直接访问 $_SESSION
+        if (!is_message_set('error')) { // 使用消息助手判断，而不是直接访问 $_SESSION
              set_error_message("保存检查报告 (" . $display_identifier . ") 失败。");
         }
         header('Location: ' . $redirect_url_on_error); 
