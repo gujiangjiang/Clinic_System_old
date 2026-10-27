@@ -4,46 +4,16 @@
 
 // --- 应用程序基本设置 ---
 define('APP_NAME', '综合医院信息管理系统'); // 您的应用程序名称
-// APP_BASE_URL 应该指向您项目的公开访问根目录，并以 / 结尾
-// 例如: http://localhost/clinic_system/public/ 或 http://yourdomain.com/
-// 请根据您的实际部署情况修改此值
+
+// APP_BASE_URL: 应用的公开访问根地址（以 / 结尾），由当前请求自动推导：
+//   1. public/ 目录作为网站根目录:      http://host/                (SCRIPT_NAME: /index.php)
+//   2. public/ 位于子目录（如 /clinic/public/）: http://host/clinic/public/
+// 生产环境部署在反向代理等特殊路径下时，可在此处直接硬编码覆盖。
 if (isset($_SERVER['HTTP_HOST'])) {
-    $protocol = isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] === 'on' ? "https" : "http";
-    // 注意：如果您的项目在子目录中，需要正确处理 SCRIPT_NAME
-    // 例如，如果 public 在 webroot/clinic_system/public/ 下，而 webroot 是 clinic_system
-    // $app_base_path = str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']);
-    // 如果 index.php 在 public 目录下，并且 public 是 webroot 的一部分
-    $script_dir = dirname($_SERVER['SCRIPT_NAME']); // 获取当前脚本所在的目录
-    // 如果脚本在根目录，dirname返回'.', 如果在子目录，返回 '/subdir'
-    $app_base_path = ($script_dir === '.' || $script_dir === '/') ? '/' : rtrim($script_dir, '/') . '/'; 
-    // 如果您的 public 目录不是网站根目录，您可能需要手动调整
-    // 例如，如果您的项目URL是 http://localhost/my_clinic/public/
-    // 您可能需要手动设置 define('APP_BASE_URL', '/my_clinic/public/');
-    // 或者更动态地处理，但这取决于您的服务器配置和项目结构
-    // 对于大多数标准部署，下面的方法应该可以工作，如果 public 是 webroot
-    // 如果 index.php 在 public/ 下，并且 public 是文档根目录的一部分
-    // $base_url_path = dirname($_SERVER['SCRIPT_NAME']);
-    // $base_url_path = ($base_url_path == '/' || $base_url_path == '\\') ? '/' : rtrim($base_url_path, '/') . '/';
-    // define('APP_BASE_URL', $protocol . "://" . $_SERVER['HTTP_HOST'] . $base_url_path);
-
-    // 简化的方式，假设 index.php 在 public 目录下，而 public 目录是可以通过URL直接访问的
-    // 例如 http://localhost/clinic_system/public/
-    // 或者 http://localhost/ (如果 public 是网站根目录)
-    // $app_path = dirname($_SERVER['SCRIPT_NAME']);
-    // $app_base_url_dynamic = rtrim($app_path, '/') . '/';
-    // define('APP_BASE_URL', $protocol . "://" . $_SERVER['HTTP_HOST'] . $app_base_url_dynamic);
-    // ** 请根据您的实际部署情况仔细配置此项 **
-    // 为了简单起见，如果您在本地开发，可以硬编码，例如：
-    // define('APP_BASE_URL', 'http://localhost/clinic_system/public/');
-    // 或者，如果您的 public 目录是网站的根目录：
-    // define('APP_BASE_URL', '/'); 
-    // 下面是一个更通用的尝试，假设 index.php 位于 public 目录
-    $base_url = $protocol . "://" . $_SERVER['HTTP_HOST'] . dirname($_SERVER['SCRIPT_NAME']);
-    // 移除可能的 index.php 或其他脚本文件名，并确保以 / 结尾
-    $base_url = rtrim(str_replace(basename($_SERVER['SCRIPT_NAME']), '', $_SERVER['SCRIPT_NAME']), '/');
-    define('APP_BASE_URL', $protocol . "://" . $_SERVER['HTTP_HOST'] . $base_url . '/');
-
-
+    $protocol = (!empty($_SERVER['HTTPS']) && strtolower($_SERVER['HTTPS']) !== 'off') ? 'https' : 'http';
+    $script_dir = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php'));
+    $base_path = ($script_dir === '.' || $script_dir === '/') ? '/' : rtrim($script_dir, '/') . '/';
+    define('APP_BASE_URL', $protocol . '://' . $_SERVER['HTTP_HOST'] . $base_path);
 } else {
     // 命令行环境下的回退 (根据需要调整)
     define('APP_BASE_URL', '/'); // 或者一个适合您CLI环境的路径
