@@ -95,7 +95,7 @@ if (isset($current_working_department_type) && isset($department_type_display_ma
                                     // 使用 initial_department_name 和 initial_department_type
                                     $initial_dept_name = htmlspecialchars($patient_appt['initial_department_name'] ?? '未知科室');
                                     $initial_dept_type_key = $patient_appt['initial_department_type'] ?? ''; 
-                                    $initial_dept_type_text = $department_type_display_map[$initial_dept_type_key] ?? '';
+                                    $initial_dept_type_text = $department_type_display_map_for_sequence[$initial_dept_type_key] ?? '';
                                     
                                     echo $initial_dept_name . $initial_dept_type_text . $visit_sequence_num . '号';
                                 } else {
