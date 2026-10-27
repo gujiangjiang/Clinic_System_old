@@ -11,6 +11,7 @@ require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/helpers/datetime_helper.php';
 require_once __DIR__ . '/../app/helpers/message_helper.php';
+require_once __DIR__ . '/../app/helpers/csrf_helper.php';
 require_once __DIR__ . '/../app/helpers/status_helper.php';
 require_once __DIR__ . '/../app/helpers/asset_helper.php';
 require_once __DIR__ . '/../app/controllers/AdminController.php';

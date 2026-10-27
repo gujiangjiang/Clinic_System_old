@@ -14,6 +14,8 @@ require_once __DIR__ . '/../app/helpers/auth_helper.php';
 require_once __DIR__ . '/../app/models/User.php';
 // 引入消息助手，以便使用 set_success_message, set_error_message 等函数
 require_once __DIR__ . '/../app/helpers/message_helper.php';
+// 引入 CSRF 助手（生成/校验安装表单令牌）
+require_once __DIR__ . '/../app/helpers/csrf_helper.php';
 
 // --- 2. 初始化 ---
 $pdo = get_pdo_connection();
@@ -122,9 +124,12 @@ $initial_theme_for_setup = 'auto';
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo APP_NAME; ?> - 初始管理员设置</title>
+    <?php // CSRF 令牌 meta（csrf.js 读取后自动为表单/AJAX 附加令牌） ?>
+    <?php echo csrf_meta_tag(); ?>
     
     <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
     <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js"></script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/csrf.js"></script>
     
     <!-- 引用主样式、设置页特定样式和Toast通知样式 -->
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
@@ -142,6 +147,7 @@ $initial_theme_for_setup = 'auto';
         <?php endif; ?>
 
         <form action="<?php echo APP_BASE_URL; ?>setup_admin.php" method="POST">
+            <?php echo csrf_field(); ?>
             <div class="form-group">
                 <label for="admin_username">管理员用户名</label>
                 <input type="text" id="admin_username" name="admin_username" value="<?php echo htmlspecialchars($admin_username_from_settings ?? 'admin'); ?>" readonly disabled>

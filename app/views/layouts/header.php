@@ -19,7 +19,10 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars(defined('HOSPITAL_NAME') ? HOSPITAL_NAME : APP_NAME); ?> - <?php echo htmlspecialchars($page_title); ?></title>
-    
+
+    <?php // CSRF 令牌：csrf.js 读取此 meta 并为全部 POST 表单/AJAX 自动附加令牌 ?>
+    <?php echo csrf_meta_tag(); ?>
+
     <?php // 如果定义了医院LOGO，则设置为网站图标 ?>
     <?php if (defined('HOSPITAL_LOGO_PATH') && HOSPITAL_LOGO_PATH): ?>
         <link rel="icon" href="<?php echo HOSPITAL_LOGO_PATH; ?>" type="image/x-icon">
@@ -27,6 +30,9 @@
     
     <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
     <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/theme_init.js'); ?>"></script>
+
+    <?php // 全局 CSRF 防护：自动为 POST 表单与 AJAX 请求附加令牌 ?>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/csrf.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/csrf.js'); ?>"></script>
 
     <?php // 引入Google字体 ?>
     <link rel="preconnect" href="https://fonts.googleapis.com">

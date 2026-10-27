@@ -15,6 +15,8 @@ require_once __DIR__ . '/../app/models/Setting.php';
 require_once __DIR__ . '/../app/models/User.php';
 // 引入消息助手，以便使用 set_error_message, display_flash_messages 等函数
 require_once __DIR__ . '/../app/helpers/message_helper.php';
+// 引入 CSRF 助手（生成/校验登录表单令牌）
+require_once __DIR__ . '/../app/helpers/csrf_helper.php';
 
 // --- 2. 初始化 ---
 // 获取数据库连接
@@ -171,12 +173,15 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title><?php echo htmlspecialchars($hospital_name_display); ?> - 用户登录</title>
+    <?php // CSRF 令牌 meta（csrf.js 读取后自动为表单/AJAX 附加令牌） ?>
+    <?php echo csrf_meta_tag(); ?>
     <?php if (!empty($hospital_logo_display_path)): ?>
         <link rel="icon" href="<?php echo $hospital_logo_display_path; ?>" type="image/x-icon">
     <?php endif; ?>
     
     <?php // [关键修复] 在加载任何CSS之前，立即运行主题初始化脚本以防止闪烁 ?>
     <script src="<?php echo APP_BASE_URL; ?>assets/js/theme_init.js"></script>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/csrf.js"></script>
     
     <!-- 引用主样式、登录页特定样式和Toast通知样式 -->
     <link rel="stylesheet" href="<?php echo APP_BASE_URL; ?>assets/css/style.css">
@@ -201,6 +206,7 @@ $initial_theme = $_SESSION['theme_preference'] ?? ($initial_settings['theme_pref
             <h2 class="form-title">用户登录</h2>
             
             <form action="<?php echo APP_BASE_URL; ?>login.php" method="POST">
+                <?php echo csrf_field(); ?>
                 <div class="form-group">
                     <label for="username">用户名</label>
                     <input type="text" id="username" name="username" value="<?php echo htmlspecialchars($username_value); ?>" required autofocus>
