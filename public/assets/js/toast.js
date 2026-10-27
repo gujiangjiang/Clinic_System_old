@@ -56,7 +56,7 @@ function showToast(message, type = 'info', duration = 5000) {
             <div class="toast-header">
                 <span class="toast-title">${titles[type] || '通知'}</span>
                 <span class="toast-timestamp">刚刚</span>
-                <button class="toast-close" onclick="closeToast(this.closest('.toast'))">&times;</button>
+                <button class="toast-close" type="button" aria-label="关闭">&times;</button>
             </div>
             <div class="toast-body">
                 ${message}
@@ -66,35 +66,51 @@ function showToast(message, type = 'info', duration = 5000) {
 
     container.appendChild(toast);
 
-    // 动画显示
-    setTimeout(() => {
-        toast.classList.add('show');
+    // 动画显示（若在动画开始前已被关闭，则跳过，避免「关闭后又出现」的竞态）
+    toast.__showTimer = setTimeout(() => {
+        if (toast.dataset.closing !== '1') {
+            toast.classList.add('show');
+        }
     }, 100);
 
     // 自动关闭
-    const timer = setTimeout(() => {
+    toast.__closeTimer = setTimeout(() => {
         closeToast(toast);
     }, duration);
 
-    // 点击关闭按钮时清除定时器
-    toast.querySelector('.toast-close').addEventListener('click', (e) => {
-        e.stopPropagation(); // 防止事件冒泡
-        clearTimeout(timer);
-    });
+    // 关闭按钮（唯一绑定处，避免与内联 onclick 双重绑定）
+    const closeBtn = toast.querySelector('.toast-close');
+    if (closeBtn) {
+        closeBtn.addEventListener('click', (e) => {
+            e.stopPropagation(); // 防止事件冒泡
+            closeToast(toast);
+        });
+    }
 }
 
 /**
  * 关闭一个指定的Toast通知。
+ * 幂等：重复调用安全；无论是否已触发显示动画，均会被移除。
  * @param {HTMLElement} toast - 要关闭的toast元素。
  */
 function closeToast(toast) {
-    if (toast) {
-        toast.classList.remove('show');
-        // 在动画结束后移除元素
-        toast.addEventListener('transitionend', () => {
-            if (toast.parentElement) {
-                toast.parentElement.removeChild(toast);
-            }
-        });
+    if (!toast || toast.dataset.closing === '1') {
+        return;
     }
+    toast.dataset.closing = '1';
+
+    // 清除显示延时与自动关闭定时器
+    if (toast.__showTimer) { clearTimeout(toast.__showTimer); toast.__showTimer = null; }
+    if (toast.__closeTimer) { clearTimeout(toast.__closeTimer); toast.__closeTimer = null; }
+
+    const removeToast = () => {
+        if (toast.parentElement) {
+            toast.parentElement.removeChild(toast);
+        }
+    };
+
+    toast.classList.remove('show');
+    // 若已显示：等待过渡动画结束移除；若从未显示（无过渡事件）：由兜底定时器移除
+    toast.addEventListener('transitionend', removeToast, { once: true });
+    setTimeout(removeToast, 400);
 }
