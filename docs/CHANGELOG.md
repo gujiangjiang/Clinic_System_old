@@ -305,3 +305,4 @@
 20. 修复单据流水号生成使用 SQLite 专用 ON CONFLICT 语法导致 MySQL 下开单失败的问题（按驱动分支为 INSERT IGNORE）
 21. 移除指向不存在视图的 doctor_print_medical_record 死路由与函数（访问即 500 的隐患，打印已统一走 print_handler.php）
 22. 恢复病历定稿后的服务端修改防线：修正引用不存在函数导致校验失效的问题，并在模型层增加定稿保护兜底
+23. 修复 updateUser 返回类型声明与实际返回不一致的潜在 TypeError（用户不存在时返回标准结果数组）

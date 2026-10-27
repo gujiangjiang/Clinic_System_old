@@ -179,7 +179,7 @@ function createUser(PDO $pdo, array $userData, array $assigned_department_ids = 
  * @param int $userId 要更新的用户ID。
  * @param array $userData 包含要更新数据的关联数组。
  * @param array $assigned_department_ids (可选) 为医生角色分配的科室ID数组，默认为空。
- * @return bool 如果数据有实际更改并成功更新则返回true，否则返回false或在出错时返回false。
+ * @return array 结果数组 ['success' => bool, 'message' => string]。
  */
 function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_department_ids = []): array
 {
@@ -191,7 +191,7 @@ function updateUser(PDO $pdo, int $userId, array $userData, array $assigned_depa
     $currentUserData = getUserById($pdo, $userId);
     if (!$currentUserData) {
         error_log("User.php - updateUser: 未找到用户 ID {$userId}。"); // 保留
-        return false;
+        return ['success' => false, 'message' => '未找到要更新的用户。'];
     }
     $original_role = $currentUserData['role'];
     // 移除了此处的调试日志: error_log("User.php - updateUser: 用户 {$userId} 的原始角色: {$original_role}");
