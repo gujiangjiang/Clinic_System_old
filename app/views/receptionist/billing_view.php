@@ -30,16 +30,16 @@ $partials_path = __DIR__ . '/partials/';
         </form>
     </fieldset>
 
-    <?php // 2. [关键修改] 动态内容容器 ?>
-    <div id="billingDetailsContainer">
-        <?php // 初始状态下，这里是空的，或者可以放一个提示信息 ?>
-        <div id="billingEmptyMessage" class="message info-message" style="margin-top: 20px;">
-            请输入患者的标识信息进行查询。
-        </div>
-        <div id="billingLoadingIndicator" style="display: none; text-align: center; padding: 20px;">
-            正在查询，请稍候...
-        </div>
+    <?php // 2. 查询状态提示（必须置于动态容器之外，因为容器会被 JS 清空重建） ?>
+    <div id="billingEmptyMessage" class="message info-message" style="margin-top: 20px;">
+        请输入患者的标识信息进行查询。
     </div>
+    <div id="billingLoadingIndicator" style="display: none; text-align: center; padding: 20px;">
+        正在查询，请稍候...
+    </div>
+
+    <?php // 3. 动态内容容器（由 billing_view.js 渲染查询结果） ?>
+    <div id="billingDetailsContainer"></div>
 
 </div>
 

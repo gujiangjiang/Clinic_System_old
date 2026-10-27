@@ -31,6 +31,12 @@ $search_query = $search_params['query'] ?? '';
         <button type="button" id="searchTodayBtn" class="btn btn-secondary btn-sm">查询今日</button>
     </form>
 
+    <?php // 查询状态提示（必须置于表格 tbody 之外，因为 tbody 会被 JS 清空重建） ?>
+    <div style="text-align:center; padding: 10px 20px;">
+        <div id="listLoadingIndicator" style="display: none;">正在加载数据...</div>
+        <div id="listEmptyMessage">请输入查询条件以开始。</div>
+    </div>
+
     <div class="table-responsive">
         <table class="table-styled appointment-list-table">
             <thead>
@@ -48,14 +54,7 @@ $search_query = $search_params['query'] ?? '';
                     <th>操作</th>
                 </tr>
             </thead>
-            <tbody id="appointmentListTableBody">
-                <tr>
-                    <td colspan="11" style="text-align:center; padding: 20px;">
-                        <div id="listLoadingIndicator" style="display: none;">正在加载数据...</div>
-                        <div id="listEmptyMessage">请输入查询条件以开始。</div>
-                    </td>
-                </tr>
-            </tbody>
+            <tbody id="appointmentListTableBody"></tbody>
         </table>
     </div>
 </div>
