@@ -14,6 +14,7 @@ require_once __DIR__ . '/../models/Drug.php';
 require_once __DIR__ . '/../models/DisposalItem.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/database_helper.php'; 
+require_once __DIR__ . '/../helpers/validation_helper.php';
 // [新增] 引入新的Dashboard模型
 require_once __DIR__ . '/../models/Dashboard.php';
 
@@ -492,6 +493,9 @@ if (!is_dir($upload_dir)) {
             append_error_message("LOGO上传失败：只允许 JPG, JPEG, PNG, GIF, SVG 文件类型。");
         } elseif ($_FILES['hospital_logo']['size'] > $max_file_size) {
             append_error_message("LOGO上传失败：文件大小不能超过 2MB。");
+        } elseif (($content_check_error = validate_logo_upload_content($file_tmp_path, $file_ext)) !== null) {
+            // 真实 MIME 校验 + SVG 脚本清洗，防止伪造扩展名或存储型 XSS
+            append_error_message("LOGO上传失败：" . $content_check_error);
         } else {
             $new_logo_filename = uniqid('logo_', true) . '.' . $file_ext;
             $destination_path = $upload_dir . $new_logo_filename;
