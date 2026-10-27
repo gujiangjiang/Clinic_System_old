@@ -251,6 +251,22 @@ function admin_update_user(PDO $pdo): void {
             $userData['role'] = ROLE_ADMIN;
         }
 
+        // 服务端强制保护超级管理员核心属性：
+        // settings.admin_username 与 users.username 双源校验依赖固定用户名，
+        // 一旦改名或停用将导致管理员无法登录 / 无法修改密码
+        if ($is_editing_super_admin) {
+            if ($userData['username'] !== SUPER_ADMIN_USERNAME) {
+                set_error_message("超级管理员的用户名不可修改。");
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
+                exit;
+            }
+            if (isset($userData['is_active']) && (int)$userData['is_active'] !== 1) {
+                set_error_message("超级管理员账户不可停用。");
+                header('Location: ' . APP_BASE_URL . 'index.php?page=admin_edit_user&id=' . $userId);
+                exit;
+            }
+        }
+
 
         // 根据角色处理科室
         if (defined('ROLE_DOCTOR') && $userData['role'] === ROLE_DOCTOR) {
