@@ -971,51 +971,6 @@ function doctor_delete_prescription_action(PDO $pdo): void {
 }
 
 /**
- * 显示打印病历的专用页面。
- * @param PDO $pdo PDO数据库连接对象
- */
-function doctor_print_medical_record_page(PDO $pdo): void {
-    $doctor_id = get_current_user_id();
-    if (!$doctor_id || get_current_user_role() !== 'doctor') {
-        // 此处不应直接输出错误，因为可能在HTML头部之前
-        // index.php 中已经做了权限检查，这里是双重保险
-        // 如果真的到这里，说明 index.php 的检查可能被绕过
-        error_log("doctor_print_medical_record_page: Unauthorized access attempt by non-doctor or not logged in user.");
-        echo "权限不足。"; // 或者一个更友好的错误页面
-        exit;
-    }
-
-    $appointment_id = $_GET['appointment_id'] ?? null;
-    if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
-        echo "无效的预约ID。";
-        exit;
-    }
-    $appointment_id = (int)$appointment_id;
-
-    // 获取所有需要打印的数据
-    $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
-    if (!$appointment_details) {
-        echo "找不到预约记录。";
-        exit;
-    }
-    $medical_record = getMedicalRecordByAppointmentId($pdo, $appointment_id); // 获取病历，不自动创建
-    if (!$medical_record) {
-        // 如果没有病历，也允许打印基本信息和医嘱，但病历部分会为空
-        // 或者提示“尚未书写病历”
-    }
-
-    $ordered_lab_tests = getOrderedLabTestsForAppointment($pdo, $appointment_id);
-    $ordered_imaging_exams = getOrderedImagingExamsForAppointment($pdo, $appointment_id);
-    $ordered_prescriptions = getPrescriptionsForAppointment($pdo, $appointment_id);
-    $hospital_settings = getSystemSettings($pdo); // 获取医院名称等
-
-    $page_title = "打印病历 - " . htmlspecialchars($appointment_details['patient_name'] ?? '未知患者');
-    
-    // 加载专用的打印视图文件
-    require_once __DIR__ . '/../views/doctor/print_medical_record_view.php';
-}
-
-/**
  * 处理删除医生开具的待收费处置项目的请求。
  * @param PDO $pdo PDO数据库连接对象
  */

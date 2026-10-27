@@ -303,3 +303,4 @@
 18. 修复影像科技师保存检查报告失败时调用未定义函数 is_error_message_set 导致的 500 错误
 19. 修复挂号收费动作分发兼容问题：方法名带 _action 后缀的动作（如确认缴费）此前无法被命中，挂号管理页「确认缴费」按钮失效
 20. 修复单据流水号生成使用 SQLite 专用 ON CONFLICT 语法导致 MySQL 下开单失败的问题（按驱动分支为 INSERT IGNORE）
+21. 移除指向不存在视图的 doctor_print_medical_record 死路由与函数（访问即 500 的隐患，打印已统一走 print_handler.php）

@@ -119,13 +119,6 @@ if ($is_action_request) {
 }
 
 // --- 4. 页面渲染流程 ---
-// 打印请求的特殊处理
-if ($page === 'doctor_print_medical_record') {
-    if (!is_logged_in() || !user_has_role('doctor')) { die('权限不足。'); }
-    doctor_print_medical_record_page($pdo);
-    exit;
-}
-
 // 登录和设置页面是特例
 if ($page === 'login' || $page === 'setup_admin') {
     header('Location: ' . APP_BASE_URL . ($page === 'login' ? 'login.php' : 'setup_admin.php'));
