@@ -17,6 +17,9 @@
         return;
     }
 
+    // 暴露给页面脚本使用（如需手动构造带令牌的请求）
+    window.CSRF_TOKEN = token;
+
     var tokenFieldName = 'csrf_token';
 
     /* ---------- 1. 表单自动注入 ---------- */
@@ -50,10 +53,22 @@
         injectAllForms(document);
     });
 
-    // 兜底：提交时（含 AJAX 局部刷新后动态插入的表单）确保令牌存在
+    // 兜底 1：提交事件（含 AJAX 局部刷新后动态插入的表单）
     document.addEventListener('submit', function (event) {
         injectTokenIntoForm(event.target);
     }, true);
+
+    // 兜底 2：包装 HTMLFormElement.prototype.submit —— 程序化 form.submit()
+    // 不会触发 submit 事件，此处确保动态创建的临时表单也被注入令牌
+    var originalFormSubmit = HTMLFormElement.prototype.submit;
+    HTMLFormElement.prototype.submit = function () {
+        try {
+            injectTokenIntoForm(this);
+        } catch (e) {
+            /* 忽略注入异常，交由服务端校验 */
+        }
+        return originalFormSubmit.apply(this, arguments);
+    };
 
     /* ---------- 2. fetch 自动附加请求头 ---------- */
 
