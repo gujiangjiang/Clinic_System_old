@@ -38,6 +38,19 @@ if (empty($print_type) || ($record_id === null && $appointment_id_for_context ==
     die("无效的打印请求：缺少打印类型或记录ID。");
 }
 
+// 按打印类型校验角色权限：挂号凭条仅挂号收费处可打，病历/处方仅医生可打
+$print_type_required_roles = [
+    'registration_receipt' => ['receptionist'],
+    'medical_record'       => ['doctor'],
+    'prescription'         => ['doctor'],
+];
+if (isset($print_type_required_roles[$print_type])) {
+    if (!in_array(get_current_user_role(), $print_type_required_roles[$print_type], true)) {
+        http_response_code(403);
+        die('权限不足：您没有权限打印该类型的文档。');
+    }
+}
+
 $html_to_print = '';
 $page_title_for_print = '打印文档'; 
 $data_for_template = [];
