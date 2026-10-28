@@ -589,11 +589,19 @@ function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppoin
                     }
                 }
             } elseif ($item_type === 'lab_test') {
-                $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND status = 'pending'");
-                $stmt->execute([$item_ordered_id]);
+                // 归属校验：检验单必须属于本次主预约且处于待支付状态，失败则整批回滚
+                $stmt = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'awaiting_sample' WHERE id = ? AND appointment_id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id, $mainAppointmentId]);
+                if ($stmt->rowCount() === 0) {
+                    throw new Exception("检验单 (ID: {$item_ordered_id}) 不存在、不属于本次就诊或已支付。");
+                }
             } elseif ($item_type === 'imaging_exam') {
-                $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND status = 'pending'");
-                $stmt->execute([$item_ordered_id]);
+                // 归属校验：检查单必须属于本次主预约且处于待支付状态，失败则整批回滚
+                $stmt = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'awaiting_exam' WHERE id = ? AND appointment_id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id, $mainAppointmentId]);
+                if ($stmt->rowCount() === 0) {
+                    throw new Exception("检查单 (ID: {$item_ordered_id}) 不存在、不属于本次就诊或已支付。");
+                }
             } elseif ($item_type === 'prescription') {
                 if (function_exists('updatePrescriptionPaymentStatus')) { 
                     if (!updatePrescriptionPaymentStatus($pdo, $item_ordered_id, 'paid')) {
@@ -603,8 +611,12 @@ function markSelectedItemsAsPaid(PDO $pdo, array $paidItemsData, int $mainAppoin
                     throw new Exception("系统配置错误，无法更新处方支付状态。");
                 }
             } elseif ($item_type === 'disposal') { // 新增：处理处置项目支付
-                $stmt = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'awaiting_execution' WHERE id = ? AND status = 'pending'");
-                $stmt->execute([$item_ordered_id]);
+                // 归属校验：处置项目必须属于本次主预约且处于待支付状态，失败则整批回滚
+                $stmt = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'awaiting_execution' WHERE id = ? AND appointment_id = ? AND status = 'pending'");
+                $stmt->execute([$item_ordered_id, $mainAppointmentId]);
+                if ($stmt->rowCount() === 0) {
+                    throw new Exception("处置项目 (ID: {$item_ordered_id}) 不存在、不属于本次就诊或已支付。");
+                }
             }
         }
         $pdo->commit();
