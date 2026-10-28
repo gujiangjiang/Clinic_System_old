@@ -15,33 +15,9 @@ require_once __DIR__ . '/../models/DisposalItem.php';
 require_once __DIR__ . '/../helpers/auth_helper.php';
 require_once __DIR__ . '/../helpers/validation_helper.php'; 
 require_once __DIR__ . '/../helpers/number_helper.php'; // [修改] 新增对单号生成助手的引用
+require_once __DIR__ . '/../helpers/permission_helper.php'; // [重构] 医生对象级授权校验（跨入口共用）
 // [新增] 引入新的Dashboard模型
 require_once __DIR__ . '/../models/Dashboard.php';
-
-/**
- * [权限辅助] 对象级授权：校验当前医生是否有权操作指定预约。
- * 允许条件（与就诊页的科室校验保持一致）：预约当前属于医生的工作科室，或预约已分配给该医生。
- * 用于病历保存、开单、删单、转科等所有针对具体预约的动作，防止越权操作他人科室的就诊数据。
- *
- * @param PDO $pdo PDO数据库连接对象
- * @param int $appointmentId 目标预约ID
- * @return bool 有权返回 true
- */
-function doctor_can_access_appointment(PDO $pdo, int $appointmentId): bool {
-    $doctor_id = get_current_user_id();
-    $working_dept_id = $_SESSION['current_doctor_department_id'] ?? null;
-    if (!$doctor_id || get_current_user_role() !== 'doctor' || !$working_dept_id || $appointmentId <= 0) {
-        return false;
-    }
-    $stmt = $pdo->prepare("SELECT department_id, doctor_id FROM appointments WHERE id = ?");
-    $stmt->execute([$appointmentId]);
-    $appt = $stmt->fetch(PDO::FETCH_ASSOC);
-    if (!$appt) {
-        return false;
-    }
-    return ((int)$appt['department_id'] === (int)$working_dept_id)
-        || (!empty($appt['doctor_id']) && (int)$appt['doctor_id'] === (int)$doctor_id);
-}
 
 /**
  * [关键修改] 医生工作站的统一入口。

@@ -7,6 +7,7 @@ require_once __DIR__ . '/../app/helpers/database_helper.php';
 require_once __DIR__ . '/../app/helpers/auth_helper.php'; 
 require_once __DIR__ . '/../app/helpers/datetime_helper.php'; 
 require_once __DIR__ . '/../app/helpers/validation_helper.php'; // 新增：确保引入身份证校验等辅助函数
+require_once __DIR__ . '/../app/helpers/permission_helper.php'; // 对象级授权校验（医生打印归属）
 // 不再引入 pdf_helper.php (因为PDF和二维码功能已移除)
 // require_once __DIR__ . '/../app/helpers/pdf_helper.php'; 
 
@@ -48,6 +49,23 @@ if (isset($print_type_required_roles[$print_type])) {
     if (!in_array(get_current_user_role(), $print_type_required_roles[$print_type], true)) {
         http_response_code(403);
         die('权限不足：您没有权限打印该类型的文档。');
+    }
+}
+
+// 对象级授权：病历/处方仅限所属工作科室（或本人接诊）的医生打印，防止 ID 枚举越权
+if ($print_type === 'medical_record') {
+    $access_check_appt = $record_id ?? $appointment_id_for_context;
+    if ($access_check_appt === null || !doctor_can_access_appointment($pdo, (int)$access_check_appt)) {
+        http_response_code(403);
+        die('权限不足：该记录不属于您当前的工作科室。');
+    }
+} elseif ($print_type === 'prescription' && $record_id !== null) {
+    $presc_appt_stmt = $pdo->prepare("SELECT appointment_id FROM prescriptions WHERE id = ?");
+    $presc_appt_stmt->execute([$record_id]);
+    $presc_appt_id = $presc_appt_stmt->fetchColumn();
+    if ($presc_appt_id === false || !doctor_can_access_appointment($pdo, (int)$presc_appt_id)) {
+        http_response_code(403);
+        die('权限不足：该处方不属于您当前的工作科室。');
     }
 }
 
