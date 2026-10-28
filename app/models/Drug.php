@@ -186,26 +186,20 @@ function decreaseDrugStock(PDO $pdo, int $drugId, int $quantityToDecrease): bool
     if ($quantityToDecrease <= 0) {
         throw new Exception("扣减库存数量必须为正数 (药品ID: {$drugId}, 数量: {$quantityToDecrease})。");
     }
+    // 原子扣减：WHERE 同时限定库存充足条件，避免「读-改-写」竞态导致的并发超卖
+    $stmt = $pdo->prepare("UPDATE drugs SET stock = stock - ? WHERE id = ? AND stock >= ?");
+    $stmt->execute([$quantityToDecrease, $drugId, $quantityToDecrease]);
+
+    if ($stmt->rowCount() > 0) {
+        return true;
+    }
+
+    // 未更新任何行：区分「药品不存在」与「库存不足」，给出准确错误信息
     $drug = getDrugById($pdo, $drugId);
     if (!$drug) {
         throw new Exception("药品ID {$drugId} 不存在，无法扣减库存。");
     }
-    $currentStock = (int)$drug['stock'];
-    if ($currentStock < $quantityToDecrease) {
-        throw new Exception("药品 '" . htmlspecialchars($drug['name']) . "' (ID: {$drugId}) 库存不足 (当前: {$currentStock}, 需求: {$quantityToDecrease})。");
-    }
-    $newStock = $currentStock - $quantityToDecrease;
-    $stmt = $pdo->prepare("UPDATE drugs SET stock = ? WHERE id = ?");
-    if ($stmt->execute([$newStock, $drugId])) {
-        if ($stmt->rowCount() > 0) { // 确保确实更新了行
-            return true;
-        } else {
-            // 可能由于并发问题，在读取库存和更新库存之间，库存已被其他操作改变导致更新条件不满足
-            throw new Exception("更新药品ID {$drugId} 库存时，没有行被影响 (可能库存已被并发修改)。");
-        }
-    } else {
-        throw new Exception("更新药品ID {$drugId} 库存失败。");
-    }
+    throw new Exception("药品 '" . htmlspecialchars($drug['name']) . "' (ID: {$drugId}) 库存不足 (当前: " . (int)$drug['stock'] . ", 需求: {$quantityToDecrease})。");
 }
 
 /**
