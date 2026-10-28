@@ -141,11 +141,15 @@ function admin_create_user(PDO $pdo): void {
         } else {
             if (function_exists('createUser')) {
                 try {
+                    // 事务包裹「创建用户 + 分配医生科室」，失败时整体回滚，避免半创建状态
+                    $pdo->beginTransaction();
                     $userId = createUser($pdo, $userData, $assigned_department_ids); 
+                    $pdo->commit();
                     set_success_message("用户 '" . htmlspecialchars($userData['username']) . "' 创建成功！");
                     header('Location: ' . APP_BASE_URL . 'index.php?page=admin_users');
                     exit;
                 } catch(Exception $e) {
+                     if ($pdo->inTransaction()) { $pdo->rollBack(); }
                      // 捕获来自模型的异常，特别是用户名重复的
                      if(strpos($e->getMessage(), 'UNIQUE constraint failed: users.username') !== false || strpos($e->getMessage(), 'Duplicate entry') !== false) {
                          set_error_message("创建失败：用户名 \"" . htmlspecialchars($userData['username']) . "\" 已存在。");
