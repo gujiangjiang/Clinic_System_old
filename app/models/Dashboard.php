@@ -38,6 +38,24 @@ class DashboardModel
     }
 
     /**
+     * [时长基准] 将站点时区的自然日 [00:00, 次日 00:00) 转换为 UTC 时间范围字符串。
+     * 用于按「站点本地日期」筛选以 UTC 存储的时间戳列（created_at/executed_at/completed_at/dispensed_at），
+     * 避免本地 00:00-08:00（+8 时区）区间的统计被计入前一天。
+     * @param string $localDate 'Y-m-d' 格式的站点本地日期
+     * @return array{0:string,1:string} [起始 UTC, 结束 UTC)
+     */
+    private function getUtcRangeForLocalDate(string $localDate): array
+    {
+        $site_tz = new DateTimeZone(date_default_timezone_get()); // 站点时区（index.php 已按 settings.timezone 设置）
+        $utc_tz = new DateTimeZone('UTC');
+        $start = new DateTime($localDate . ' 00:00:00', $site_tz);
+        $end = (clone $start)->modify('+1 day');
+        $start->setTimezone($utc_tz);
+        $end->setTimezone($utc_tz);
+        return [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
+    }
+
+    /**
      * 获取指定日期的收入统计数据。
      * @param string $date 'Y-m-d' 格式的日期
      * @return array 包含各项收入和总收入的数组
@@ -171,20 +189,21 @@ class DashboardModel
             $stmt_reg->execute([':doctor_id' => $doctorId, ':app_date' => $date]);
             $stats['revenue']['registration'] = (float)$stmt_reg->fetchColumn();
             
-            $stmt_lab = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_lab_tests WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
-            $stmt_lab->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stmt_lab = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_lab_tests WHERE ordered_by_doctor_id = :doctor_id AND created_at >= :range_start AND created_at < :range_end AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            [$range_start, $range_end] = $this->getUtcRangeForLocalDate($date);
+            $stmt_lab->execute([':doctor_id' => $doctorId, ':range_start' => $range_start, ':range_end' => $range_end]);
             $stats['revenue']['lab_test'] = (float)$stmt_lab->fetchColumn();
 
-            $stmt_img = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_imaging_exams WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
-            $stmt_img->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stmt_img = $this->pdo->prepare("SELECT SUM(price_at_order) FROM ordered_imaging_exams WHERE ordered_by_doctor_id = :doctor_id AND created_at >= :range_start AND created_at < :range_end AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            $stmt_img->execute([':doctor_id' => $doctorId, ':range_start' => $range_start, ':range_end' => $range_end]);
             $stats['revenue']['imaging_exam'] = (float)$stmt_img->fetchColumn();
 
-            $stmt_presc = $this->pdo->prepare("SELECT SUM(total_price) FROM prescriptions WHERE doctor_id = :doctor_id AND DATE(created_at) = :created_date AND payment_status = 'paid'");
-            $stmt_presc->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stmt_presc = $this->pdo->prepare("SELECT SUM(total_price) FROM prescriptions WHERE doctor_id = :doctor_id AND created_at >= :range_start AND created_at < :range_end AND payment_status = 'paid'");
+            $stmt_presc->execute([':doctor_id' => $doctorId, ':range_start' => $range_start, ':range_end' => $range_end]);
             $stats['revenue']['prescription'] = (float)$stmt_presc->fetchColumn();
             
-            $stmt_disp = $this->pdo->prepare("SELECT SUM(price_at_order * quantity) FROM ordered_disposal_items WHERE ordered_by_doctor_id = :doctor_id AND DATE(created_at) = :created_date AND status NOT IN ('pending', 'cancelled', 'refunded')");
-            $stmt_disp->execute([':doctor_id' => $doctorId, ':created_date' => $date]);
+            $stmt_disp = $this->pdo->prepare("SELECT SUM(price_at_order * quantity) FROM ordered_disposal_items WHERE ordered_by_doctor_id = :doctor_id AND created_at >= :range_start AND created_at < :range_end AND status NOT IN ('pending', 'cancelled', 'refunded')");
+            $stmt_disp->execute([':doctor_id' => $doctorId, ':range_start' => $range_start, ':range_end' => $range_end]);
             $stats['revenue']['disposal'] = (float)$stmt_disp->fetchColumn();
 
             $stats['revenue']['total'] = array_sum(array_slice($stats['revenue'], 0, 5));
@@ -212,8 +231,9 @@ class DashboardModel
             $stmt_pending->execute();
             $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
             
-            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order * quantity) as revenue FROM ordered_disposal_items WHERE status = 'completed' AND DATE(executed_at) = ?");
-            $stmt_completed->execute([$today_date]);
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order * quantity) as revenue FROM ordered_disposal_items WHERE status = 'completed' AND executed_at >= ? AND executed_at < ?");
+            [$range_start, $range_end] = $this->getUtcRangeForLocalDate($today_date);
+            $stmt_completed->execute([$range_start, $range_end]);
             $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
             $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
             $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
@@ -244,8 +264,9 @@ class DashboardModel
             $stmt_pending->execute([$pending_status]);
             $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
 
-            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order) as revenue FROM {$table} WHERE status = 'completed' AND DATE({$completed_timestamp_col}) = ?");
-            $stmt_completed->execute([$today_date]);
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(price_at_order) as revenue FROM {$table} WHERE status = 'completed' AND {$completed_timestamp_col} >= ? AND {$completed_timestamp_col} < ?");
+            [$range_start, $range_end] = $this->getUtcRangeForLocalDate($today_date);
+            $stmt_completed->execute([$range_start, $range_end]);
             $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
             $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
             $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
@@ -290,8 +311,9 @@ class DashboardModel
             $stmt_pending->execute();
             $stats['pending_patients'] = (int)$stmt_pending->fetchColumn();
 
-            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(total_price) as revenue FROM prescriptions WHERE status = 'dispensed' AND DATE(dispensed_at) = ?");
-            $stmt_completed->execute([$today_date]);
+            $stmt_completed = $this->pdo->prepare("SELECT COUNT(DISTINCT patient_id) as patient_count, SUM(total_price) as revenue FROM prescriptions WHERE status = 'dispensed' AND dispensed_at >= ? AND dispensed_at < ?");
+            [$range_start, $range_end] = $this->getUtcRangeForLocalDate($today_date);
+            $stmt_completed->execute([$range_start, $range_end]);
             $completed_data = $stmt_completed->fetch(PDO::FETCH_ASSOC);
             $stats['completed_patients'] = (int)($completed_data['patient_count'] ?? 0);
             $stats['total_revenue'] = (float)($completed_data['revenue'] ?? 0);
