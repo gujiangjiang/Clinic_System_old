@@ -79,12 +79,6 @@ trait ReceptionRegistrationProcess_trait
         }
         if (empty($id_card_number_input)) $fee_category = '自费';
 
-        // 重复挂号检测
-        $patient_id_for_check = $patient_id ?: (getPatientByIdCard($this->pdo, $id_card_number_input)['id'] ?? null);
-        if ($patient_id_for_check && checkExistingAppointmentToday($this->pdo, null, $patient_id_for_check, $department_id_to_register, date('Y-m-d'))) {
-            return ['success' => false, 'message' => "该患者今日已在此科室有有效挂号记录，请勿重复挂号。", 'data' => null];
-        }
-
         // 准备患者数据
         $patientData = [
             'id_card_number' => $id_card_number_input ?: null, 'name' => $name, 'date_of_birth' => $final_date_of_birth,
@@ -96,6 +90,13 @@ trait ReceptionRegistrationProcess_trait
 
         $this->pdo->beginTransaction();
         try {
+            // 重复挂号检测（置于事务内，缩小「检查-落地」并发窗口）
+            $patient_id_for_check = $patient_id ?: (getPatientByIdCard($this->pdo, $id_card_number_input)['id'] ?? null);
+            if ($patient_id_for_check && checkExistingAppointmentToday($this->pdo, null, $patient_id_for_check, $department_id_to_register, date('Y-m-d'))) {
+                $this->pdo->rollBack();
+                return ['success' => false, 'message' => "该患者今日已在此科室有有效挂号记录，请勿重复挂号。", 'data' => null];
+            }
+
             $current_patient_uid = null;
             if ($patient_id) { 
                 updatePatient($this->pdo, $patient_id, $patientData);
