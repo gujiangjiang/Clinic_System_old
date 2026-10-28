@@ -12,36 +12,49 @@
  * @return array|false 病历记录的关联数组，如果失败则返回false。
  */
 function getOrCreateMedicalRecordByAppointmentId(PDO $pdo, int $appointmentId, int $patientId, int $doctorId) {
+    $select_sql = "SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE appointment_id = ?";
     try {
         // 确保查询所有需要的字段，包括 preliminary_diagnosis_icd_code
-        $stmt = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE appointment_id = ?");
+        $stmt = $pdo->prepare($select_sql);
         $stmt->execute([$appointmentId]);
         $record = $stmt->fetch(PDO::FETCH_ASSOC);
 
         if ($record) {
             return $record;
-        } else {
-            // 如果记录不存在，则创建新的记录
-            // 注意：新创建的记录，preliminary_diagnosis_icd_code 和 preliminary_diagnosis_text 默认为 NULL
-            $sql_insert = "INSERT INTO medical_records (appointment_id, patient_id, doctor_id, status, created_at, updated_at) 
-                           VALUES (:appointment_id, :patient_id, :doctor_id, :status, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
-            $stmt_insert = $pdo->prepare($sql_insert);
-            $stmt_insert->execute([
-                ':appointment_id' => $appointmentId,
-                ':patient_id' => $patientId,
-                ':doctor_id' => $doctorId,
-                ':status' => 'draft' // 新记录的默认状态
-            ]);
-            $lastId = $pdo->lastInsertId();
-            if ($lastId) {
-                // 创建后，再次获取并返回记录
-                $stmt_new = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE id = ?");
-                $stmt_new->execute([$lastId]);
-                return $stmt_new->fetch(PDO::FETCH_ASSOC);
-            }
-            return false;
         }
+
+        // 如果记录不存在，则创建新的记录
+        // 注意：新创建的记录，preliminary_diagnosis_icd_code 和 preliminary_diagnosis_text 默认为 NULL
+        $sql_insert = "INSERT INTO medical_records (appointment_id, patient_id, doctor_id, status, created_at, updated_at) 
+                       VALUES (:appointment_id, :patient_id, :doctor_id, :status, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)";
+        $stmt_insert = $pdo->prepare($sql_insert);
+        $stmt_insert->execute([
+            ':appointment_id' => $appointmentId,
+            ':patient_id' => $patientId,
+            ':doctor_id' => $doctorId,
+            ':status' => 'draft' // 新记录的默认状态
+        ]);
+        $lastId = $pdo->lastInsertId();
+        if ($lastId) {
+            // 创建后，再次获取并返回记录
+            $stmt_new = $pdo->prepare("SELECT id, appointment_id, patient_id, doctor_id, chief_complaint, history_present_illness, past_medical_history, physical_examination, preliminary_diagnosis_icd_code, preliminary_diagnosis_text, doctor_signature, status, created_at, updated_at, doctor_advice FROM medical_records WHERE id = ?");
+            $stmt_new->execute([$lastId]);
+            return $stmt_new->fetch(PDO::FETCH_ASSOC);
+        }
+        return false;
     } catch (PDOException $e) {
+        // 并发创建容错：appointment_id 存在唯一约束，若两个请求同时创建，
+        // 失败的一方读取另一请求刚创建的记录返回，而不是报“无法加载病历”
+        try {
+            $stmt_retry = $pdo->prepare($select_sql);
+            $stmt_retry->execute([$appointmentId]);
+            $record_retry = $stmt_retry->fetch(PDO::FETCH_ASSOC);
+            if ($record_retry) {
+                return $record_retry;
+            }
+        } catch (PDOException $e2) {
+            error_log("并发重取病历失败 (预约ID: {$appointmentId}): " . $e2->getMessage());
+        }
         error_log("获取或创建病历失败 (预约ID: {$appointmentId}): " . $e->getMessage());
         return false;
     }
