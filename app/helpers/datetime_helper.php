@@ -18,7 +18,7 @@ function format_datetime_for_display(?string $db_utc_datetime_str, ?string $disp
     try {
         $utc_dt = new DateTime($db_utc_datetime_str, new DateTimeZone('UTC'));
 
-        if ($display_timezone_str === null) {
+        if ($display_timezone_str === null || trim($display_timezone_str) === '') {
             $display_timezone_str = date_default_timezone_get();
         }
         

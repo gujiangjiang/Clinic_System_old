@@ -76,6 +76,17 @@ $data_for_template = [];
 $hospital_settings = getSystemSettings($pdo);
 $data_for_template['hospital_settings'] = $hospital_settings;
 
+// print_handler 为独立入口（不经过 index.php），需自行按系统设置应用站点时区，
+// 否则打印页显示的日期时间会使用 php.ini 默认时区
+if (!empty($hospital_settings['timezone'])) {
+    try {
+        new DateTimeZone($hospital_settings['timezone']); // 先校验有效性
+        date_default_timezone_set($hospital_settings['timezone']);
+    } catch (Exception $e) {
+        error_log("print_handler: 无效的站点时区设置 '{$hospital_settings['timezone']}'，保持默认时区。");
+    }
+}
+
 $current_utc_time_str = get_utc_now_string(); 
 $data_for_template['current_date_time_for_print'] = format_datetime_for_display($current_utc_time_str, null, 'Y-m-d H:i:s');
 
