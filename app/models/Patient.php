@@ -158,9 +158,9 @@ function createPatient(PDO $pdo, array $patientData) {
         }
     } catch (PDOException $e) {
         $logMessage = "createPatient: PDOException 捕获 - ";
-        if ($e->getCode() == 23000 && (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false && strpos(strtolower($e->getMessage()), 'patients.id_card_number') !== false) ) {
+        if (is_db_unique_violation($e) && strpos(strtolower($e->getMessage()), 'patients.id_card_number') !== false) {
             $logMessage .= "身份证号码 '" . htmlspecialchars($id_card_to_insert ?? '') . "' 已存在。";
-        } elseif ($e->getCode() == 23000 && (strpos(strtolower($e->getMessage()), 'check constraint failed') !== false && strpos(strtolower($e->getMessage()), 'marital_status') !== false) ) {
+        } elseif (is_db_check_violation($e) && strpos(strtolower($e->getMessage()), 'marital_status') !== false) {
             $logMessage .= "婚姻状况值无效。";
         } else {
             $logMessage .= "数据库操作失败。";
@@ -230,9 +230,9 @@ function updatePatient(PDO $pdo, int $patientId, array $patientData): bool {
         return $stmt->execute($params);
     } catch (PDOException $e) {
          if ($e->getCode() == 23000) {
-            if ((strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false && strpos(strtolower($e->getMessage()), 'patients.id_card_number') !== false)) {
+            if (is_db_unique_violation($e) && strpos(strtolower($e->getMessage()), 'patients.id_card_number') !== false) {
                 error_log("更新患者失败：身份证号码 '" . htmlspecialchars($patientData['id_card_number'] ?? '') . "' 可能已被其他患者使用。");
-            } elseif ((strpos(strtolower($e->getMessage()), 'check constraint failed') !== false && strpos(strtolower($e->getMessage()), 'marital_status') !== false)) {
+            } elseif (is_db_check_violation($e) && strpos(strtolower($e->getMessage()), 'marital_status') !== false) {
                  error_log("更新患者失败：婚姻状况值无效。");
             } else {
                  error_log("更新患者数据库操作失败 (完整性约束冲突): " . $e->getMessage());

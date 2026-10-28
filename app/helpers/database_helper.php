@@ -12,6 +12,34 @@ require_once __DIR__ . '/../../config/database.php';
 require_once __DIR__ . '/../database/migration_runner.php';
 
 /**
+ * [错误分类助手] 判断是否为唯一约束冲突（同时兼容 SQLite 与 MySQL 的错误文案）。
+ */
+function is_db_unique_violation(PDOException $e): bool {
+    if ($e->getCode() != 23000) return false;
+    $msg = strtolower($e->getMessage());
+    return strpos($msg, 'unique constraint failed') !== false   // SQLite
+        || strpos($msg, 'duplicate entry') !== false;           // MySQL
+}
+
+/**
+ * [错误分类助手] 判断是否为外键约束冲突（同时兼容 SQLite 与 MySQL）。
+ */
+function is_db_fk_violation(PDOException $e): bool {
+    if ($e->getCode() != 23000) return false;
+    $msg = strtolower($e->getMessage());
+    return strpos($msg, 'foreign key constraint failed') !== false  // SQLite
+        || strpos($msg, 'foreign key constraint fails') !== false;  // MySQL
+}
+
+/**
+ * [错误分类助手] 判断是否为 CHECK 约束冲突（同时兼容 SQLite 与 MySQL）。
+ */
+function is_db_check_violation(PDOException $e): bool {
+    if ($e->getCode() != 23000) return false;
+    return strpos(strtolower($e->getMessage()), 'check constraint') !== false;
+}
+
+/**
  * 获取主数据库的PDO连接实例
  *
  * 这是整个应用程序获取数据库连接的唯一入口。

@@ -117,9 +117,9 @@ function createDrug(PDO $pdo, array $drugData) {
     } catch (PDOException $e) {
         $logMessage = "创建药品数据库操作失败。输入名称: '" . htmlspecialchars($drugData['name'] ?? 'N/A') . "'. ";
         if ($e->getCode() == 23000) {
-            if (strpos(strtolower($e->getMessage()), 'unique constraint failed') !== false) {
+            if (is_db_unique_violation($e)) {
                 $logMessage .= "错误类型: 药品名称已存在. ";
-            } elseif (strpos(strtolower($e->getMessage()), 'foreign key constraint failed') !== false) {
+            } elseif (is_db_fk_violation($e)) {
                 $logMessage .= "错误类型: 外键约束失败. ";
             } else { $logMessage .= "错误类型: 完整性约束冲突. ";}
         }

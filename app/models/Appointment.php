@@ -182,7 +182,7 @@ function createAppointment(PDO $pdo, array $appointmentData) {
         return false;
     } catch (Exception $e) { 
         error_log("创建挂号记录数据库操作失败: " . $e->getMessage());
-        if ($e->getCode() == 23000 && (strpos(strtolower($e->getMessage()), 'unique constraint failed: appointments.full_outpatient_id') !== false)) {
+        if (is_db_unique_violation($e) && strpos(strtolower($e->getMessage()), 'full_outpatient_id') !== false) {
              error_log("创建挂号记录失败：生成的门诊号 " . ($full_outpatient_id ?? '') . " 已存在。");
         }
         return false;
