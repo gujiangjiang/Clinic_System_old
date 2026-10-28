@@ -45,17 +45,17 @@ function handleRoleChange(selectedRole) {
     }
 
     // --- 科室选择逻辑 ---
-    // 只有医生角色显示多选科室，其他所有角色都隐藏科室选择器。
+    // 医生角色使用「可管理科室」多选框；其他角色显示「所属主科室」单选框。
+    // 注意：初始化时不得清空 PHP 预选的科室值，否则编辑保存会丢失科室归属。
     if (multiDeptSelector && singleDeptSelector) {
         if (selectedRole === window.phpRoleDoctor) {
             singleDeptSelector.style.display = 'none';
-            if (mainDepartmentSelect) mainDepartmentSelect.value = ''; // 清空单选科室的值
+            if (mainDepartmentSelect) mainDepartmentSelect.value = ''; // 医生不使用主科室字段
             multiDeptSelector.style.display = 'block';
         } else {
-            singleDeptSelector.style.display = 'none';
-            if (mainDepartmentSelect) mainDepartmentSelect.value = '';
+            singleDeptSelector.style.display = 'block';
             multiDeptSelector.style.display = 'none';
-            // 清空所有多选框的勾选
+            // 清空所有多选框的勾选（非医生角色不参与多科室分配）
             const doctorDeptCheckboxes = document.querySelectorAll('#multi_department_selector input[type="checkbox"]');
             doctorDeptCheckboxes.forEach(cb => cb.checked = false);
         }
