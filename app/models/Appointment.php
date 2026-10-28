@@ -1322,7 +1322,7 @@ function getOrderedDisposalItemDetailsById(PDO $pdo, int $orderedDisposalItemId)
  */
 function getAppointmentByOutpatientId(PDO $pdo, string $outpatientId) {
     try {
-        $stmt = $pdo->prepare("SELECT a.*, p.name as patient_name, p.gender as patient_gender, p.age as patient_age, d.name as department_name 
+        $stmt = $pdo->prepare("SELECT a.*, p.name as patient_name, p.gender as patient_gender, p.age as patient_age, p.patient_uid, p.id_card_number, d.name as department_name 
                                FROM appointments a
                                JOIN patients p ON a.patient_id = p.id
                                JOIN departments d ON a.department_id = d.id
