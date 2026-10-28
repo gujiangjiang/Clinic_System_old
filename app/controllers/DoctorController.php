@@ -578,6 +578,8 @@ function doctor_order_lab_test_action(PDO $pdo): void {
     $error_count = 0;
     $success_nos = [];
 
+    $pdo->beginTransaction();
+    try {
     foreach ($lab_test_item_ids as $item_id_str) {
         $item_id = (int)$item_id_str;
         if ($item_id <= 0) continue;
@@ -586,7 +588,7 @@ function doctor_order_lab_test_action(PDO $pdo): void {
         $date_prefix = date('ymd');
         $type_prefix = '01'; // 01 代表检验
         $full_prefix = $date_prefix . $type_prefix;
-        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix, 'ordered_lab_tests', 'order_no');
+        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix);
 
         $item_details = null;
         if(function_exists('getLabTestItemById')) $item_details = getLabTestItemById($pdo, $item_id);
@@ -610,6 +612,13 @@ function doctor_order_lab_test_action(PDO $pdo): void {
         } else {
             $error_count++;
         }
+    }
+        $pdo->commit();
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log("开具检验单失败 (Appointment ID: {$appointment_id_for_redirect}): " . $e->getMessage());
+        $success_count = 0; $success_nos = []; $error_count = 0;
+        set_error_message("开具检验单失败：" . htmlspecialchars($e->getMessage()));
     }
 
     if ($success_count > 0) {
@@ -664,6 +673,8 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
     $error_count = 0;
     $success_nos = [];
 
+    $pdo->beginTransaction();
+    try {
     foreach ($imaging_exam_item_ids as $item_id_str) {
         $item_id = (int)$item_id_str;
         if ($item_id <= 0) continue;
@@ -672,7 +683,7 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
         $date_prefix = date('ymd');
         $type_prefix = '02'; // 02 代表检查
         $full_prefix = $date_prefix . $type_prefix;
-        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix, 'ordered_imaging_exams', 'order_no');
+        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix);
 
         $item_details = null;
         if(function_exists('getImagingExamItemById')) $item_details = getImagingExamItemById($pdo, $item_id);
@@ -695,6 +706,13 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
         } else {
             $error_count++;
         }
+    }
+        $pdo->commit();
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log("开具检查单失败 (Appointment ID: {$appointment_id_for_redirect}): " . $e->getMessage());
+        $success_count = 0; $success_nos = []; $error_count = 0;
+        set_error_message("开具检查单失败：" . htmlspecialchars($e->getMessage()));
     }
     
     if ($success_count > 0) {
@@ -751,6 +769,8 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
     $error_messages = [];
     $success_nos = [];
 
+    $pdo->beginTransaction();
+    try {
     foreach ($disposal_orders_data as $order_data) {
         $item_id = $order_data['item_id'] ?? null;
         $quantity = $order_data['quantity'] ?? 1;
@@ -766,7 +786,7 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
         $date_prefix = date('ymd');
         $type_prefix = '03'; // 03 代表处置
         $full_prefix = $date_prefix . $type_prefix;
-        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix, 'ordered_disposal_items', 'order_no');
+        $new_order_no = generateDailySequentialNumber($pdo, $full_prefix);
 
         $disposal_item_details = getDisposalItemById($pdo, $item_id);
         if (!$disposal_item_details || !isset($disposal_item_details['price'])) {
@@ -788,6 +808,13 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
             $error_count++;
             $error_messages[] = "开具处置项目 '" . htmlspecialchars($disposal_item_details['name']) . "' 失败。";
         }
+    }
+        $pdo->commit();
+    } catch (Exception $e) {
+        if ($pdo->inTransaction()) { $pdo->rollBack(); }
+        error_log("开具处置项目失败 (Appointment ID: {$appointment_id_for_redirect}): " . $e->getMessage());
+        $success_count = 0; $success_nos = []; $error_count = 0; $error_messages = [];
+        set_error_message("开具处置项目失败：" . htmlspecialchars($e->getMessage()));
     }
 
     if ($success_count > 0) {
