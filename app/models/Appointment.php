@@ -336,7 +336,7 @@ function getPendingBillableItemsForAppointment(PDO $pdo, int $appointmentId): ar
  * @param int $refundedByUserId
  * @return string|false
  */
-function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUserId): ?string {
+function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUserId): string|false {
     try {
         $item_details = function_exists('getOrderedLabTestDetailsById') ? getOrderedLabTestDetailsById($pdo, $orderedLabTestId) : null;
         
@@ -350,10 +350,18 @@ function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUs
         $current_status = $stmt_check->fetchColumn();
 
         if ($current_status === 'awaiting_sample') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            if ($stmt_update->execute([$orderedLabTestId])) {
+            // 条件更新（含前置状态）：并发/重复请求时仅有一个能成功，rowCount 为唯一成功判定
+            $stmt_update = $pdo->prepare("UPDATE ordered_lab_tests
+                                          SET status = 'refunded',
+                                              refunded_at = CURRENT_TIMESTAMP,
+                                              refunded_by_user_id = :uid,
+                                              updated_at = CURRENT_TIMESTAMP
+                                          WHERE id = :id AND status = 'awaiting_sample'");
+            $stmt_update->execute([':uid' => $refundedByUserId, ':id' => $orderedLabTestId]);
+            if ($stmt_update->rowCount() > 0) {
                 return $full_identifier; // 成功时返回完整的描述字符串
             }
+            $_SESSION['error_message'] = $full_identifier . " 状态已被其他操作改变，退费未执行，请刷新后重试。";
             return false;
         }
         
@@ -373,7 +381,7 @@ function requestRefundLabTest(PDO $pdo, int $orderedLabTestId, int $refundedByUs
  * @param int $refundedByUserId
  * @return string|false
  */
-function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refundedByUserId): ?string {
+function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refundedByUserId): string|false {
     try {
         $item_details = function_exists('getOrderedImagingExamDetailsById') ? getOrderedImagingExamDetailsById($pdo, $orderedImagingExamId) : null;
         
@@ -387,10 +395,18 @@ function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refu
         $current_status = $stmt_check->fetchColumn();
 
         if ($current_status === 'awaiting_exam') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            if ($stmt_update->execute([$orderedImagingExamId])) {
+            // 条件更新（含前置状态）：并发/重复请求时仅有一个能成功，rowCount 为唯一成功判定
+            $stmt_update = $pdo->prepare("UPDATE ordered_imaging_exams
+                                          SET status = 'refunded',
+                                              refunded_at = CURRENT_TIMESTAMP,
+                                              refunded_by_user_id = :uid,
+                                              updated_at = CURRENT_TIMESTAMP
+                                          WHERE id = :id AND status = 'awaiting_exam'");
+            $stmt_update->execute([':uid' => $refundedByUserId, ':id' => $orderedImagingExamId]);
+            if ($stmt_update->rowCount() > 0) {
                 return $full_identifier; // 成功时返回完整的描述字符串
             }
+            $_SESSION['error_message'] = $full_identifier . " 状态已被其他操作改变，退费未执行，请刷新后重试。";
             return false;
         }
         
@@ -410,7 +426,7 @@ function requestRefundImagingExam(PDO $pdo, int $orderedImagingExamId, int $refu
  * @param int $refundedByUserId
  * @return string|false
  */
-function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $refundedByUserId): ?string {
+function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $refundedByUserId): string|false {
     try {
         $item_details = function_exists('getOrderedDisposalItemDetailsById') ? getOrderedDisposalItemDetailsById($pdo, $orderedDisposalItemId) : null;
         
@@ -424,10 +440,18 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
         $current_status = $stmt_check->fetchColumn();
 
         if ($current_status === 'awaiting_execution') {
-            $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items SET status = 'refunded', updated_at = CURRENT_TIMESTAMP WHERE id = ?");
-            if ($stmt_update->execute([$orderedDisposalItemId])) {
+            // 条件更新（含前置状态）：并发/重复请求时仅有一个能成功，rowCount 为唯一成功判定
+            $stmt_update = $pdo->prepare("UPDATE ordered_disposal_items
+                                          SET status = 'refunded',
+                                              refunded_at = CURRENT_TIMESTAMP,
+                                              refunded_by_user_id = :uid,
+                                              updated_at = CURRENT_TIMESTAMP
+                                          WHERE id = :id AND status = 'awaiting_execution'");
+            $stmt_update->execute([':uid' => $refundedByUserId, ':id' => $orderedDisposalItemId]);
+            if ($stmt_update->rowCount() > 0) {
                 return $full_identifier; // 成功时返回完整的描述字符串
             }
+            $_SESSION['error_message'] = $full_identifier . " 状态已被其他操作改变，退费未执行，请刷新后重试。";
             return false;
         }
         
@@ -447,7 +471,7 @@ function requestRefundDisposalItem(PDO $pdo, int $orderedDisposalItemId, int $re
  * @param int $refundedByUserId 操作退费的用户ID
  * @return string|false
  */
-function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): ?string {
+function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedByUserId): string|false {
     // 确保依赖文件已加载
     if (!function_exists('getPrescriptionByIdWithDetailsAndPatient')) {
         require_once __DIR__ . '/Prescription.php';
@@ -481,14 +505,14 @@ function requestRefundPrescription(PDO $pdo, int $prescriptionId, int $refundedB
             return false;
         }
 
-        // 3. 更新处方状态为已退费
+        // 3. 更新处方状态为已退费（WHERE 含前置状态，防止并发双退/双恢复库存）
         $stmt_update_presc = $pdo->prepare("UPDATE prescriptions
                                            SET status = 'refunded',
                                                payment_status = 'refunded',
                                                refunded_at = CURRENT_TIMESTAMP,
                                                refunded_by_user_id = :refunded_by_user_id,
                                                updated_at = CURRENT_TIMESTAMP
-                                           WHERE id = :id");
+                                           WHERE id = :id AND status = 'pending_pharmacy' AND payment_status = 'paid'");
         $update_presc_success = $stmt_update_presc->execute([
             ':refunded_by_user_id' => $refundedByUserId,
             ':id' => $prescriptionId
@@ -679,7 +703,7 @@ function createOrderedImagingExam(PDO $pdo, array $data) {
  * @param array $data 包含处置项目数据的数组
  * @return string|false 新创建记录的ID，或失败时返回false
  */
-function createOrderedDisposalItem(PDO $pdo, array $data): ?string {
+function createOrderedDisposalItem(PDO $pdo, array $data): string|false {
     // [修改] 增加对 order_no 的校验
     if (empty($data['order_no']) || empty($data['medical_record_id']) || empty($data['appointment_id']) || empty($data['patient_id']) || 
         empty($data['disposal_item_id']) || !isset($data['price_at_order']) || 
@@ -1465,9 +1489,9 @@ function cancelAppointment(PDO $pdo, int $appointmentId): bool {
         $current_appt = $stmt_check->fetch(PDO::FETCH_ASSOC);
         if (!$current_appt) return false; 
         if ($current_appt['status'] === 'pending_payment' || $current_appt['status'] === 'awaiting_consultation') {
-            $new_status = 'cancelled';
-            $stmt = $pdo->prepare("UPDATE appointments SET status = ? WHERE id = ?");
-            $stmt->execute([$new_status, $appointmentId]);
+            // 条件更新：防止并发/重复请求下重复取消
+            $stmt = $pdo->prepare("UPDATE appointments SET status = 'cancelled' WHERE id = ? AND status IN ('pending_payment', 'awaiting_consultation')");
+            $stmt->execute([$appointmentId]);
             return $stmt->rowCount() > 0;
         }
         return false;
@@ -1484,12 +1508,13 @@ function processRefundForAppointment(PDO $pdo, int $appointmentId, int $refunded
         if (!$current_appt) return false;
         if ($current_appt['payment_status'] === 'paid' && 
             ($current_appt['status'] === 'cancelled' || $current_appt['status'] === 'awaiting_consultation') ) {
+            // 条件更新（含前置状态）：防止并发/重复退费
             $stmt = $pdo->prepare("UPDATE appointments 
                                    SET payment_status = 'refunded', 
                                        status = 'refunded', 
                                        refunded_at = CURRENT_TIMESTAMP, 
                                        refunded_by_user_id = ? 
-                                   WHERE id = ?");
+                                   WHERE id = ? AND payment_status = 'paid' AND status IN ('cancelled', 'awaiting_consultation')");
             $stmt->execute([$refundedByUserId, $appointmentId]);
             return $stmt->rowCount() > 0;
         }

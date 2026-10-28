@@ -13,7 +13,7 @@
  * 'weight', 'oxygen_saturation', 'notes', 'recorded_at'.
  * @return string|false 成功则返回新记录的ID，失败则返回false。
  */
-function createVitalSign(PDO $pdo, array $data): ?string {
+function createVitalSign(PDO $pdo, array $data): string|false {
     // 基础验证
     if (empty($data['appointment_id']) || empty($data['patient_id']) || !isset($data['recorded_by_nurse_id'])) {
         error_log("创建生命体征记录失败：缺少 appointment_id, patient_id, 或 recorded_by_nurse_id。");

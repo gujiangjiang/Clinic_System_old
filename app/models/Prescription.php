@@ -239,15 +239,21 @@ function deletePendingPrescription(PDO $pdo, int $prescriptionId): bool {
             require_once __DIR__ . '/Drug.php'; 
         }
 
+        // 先执行条件删除并以 rowCount 作为唯一成功判定（并发/重复调用时仅一个成功，防止库存双恢复）；
+        // 由于外键设置了 ON DELETE CASCADE，删除主处方记录时其明细会自动删除，无需显式删除 prescription_details
+        $stmt_delete_main = $pdo->prepare("DELETE FROM prescriptions WHERE id = ? AND payment_status = 'pending'");
+        $stmt_delete_main->execute([$prescriptionId]);
+        if ($stmt_delete_main->rowCount() === 0) {
+            $pdo->rollBack();
+            error_log("删除处方 (ID: {$prescriptionId}) 失败：记录已被其他操作删除或状态已变化。");
+            return false;
+        }
+
         foreach ($details_to_restore as $detail) {
             if (!increaseDrugStock($pdo, (int)$detail['drug_id'], (int)$detail['quantity'])) {
                 throw new Exception("恢复药品ID " . $detail['drug_id'] . " 库存失败。");
             }
         }
-        // 由于外键设置了 ON DELETE CASCADE，删除主处方记录时，其明细也会被自动删除。
-        // 无需显式删除 prescription_details
-        $stmt_delete_main = $pdo->prepare("DELETE FROM prescriptions WHERE id = ?");
-        $stmt_delete_main->execute([$prescriptionId]);
         
         $pdo->commit();
         return true;
