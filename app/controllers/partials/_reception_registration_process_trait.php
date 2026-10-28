@@ -50,6 +50,20 @@ trait ReceptionRegistrationProcess_trait
             return ['success' => false, 'message' => "未能确定有效的出生日期。", 'data' => null];
         }
 
+        // 对象校验：当表单携带 patient_id 时，确认该患者存在且与输入身份证号匹配，
+        // 防止构造请求覆盖其他患者的档案资料
+        if ($patient_id) {
+            $existing_patient_for_check = getPatientById($this->pdo, $patient_id);
+            if (!$existing_patient_for_check) {
+                return ['success' => false, 'message' => "指定的患者记录不存在，请重新查询后再挂号。", 'data' => null];
+            }
+            if (!empty($id_card_number_input)
+                && !empty($existing_patient_for_check['id_card_number'])
+                && trim((string)$existing_patient_for_check['id_card_number']) !== $id_card_number_input) {
+                return ['success' => false, 'message' => "患者信息与身份证号不匹配，请重新查询后再挂号。", 'data' => null];
+            }
+        }
+
         // 获取科室信息
         $selected_department_info = getDepartmentById($this->pdo, $department_id_to_register);
         if (!$selected_department_info) {
