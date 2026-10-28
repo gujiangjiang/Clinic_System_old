@@ -913,9 +913,15 @@ function getLabOrdersByStatus(PDO $pdo, array $statuses): array {
  * @return bool
  */
 function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $newStatus, ?int $userId = null): bool {
-    $allowed_statuses = ['awaiting_sample', 'sampled', 'processing', 'completed', 'cancelled'];
-    if (!in_array($newStatus, $allowed_statuses)) {
-        error_log("更新检验单状态为无效值: {$newStatus}");
+    // 状态机守卫：仅允许从合法的前置状态迁移（含对同一目标状态的幂等重试），
+    // 防止未缴费(pending)/已退费(refunded)/已取消(cancelled)的单据被直接标记为执行中或已完成
+    $allowed_transitions = [
+        'sampled'    => ['awaiting_sample', 'sampled'],
+        'processing' => ['sampled', 'processing'],
+        'completed'  => ['sampled', 'processing', 'completed'],
+    ];
+    if (!isset($allowed_transitions[$newStatus])) {
+        error_log("更新检验单状态被拒绝：不允许的目标状态 {$newStatus} (ID: {$orderedLabTestId})。");
         return false;
     }
     try {
@@ -927,16 +933,25 @@ function updateOrderedLabTestStatus(PDO $pdo, int $orderedLabTestId, string $new
             $set_clauses[] = "completed_by_user_id = :user_id";
             $params[':user_id'] = $userId;
         }
-        
-        $sql = "UPDATE ordered_lab_tests SET " . implode(', ', $set_clauses) . " WHERE id = :id";
-        // 确保只能从合法的上一个状态更新，例如：
-        // if ($newStatus === 'sampled') $sql .= " AND status = 'awaiting_sample'";
-        // else if ($newStatus === 'processing') $sql .= " AND status = 'sampled'";
-        // else if ($newStatus === 'completed') $sql .= " AND status = 'processing'";
-        
+
+        $source_placeholders = [];
+        foreach ($allowed_transitions[$newStatus] as $i => $source_status) {
+            $source_placeholders[] = ":src_status_{$i}";
+            $params[":src_status_{$i}"] = $source_status;
+        }
+
+        $sql = "UPDATE ordered_lab_tests SET " . implode(', ', $set_clauses)
+             . " WHERE id = :id AND status IN (" . implode(', ', $source_placeholders) . ")";
+
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() > 0) {
+            return true;
+        }
+        // MySQL 下重复设置同一状态可能返回 0 个变化行：读取当前状态判定是否已处于目标状态（幂等成功）
+        $check_stmt = $pdo->prepare("SELECT status FROM ordered_lab_tests WHERE id = ?");
+        $check_stmt->execute([$orderedLabTestId]);
+        return $check_stmt->fetchColumn() === $newStatus;
     } catch (PDOException $e) {
         error_log("更新检验单 (ID: {$orderedLabTestId}) 状态为 {$newStatus} 失败: " . $e->getMessage());
         return false;
@@ -1061,9 +1076,14 @@ function getImagingOrdersByStatus(PDO $pdo, array $statuses): array {
  * @return bool
  */
 function updateOrderedImagingExamStatus(PDO $pdo, int $orderedImagingExamId, string $newStatus, ?int $userId = null): bool {
-    $allowed_statuses = ['awaiting_exam', 'processing', 'completed', 'cancelled'];
-    if (!in_array($newStatus, $allowed_statuses)) {
-        error_log("更新检查单状态为无效值: {$newStatus}");
+    // 状态机守卫：仅允许从合法的前置状态迁移（含对同一目标状态的幂等重试），
+    // 防止未缴费(pending)/已退费(refunded)/已取消(cancelled)的单据被直接标记为检查中或已完成
+    $allowed_transitions = [
+        'processing' => ['awaiting_exam', 'processing'],
+        'completed'  => ['processing', 'completed'],
+    ];
+    if (!isset($allowed_transitions[$newStatus])) {
+        error_log("更新检查单状态被拒绝：不允许的目标状态 {$newStatus} (ID: {$orderedImagingExamId})。");
         return false;
     }
     try {
@@ -1075,11 +1095,25 @@ function updateOrderedImagingExamStatus(PDO $pdo, int $orderedImagingExamId, str
             $set_clauses[] = "completed_by_user_id = :user_id";
             $params[':user_id'] = $userId;
         }
-        
-        $sql = "UPDATE ordered_imaging_exams SET " . implode(', ', $set_clauses) . " WHERE id = :id";
+
+        $source_placeholders = [];
+        foreach ($allowed_transitions[$newStatus] as $i => $source_status) {
+            $source_placeholders[] = ":src_status_{$i}";
+            $params[":src_status_{$i}"] = $source_status;
+        }
+
+        $sql = "UPDATE ordered_imaging_exams SET " . implode(', ', $set_clauses)
+             . " WHERE id = :id AND status IN (" . implode(', ', $source_placeholders) . ")";
+
         $stmt = $pdo->prepare($sql);
         $stmt->execute($params);
-        return $stmt->rowCount() > 0;
+        if ($stmt->rowCount() > 0) {
+            return true;
+        }
+        // MySQL 下重复设置同一状态可能返回 0 个变化行：读取当前状态判定是否已处于目标状态（幂等成功）
+        $check_stmt = $pdo->prepare("SELECT status FROM ordered_imaging_exams WHERE id = ?");
+        $check_stmt->execute([$orderedImagingExamId]);
+        return $check_stmt->fetchColumn() === $newStatus;
     } catch (PDOException $e) {
         error_log("更新检查单 (ID: {$orderedImagingExamId}) 状态为 {$newStatus} 失败: " . $e->getMessage());
         return false;
