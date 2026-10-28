@@ -19,6 +19,31 @@ require_once __DIR__ . '/../helpers/number_helper.php'; // [修改] 新增对单
 require_once __DIR__ . '/../models/Dashboard.php';
 
 /**
+ * [权限辅助] 对象级授权：校验当前医生是否有权操作指定预约。
+ * 允许条件（与就诊页的科室校验保持一致）：预约当前属于医生的工作科室，或预约已分配给该医生。
+ * 用于病历保存、开单、删单、转科等所有针对具体预约的动作，防止越权操作他人科室的就诊数据。
+ *
+ * @param PDO $pdo PDO数据库连接对象
+ * @param int $appointmentId 目标预约ID
+ * @return bool 有权返回 true
+ */
+function doctor_can_access_appointment(PDO $pdo, int $appointmentId): bool {
+    $doctor_id = get_current_user_id();
+    $working_dept_id = $_SESSION['current_doctor_department_id'] ?? null;
+    if (!$doctor_id || get_current_user_role() !== 'doctor' || !$working_dept_id || $appointmentId <= 0) {
+        return false;
+    }
+    $stmt = $pdo->prepare("SELECT department_id, doctor_id FROM appointments WHERE id = ?");
+    $stmt->execute([$appointmentId]);
+    $appt = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$appt) {
+        return false;
+    }
+    return ((int)$appt['department_id'] === (int)$working_dept_id)
+        || (!empty($appt['doctor_id']) && (int)$appt['doctor_id'] === (int)$doctor_id);
+}
+
+/**
  * [关键修改] 医生工作站的统一入口。
  * - 如果未选择科室，则显示科室选择界面。
  * - 如果已选择科室，则显示包含统计数据的工作台仪表盘。
@@ -337,6 +362,13 @@ function doctor_save_medical_record_action(PDO $pdo): void {
     }
     $appointment_id = (int)$appointment_id; 
     $patient_id = (int)$patient_id_from_form;
+
+    // 对象级授权：只能为当前工作科室的预约保存病历
+    if (!doctor_can_access_appointment($pdo, $appointment_id)) {
+        set_error_message("无权保存该就诊的病历：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
     
     $current_medical_record = null;
     if (!empty($medical_record_id) && function_exists('getMedicalRecordByAppointmentId')) { 
@@ -421,37 +453,58 @@ function doctor_save_medical_record_action(PDO $pdo): void {
  * @param PDO $pdo PDO数据库连接对象
  */
 function doctor_show_transfer_department_form(PDO $pdo): void {
+    // 注意：本函数为页面渲染函数，在 header.php 输出之后执行，
+    // 错误跳转必须使用 redirect_with_message_view.php 视图（header() 在此已失效）。
     $doctor_id = get_current_user_id();
-    if (!$doctor_id || get_current_user_role() !== 'doctor') { 
-        header('Location: ' . APP_BASE_URL . 'login.php'); 
-        exit; 
+    if (!$doctor_id || get_current_user_role() !== 'doctor') {
+        $redirect_message = "请先登录医生账号。";
+        $redirect_url = APP_BASE_URL . 'login.php';
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
     }
     $appointment_id = $_GET['appointment_id'] ?? null;
-    if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) { 
-        set_error_message("无效的预约ID，无法进行转科。"); 
-        header('Location: ' . ($_SERVER['HTTP_REFERER'] ?? APP_BASE_URL . 'index.php?page=doctor_patient_list')); 
-        exit; 
+    if (empty($appointment_id) || !ctype_digit((string)$appointment_id)) {
+        $redirect_message = "无效的预约ID，无法进行转科。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_patient_list';
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
     }
     $appointment_id = (int)$appointment_id;
     $appointment_details = getAppointmentDetailsByIdWithPatient($pdo, $appointment_id);
-    if (!$appointment_details) { 
-        set_error_message("找不到要转科的预约记录。"); 
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list'); 
-        exit; 
+    if (!$appointment_details) {
+        $redirect_message = "找不到要转科的预约记录。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_patient_list';
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
+    }
+    // 对象级授权：只能转出当前工作科室的预约
+    if (!doctor_can_access_appointment($pdo, $appointment_id)) {
+        $redirect_message = "该预约不属于您当前的工作科室，无法转科。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_patient_list';
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
     }
     $allowed_transfer_statuses = ['awaiting_consultation', 'in_consultation'];
-    if (!in_array($appointment_details['appointment_status'], $allowed_transfer_statuses)) { 
-        set_error_message("当前预约状态 ({$appointment_details['appointment_status']}) 不允许转科。"); 
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
-        exit; 
+    if (!in_array($appointment_details['appointment_status'], $allowed_transfer_statuses)) {
+        $redirect_message = "当前预约状态 ({$appointment_details['appointment_status']}) 不允许转科。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id;
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
     }
     $all_active_departments = [];
-    if (function_exists('getAllDepartments')) { 
-        $all_active_departments = getAllDepartments($pdo, true); 
-    } else { 
-        set_error_message("系统错误：无法加载科室列表。"); 
-        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id); 
-        exit; 
+    if (function_exists('getAllDepartments')) {
+        $all_active_departments = getAllDepartments($pdo, true);
+    } else {
+        $redirect_message = "系统错误：无法加载科室列表。";
+        $redirect_url = APP_BASE_URL . 'index.php?page=doctor_consultation&appointment_id=' . $appointment_id;
+        $message_type = 'error';
+        require_once PROJECT_ROOT . '/app/views/layouts/redirect_with_message_view.php';
+        return;
     }
     $transfer_to_departments = array_filter($all_active_departments, function($dept) use ($appointment_details) { 
         return $dept['id'] != $appointment_details['department_id']; 
@@ -485,6 +538,13 @@ function doctor_process_transfer_department_action(PDO $pdo): void {
     }
     $appointment_id = (int)$appointment_id;
     $new_department_id = (int)$new_department_id;
+
+    // 对象级授权：只能转出当前工作科室的预约
+    if (!doctor_can_access_appointment($pdo, $appointment_id)) {
+        set_error_message("无权转出该就诊：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
     if (function_exists('transferAppointmentDepartment')) {
         if (transferAppointmentDepartment($pdo, $appointment_id, $new_department_id, $doctor_id)) {
             set_success_message("患者已成功转至新科室，请在新科室的患者列表中查看。");
@@ -531,6 +591,12 @@ function doctor_order_lab_test_action(PDO $pdo): void {
     }
     $patient_id = (int)$patient_id;
     $medical_record_id = (int)$medical_record_id;
+
+    if (!doctor_can_access_appointment($pdo, $appointment_id_for_redirect)) {
+        set_error_message("无权为该就诊开具检验单：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
 
     $success_count = 0;
     $error_count = 0;
@@ -611,6 +677,12 @@ function doctor_order_imaging_exam_action(PDO $pdo): void {
     }
     $patient_id = (int)$patient_id;
     $medical_record_id = (int)$medical_record_id;
+
+    if (!doctor_can_access_appointment($pdo, $appointment_id_for_redirect)) {
+        set_error_message("无权为该就诊开具检查单：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
     
     $success_count = 0;
     $error_count = 0;
@@ -691,6 +763,12 @@ function doctor_order_disposal_item_action(PDO $pdo): void {
     }
     $patient_id = (int)$patient_id;
     $medical_record_id = (int)$medical_record_id;
+
+    if (!doctor_can_access_appointment($pdo, $appointment_id_for_redirect)) {
+        set_error_message("无权为该就诊开具处置项目：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
 
     $success_count = 0;
     $error_count = 0;
@@ -780,6 +858,12 @@ function doctor_order_prescription_action(PDO $pdo): void {
     $patient_id = (int)$patient_id;
     $medical_record_id = (int)$medical_record_id;
 
+    if (!doctor_can_access_appointment($pdo, $appointment_id_for_redirect)) {
+        set_error_message("无权为该就诊开具处方：预约不属于您当前的工作科室。");
+        header('Location: ' . APP_BASE_URL . 'index.php?page=doctor_patient_list');
+        exit;
+    }
+
     $prescriptionData = [
         'medical_record_id' => $medical_record_id,
         'appointment_id' => $appointment_id_for_redirect,
@@ -864,8 +948,10 @@ function doctor_delete_ordered_lab_test_action(PDO $pdo): void {
             }
         }
 
-        // 尝试删除
-        if (function_exists('deletePendingOrderedLabTest') && deletePendingOrderedLabTest($pdo, $item_id_int)) {
+        // 归属校验：只能删除属于当前工作科室就诊的项目
+        if (!empty($item_details['appointment_id']) && !doctor_can_access_appointment($pdo, (int)$item_details['appointment_id'])) {
+            set_error_message("无权删除该就诊的检验项目。");
+        } elseif (function_exists('deletePendingOrderedLabTest') && deletePendingOrderedLabTest($pdo, $item_id_int)) {
             set_success_message("待收费检验项目 (" . $display_identifier . ") 已成功删除。");
         } else {
             set_error_message("删除待收费检验项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
@@ -909,8 +995,10 @@ function doctor_delete_ordered_imaging_exam_action(PDO $pdo): void {
             }
         }
         
-        // 尝试删除
-        if (function_exists('deletePendingOrderedImagingExam') && deletePendingOrderedImagingExam($pdo, $item_id_int)) {
+        // 归属校验：只能删除属于当前工作科室就诊的项目
+        if (!empty($item_details['appointment_id']) && !doctor_can_access_appointment($pdo, (int)$item_details['appointment_id'])) {
+            set_error_message("无权删除该就诊的检查项目。");
+        } elseif (function_exists('deletePendingOrderedImagingExam') && deletePendingOrderedImagingExam($pdo, $item_id_int)) {
             set_success_message("待收费检查项目 (" . $display_identifier . ") 已成功删除。");
         } else {
             set_error_message("删除待收费检查项目 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
@@ -954,8 +1042,10 @@ function doctor_delete_prescription_action(PDO $pdo): void {
             }
         }
 
-        // 尝试删除
-        if (function_exists('deletePendingPrescription') && deletePendingPrescription($pdo, $id_int)) {
+        // 归属校验：只能删除属于当前工作科室就诊的处方
+        if (!empty($details['appointment_id']) && !doctor_can_access_appointment($pdo, (int)$details['appointment_id'])) {
+            set_error_message("无权删除该就诊的处方。");
+        } elseif (function_exists('deletePendingPrescription') && deletePendingPrescription($pdo, $id_int)) {
             set_success_message("待支付处方 (" . $display_identifier . ") 已成功删除，药品库存已恢复。");
         } else {
             set_error_message("删除待支付处方 (" . $display_identifier . ") 失败。可能已被支付或不存在。");
@@ -1004,8 +1094,10 @@ function doctor_delete_ordered_disposal_action(PDO $pdo): void {
             }
         }
         
-        // 尝试删除
-        if (function_exists('deletePendingOrderedDisposalItem')) {
+        // 归属校验：只能删除属于当前工作科室就诊的项目
+        if (!empty($item_details['appointment_id']) && !doctor_can_access_appointment($pdo, (int)$item_details['appointment_id'])) {
+            set_error_message("无权删除该就诊的处置项目。");
+        } elseif (function_exists('deletePendingOrderedDisposalItem')) {
             if (deletePendingOrderedDisposalItem($pdo, $item_id_int)) {
                 set_success_message("待收费处置项目 (" . $display_identifier . ") 已成功删除。");
             } else {
