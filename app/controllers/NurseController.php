@@ -260,6 +260,16 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
         exit;
     }
 
+    // 对象校验：预约必须存在，且其患者与提交的 patient_id 一致（防止跨患者写入体征记录）
+    $appointment_check = function_exists('getAppointmentDetailsByIdWithPatient')
+        ? getAppointmentDetailsByIdWithPatient($pdo, (int)$appointment_id)
+        : null;
+    if (!$appointment_check || (int)$appointment_check['patient_id'] !== (int)$patient_id) {
+        set_error_message("保存生命体征失败：预约与患者信息不匹配。");
+        header('Location: ' . $redirect_url);
+        exit;
+    }
+
     $vitalData = [
         'appointment_id' => (int)$appointment_id,
         'patient_id' => (int)$patient_id,
