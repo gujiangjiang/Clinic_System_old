@@ -68,7 +68,7 @@ function pharmacist_workstation(PDO $pdo): void {
         $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'pending_pharmacy', 'paid');
     } elseif ($current_status_filter === 'dispensed_today') {
         $page_title .= " - 今日已发药";
-        $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'dispensed', null); 
+        $prescriptions_list = getPrescriptionsByStatusAndPayment($pdo, 'dispensed', null, date('Y-m-d')); // 仅今日已发药
     }
 
     require_once __DIR__ . '/../views/pharmacist/dashboard_view.php'; 

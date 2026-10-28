@@ -39,6 +39,22 @@ function format_datetime_for_display(?string $db_utc_datetime_str, ?string $disp
 }
 
 /**
+ * 将站点时区的自然日 [00:00, 次日 00:00) 转换为 UTC 时间范围字符串。
+ * 用于按「站点本地日期」筛选以 UTC 存储的时间戳列（created_at/dispensed_at 等）。
+ * @param string $localDate 'Y-m-d' 格式的站点本地日期
+ * @return array{0:string,1:string} [起始 UTC, 结束 UTC)
+ */
+function get_utc_range_for_local_date(string $localDate): array {
+    $site_tz = new DateTimeZone(date_default_timezone_get()); // 站点时区（入口已按 settings.timezone 设置）
+    $utc_tz = new DateTimeZone('UTC');
+    $start = new DateTime($localDate . ' 00:00:00', $site_tz);
+    $end = (clone $start)->modify('+1 day');
+    $start->setTimezone($utc_tz);
+    $end->setTimezone($utc_tz);
+    return [$start->format('Y-m-d H:i:s'), $end->format('Y-m-d H:i:s')];
+}
+
+/**
  * 获取当前的UTC时间字符串。
  * @return string 当前UTC时间，格式为 'Y-m-d H:i:s'。
  */

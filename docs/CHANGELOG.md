@@ -329,3 +329,4 @@
 44. 护士生命体征 recorded_at 统一按 UTC 存储（datetime-local 本地时间在保存时转换为 UTC），修复展示时被二次 +8 小时偏移的问题
 45. 仪表盘「今日」统计改用 UTC 时间范围匹配站点本地日期（医生工作量、护士执行、医技完成、药房发药），修复本地 0-8 点区间统计跨日错位
 46. print_handler 独立入口按系统设置应用站点时区；format_datetime_for_display 将空字符串时区视为未指定（回退默认时区）
+47. 药房「今日已发药」按本地日期过滤（基于 UTC 范围换算），修复实际列出全部历史已发药的问题；UTC 范围换算抽为公共助手 get_utc_range_for_local_date，Dashboard 同步复用

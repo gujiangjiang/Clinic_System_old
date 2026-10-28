@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/../helpers/datetime_helper.php';
 // 文件路径: app/models/Prescription.php
 // 描述: 处方及其明细相关的数据库操作 (版本7 - 集成 number_helper)
 
@@ -271,7 +272,7 @@ function deletePendingPrescription(PDO $pdo, int $prescriptionId): bool {
  * @param string|null $paymentStatus 处方支付状态 (e.g., 'paid')
  * @return array
  */
-function getPrescriptionsByStatusAndPayment(PDO $pdo, string $status, ?string $paymentStatus = null): array {
+function getPrescriptionsByStatusAndPayment(PDO $pdo, string $status, ?string $paymentStatus = null, ?string $dispensedLocalDate = null): array {
     try {
         $sql = "SELECT 
                     pr.id, 
@@ -300,6 +301,14 @@ function getPrescriptionsByStatusAndPayment(PDO $pdo, string $status, ?string $p
         if ($paymentStatus !== null) {
             $sql .= " AND pr.payment_status = :payment_status";
             $params[':payment_status'] = $paymentStatus;
+        }
+
+        // 可选：按站点本地发药日期过滤（dispensed_at 为 UTC 存储，需换算为 UTC 范围比较）
+        if ($dispensedLocalDate !== null) {
+            [$range_start, $range_end] = get_utc_range_for_local_date($dispensedLocalDate);
+            $sql .= " AND pr.dispensed_at >= :disp_start AND pr.dispensed_at < :disp_end";
+            $params[':disp_start'] = $range_start;
+            $params[':disp_end'] = $range_end;
         }
         
         $sql .= " ORDER BY pr.created_at ASC"; 
