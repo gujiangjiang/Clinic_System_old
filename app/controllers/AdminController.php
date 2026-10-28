@@ -524,7 +524,16 @@ if (!is_dir($upload_dir)) {
 }
     $upload_dir = rtrim($upload_dir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR; // 规范化路径
 
-    $current_logo_filename_from_form = $_POST['current_logo_path'] ?? null; 
+    $current_logo_filename_from_form = $_POST['current_logo_path'] ?? null;
+    // 防路径穿越：只接受纯文件名（合法 LOGO 文件名不含目录分隔符或 ..），
+    // 否则该值会参与 unlink() 与数据库写入
+    if ($current_logo_filename_from_form !== null
+        && (strpos($current_logo_filename_from_form, '/') !== false
+            || strpos($current_logo_filename_from_form, '\\') !== false
+            || strpos($current_logo_filename_from_form, '..') !== false)) {
+        error_log("AdminController: 检测到非法的 LOGO 文件名输入，已忽略: " . $current_logo_filename_from_form);
+        $current_logo_filename_from_form = null;
+    }
     $logo_path_to_save_in_db = $current_logo_filename_from_form; 
     $logo_file_action_occurred = false; 
     $new_logo_uploaded_successfully = false;
