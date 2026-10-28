@@ -8,6 +8,7 @@ require_once __DIR__ . '/../models/VitalSign.php';
 require_once __DIR__ . '/../models/Prescription.php'; 
 require_once __DIR__ . '/../models/Department.php'; 
 require_once __DIR__ . '/../helpers/auth_helper.php';
+require_once __DIR__ . '/../helpers/datetime_helper.php';
 // [新增] 引入Dashboard模型
 require_once __DIR__ . '/../models/Dashboard.php';
 
@@ -270,11 +271,25 @@ function nurse_save_vital_signs_action(PDO $pdo): void {
         exit;
     }
 
+    // recorded_at 统一按 UTC 存储（与其它时间戳列同基准）：
+    // 表单提交的 datetime-local 为站点时区，需转换为 UTC；未提供时取当前 UTC 时间
+    $recorded_at_input = trim((string)($_POST['recorded_at'] ?? ''));
+    $recorded_at_utc_string = get_utc_now_string();
+    if ($recorded_at_input !== '') {
+        try {
+            $recorded_at_dt = new DateTime($recorded_at_input, new DateTimeZone(date_default_timezone_get())); // 站点时区（index.php 已设置）
+            $recorded_at_dt->setTimezone(new DateTimeZone('UTC'));
+            $recorded_at_utc_string = $recorded_at_dt->format('Y-m-d H:i:s');
+        } catch (Exception $e) {
+            error_log("生命体征 recorded_at 解析失败，改用当前 UTC 时间: " . $e->getMessage());
+        }
+    }
+
     $vitalData = [
         'appointment_id' => (int)$appointment_id,
         'patient_id' => (int)$patient_id,
         'recorded_by_nurse_id' => $nurse_id,
-        'recorded_at' => $_POST['recorded_at'] ?? date('Y-m-d H:i:s'), 
+        'recorded_at' => $recorded_at_utc_string, 
         'temperature' => $_POST['temperature'] ?? null,
         'bp_systolic' => $_POST['bp_systolic'] ?? null,
         'bp_diastolic' => $_POST['bp_diastolic'] ?? null,
