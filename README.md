@@ -1,6 +1,6 @@
 # Clinic_System — 简易门诊一体化系统
 
-> 本项目仅供内部测试使用，不对外公开部署、不提供任何形式的对外服务。
+> **当前版本：v1.1.0** ｜ 本项目仅供内部测试使用，不对外公开部署、不提供任何形式的对外服务。
 
 ### 本网站使用 [Google Gemini 2.5](https://gemini.google.com/) 生成并优化
 ### 更新日志：[CHANGELOG](./docs/CHANGELOG.md)
