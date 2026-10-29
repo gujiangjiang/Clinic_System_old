@@ -27,11 +27,6 @@
     margin: 5px 0; 
     font-size: 1em; 
 }
-/* 优化1：为主要内容区域添加底部内边距，以防止被固定底栏遮挡 */
-.billing-container {
-    /* 一个更紧凑但安全的值，大致为底栏的高度 + 一些额外空间 */
-    padding-bottom: 30px; 
-}
 .appointment-item-group { 
     margin-bottom: 25px; 
 }
@@ -184,19 +179,4 @@
     margin-bottom: 15px;
     border-radius: 4px;
     border: 1px solid transparent;
-}
-.success-message {
-    color: #155724;
-    background-color: #d4edda;
-    border-color: #c3e6cb;
-}
-.error-message {
-    color: #721c24;
-    background-color: #f8d7da;
-    border-color: #f5c6cb;
-}
-.info-message {
-    color: #0c5460;
-    background-color: #d1ecf1;
-    border-color: #bee5eb;
 }

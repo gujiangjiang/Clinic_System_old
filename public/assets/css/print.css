@@ -9,8 +9,8 @@ body {
     padding: 0;
     background-color: #fff !important; /* 打印时背景强制白色 */
     color: #000 !important; /* 打印时文字强制黑色 */
-    -webkit-print-color-adjust: exact !important; /* 强制打印背景色和图片 (某些浏览器需要) */
-    color-adjust: exact !important;
+    -webkit-print-print-color-adjust: exact !important; /* 强制打印背景色和图片 (某些浏览器需要) */
+    print-color-adjust: exact !important;
 }
 
 /* 隐藏不需要打印的元素 */
@@ -66,9 +66,6 @@ a[href^="javascript:"],
     font-size: 10pt;
 }
 .receipt-header h1 { font-size: 14pt; }
-.qr-code-area { display: block; /* 确保二维码能显示 */ }
-.qr-code-area img { width: 25mm; height: 25mm; } /* 调整二维码大小 */
-
 /* 病历 (medical_record_template.php) */
 .print-header h1 { font-size: 18pt; }
 .print-header h2 { font-size: 14pt; }
