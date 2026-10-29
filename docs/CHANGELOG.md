@@ -358,3 +358,4 @@
 3. README 新增「配置体系（独立配置库）」章节（含 CLI 用法与优先级说明），AGENTS.md 增加「底层配置一律走 ConfigStore」约定
 4. 新增 SQL 方言翻译器（app/database/sql_dialect.php）：迁移代码统一以 SQLite 方言单一书写，执行时经 migration_exec() 自动翻译为 MySQL（主键/类型/NULLABLE/REAL/时间列/UNIQUE 键长/字面量默认值/存储引擎），SQLite 触发器自动忽略并代之以 ON UPDATE 列属性；附列存在性检查助手 migration_column_exists()
 5. 修正冒烟脚本 --reset 路径的 CSRF 断言顺序：无令牌安装 POST 的负向测试移至正式安装之前（未安装态），避免「已安装重定向」被误判为未被拒绝
+6. 全部 13 个数据库迁移文件重写为「单一 SQLite 方言」：移除逐列/逐表的 mysql 分支与双份 DDL，统一经 migration_exec() 执行（MySQL 自动翻译，SQLite 原样执行）；翻译器补充 *_at 时间列 DATETIME 映射、NULLABLE 兜底、TEXT 唯一键键长与字面量默认值映射、REAL→DECIMAL(12,2)；migration_runner 引入方言翻译器并将 information_schema 检查改用 DATABASE()；47 条迁移语句的 MySQL 译文经干跑断言零方言残留，全新安装（--reset）全流程通过

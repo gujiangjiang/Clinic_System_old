@@ -1,29 +1,26 @@
 <?php
 // 文件路径: app/database/migrations/003_create_users_table.php
-// 描述: V8 - 增加 IF NOT EXISTS
+// 描述: V10 - 单一 SQLite 方言书写（MySQL 经 sql_dialect 翻译器转换）
 function migrate_create_users_table(PDO $pdo, string $driver): bool {
     $sql = "
     CREATE TABLE IF NOT EXISTS users (
-        id " . ($driver === 'mysql' ? "INT AUTO_INCREMENT PRIMARY KEY" : "INTEGER PRIMARY KEY AUTOINCREMENT") . ",
-        username " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL UNIQUE COMMENT '用户名'" : "TEXT NOT NULL UNIQUE") . ",
-        password_hash " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL COMMENT '密码哈希值'" : "TEXT NOT NULL") . ",
-        full_name " . ($driver === 'mysql' ? "VARCHAR(255) NOT NULL COMMENT '用户全名'" : "TEXT NOT NULL") . ",
-        role " . ($driver === 'mysql' ? "VARCHAR(50) NOT NULL COMMENT '用户角色'" : "TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist'))") . ",
-        department_id " . ($driver === 'mysql' ? "INT NULL COMMENT '所属主科室ID'" : "INTEGER NULLABLE") . ",
-        title " . ($driver === 'mysql' ? "VARCHAR(255) NULL COMMENT '职称'" : "TEXT NULLABLE") . ",
-        is_active " . ($driver === 'mysql' ? "TINYINT(1) NOT NULL DEFAULT 1 COMMENT '是否激活 1:是 0:否'" : "INTEGER NOT NULL DEFAULT 1") . ",
-        theme_preference " . ($driver === 'mysql' ? "VARCHAR(10) DEFAULT 'auto' COMMENT '主题偏好'" : "TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto'))") . ",
+        id " . "INTEGER PRIMARY KEY AUTOINCREMENT" . ",
+        username " . "TEXT NOT NULL UNIQUE" . ",
+        password_hash " . "TEXT NOT NULL" . ",
+        full_name " . "TEXT NOT NULL" . ",
+        role " . "TEXT NOT NULL CHECK(role IN ('admin', 'receptionist', 'doctor', 'nurse', 'lab_technician', 'radiology_technician', 'pharmacist'))" . ",
+        department_id " . "INTEGER NULLABLE" . ",
+        title " . "TEXT NULLABLE" . ",
+        is_active " . "INTEGER NOT NULL DEFAULT 1" . ",
+        theme_preference " . "TEXT DEFAULT 'auto' CHECK(theme_preference IN ('light', 'dark', 'auto'))" . ",
         created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-        updated_at " . ($driver === 'mysql' ? "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP" : "TEXT DEFAULT CURRENT_TIMESTAMP") . ",
-        " . ($driver === 'mysql' ? "FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL" : "FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL") . "
-    ) " . ($driver === 'mysql' ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户表'" : "") . ";
+        updated_at " . "TEXT DEFAULT CURRENT_TIMESTAMP" . ",
+        " . "FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE SET NULL" . "
+    ) " . "" . ";
     ";
     
-    $pdo->exec($sql);
-
-    if ($driver === 'sqlite') {
-        $pdo->exec("CREATE TRIGGER IF NOT EXISTS trigger_update_users_updated_at AFTER UPDATE ON users FOR EACH ROW BEGIN UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
-    }
+    migration_exec($pdo, $driver, $sql);
+    migration_exec($pdo, $driver, "CREATE TRIGGER IF NOT EXISTS trigger_update_users_updated_at AFTER UPDATE ON users FOR EACH ROW BEGIN UPDATE users SET updated_at = CURRENT_TIMESTAMP WHERE id = OLD.id; END;");
     return true;
 }
 // 备注:

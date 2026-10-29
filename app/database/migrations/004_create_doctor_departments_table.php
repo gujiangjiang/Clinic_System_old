@@ -1,18 +1,18 @@
 <?php
 // 文件路径: app/database/migrations/004_create_doctor_departments_table.php
-// 描述: V8 - 增加 IF NOT EXISTS
+// 描述: V10 - 单一 SQLite 方言书写（MySQL 经 sql_dialect 翻译器转换）
 function migrate_create_doctor_departments_table(PDO $pdo, string $driver): bool {
     $sql = "
     CREATE TABLE IF NOT EXISTS doctor_departments (
-        user_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '用户ID (医生)'" : "INTEGER NOT NULL") . ",
-        department_id " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '科室ID'" : "INTEGER NOT NULL") . ",
+        user_id " . "INTEGER NOT NULL" . ",
+        department_id " . "INTEGER NOT NULL" . ",
         PRIMARY KEY (user_id, department_id),
         FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
         FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE
-    ) " . ($driver === 'mysql' ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='医生与科室多对多关联表'" : "") . ";
+    ) " . "" . ";
     ";
     
-    $pdo->exec($sql);
+    migration_exec($pdo, $driver, $sql);
     return true;
 }
 // 备注:

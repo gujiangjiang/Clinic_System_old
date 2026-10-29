@@ -1,6 +1,8 @@
 <?php
 // 文件路径: app/database/migration_runner.php
-// 描述: 数据库迁移执行器 (V5 - 最终修复版，正确处理MySQL的DDL事务)
+// 描述: 数据库迁移执行器 (V6 - 迁移代码单一方言：SQLite 书写，MySQL 经翻译器转换)
+
+require_once __DIR__ . '/sql_dialect.php';
 
 /**
  * 运行数据库迁移
@@ -14,7 +16,7 @@ function run_migrations(PDO $pdo, string $driver): void
     // 步骤 1: 检查并创建 migrations 表 (此部分逻辑正确，保持不变)
     try {
         $check_sql = $driver === 'mysql'
-            ? "SELECT 1 FROM information_schema.tables WHERE table_schema = '" . MYSQL_DBNAME . "' AND table_name = 'migrations' LIMIT 1"
+            ? "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() AND table_name = 'migrations' LIMIT 1"
             : "SELECT name FROM sqlite_master WHERE type='table' AND name='migrations'";
         
         $stmt = $pdo->query($check_sql);

@@ -1,16 +1,16 @@
 <?php
 // 文件路径: app/database/migrations/007_create_daily_sequences_table.php
-// 描述: V8 - 增加 IF NOT EXISTS
+// 描述: V10 - 单一 SQLite 方言书写（MySQL 经 sql_dialect 翻译器转换）
 function migrate_create_daily_sequences_table(PDO $pdo, string $driver): bool {
     $sql = "
     CREATE TABLE IF NOT EXISTS daily_sequences (
-        prefix " . ($driver === 'mysql' ? "VARCHAR(10) PRIMARY KEY NOT NULL COMMENT '单号前缀，如 YYMMDD+类型码'" : "TEXT PRIMARY KEY NOT NULL") . ",
-        last_sequence " . ($driver === 'mysql' ? "INT NOT NULL DEFAULT 0 COMMENT '当天该类型的最后一个序列号'" : "INTEGER NOT NULL DEFAULT 0") . ",
-        updated_at " . ($driver === 'mysql' ? "DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '最后更新时间'" : "TEXT DEFAULT CURRENT_TIMESTAMP") . "
-    ) " . ($driver === 'mysql' ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='各类单据日流水号生成表'" : "") . ";
+        prefix " . "TEXT PRIMARY KEY NOT NULL" . ",
+        last_sequence " . "INTEGER NOT NULL DEFAULT 0" . ",
+        updated_at " . "TEXT DEFAULT CURRENT_TIMESTAMP" . "
+    ) " . "" . ";
     ";
     
-    $pdo->exec($sql);
+    migration_exec($pdo, $driver, $sql);
     return true;
 }
 // 备注:

@@ -1,17 +1,17 @@
 <?php
 // 文件路径: app/database/migrations/006_create_patient_id_sequences_table.php
-// 描述: V8 - 增加 IF NOT EXISTS
+// 描述: V10 - 单一 SQLite 方言书写（MySQL 经 sql_dialect 翻译器转换）
 function migrate_create_patient_id_sequences_table(PDO $pdo, string $driver): bool {
     $sql = "
     CREATE TABLE IF NOT EXISTS patient_id_sequences (
-        sequence_year " . ($driver === 'mysql' ? "INT NOT NULL COMMENT '年份, 例如 2025'" : "INTEGER NOT NULL") . ",
-        patient_type " . ($driver === 'mysql' ? "TINYINT(1) NOT NULL COMMENT '患者类型: 1=有身份证, 2=无身份证'" : "INTEGER NOT NULL") . ",
-        last_sequence " . ($driver === 'mysql' ? "INT NOT NULL DEFAULT 0 COMMENT '该年度该类型的最后一个流水号'" : "INTEGER NOT NULL DEFAULT 0") . ",
+        sequence_year " . "INTEGER NOT NULL" . ",
+        patient_type " . "INTEGER NOT NULL" . ",
+        last_sequence " . "INTEGER NOT NULL DEFAULT 0" . ",
         PRIMARY KEY (sequence_year, patient_type)
-    ) " . ($driver === 'mysql' ? "ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者ID生成器序列号表'" : "") . ";
+    ) " . "" . ";
     ";
 
-    $pdo->exec($sql);
+    migration_exec($pdo, $driver, $sql);
     return true;
 }
 // 备注:

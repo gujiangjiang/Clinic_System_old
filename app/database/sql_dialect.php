@@ -52,11 +52,17 @@ function translate_sqlite_to_mysql(string $sql): string
     // 2. INTEGER NULLABLE -> INT NULL
     $translated = preg_replace('/\bINTEGER\s+NULLABLE\b/i', 'INT NULL', $translated);
 
+    // 2b. *_at 时间列（可空）：TEXT NULLABLE -> DATETIME NULL（与历史 MySQL 分支语义一致）
+    $translated = preg_replace('/\b(\w+_at)\s+TEXT\s+NULLABLE\b/i', '$1 DATETIME NULL', $translated);
+
     // 3. TEXT NULLABLE -> TEXT NULL
     $translated = preg_replace('/\bTEXT\s+NULLABLE\b/i', 'TEXT NULL', $translated);
 
-    // 3b. MySQL 的 TEXT 参与唯一约束必须带键长：TEXT UNIQUE -> VARCHAR(255) UNIQUE
-    $translated = preg_replace('/\bTEXT(\s+)UNIQUE\b/i', 'VARCHAR(255)$1UNIQUE', $translated);
+    // 3a. 兜底：任何剩余 NULLABLE（如 REAL NULLABLE / DECIMAL NULLABLE）统一为 NULL
+    $translated = preg_replace('/\bNULLABLE\b/i', 'NULL', $translated);
+
+    // 3b. MySQL 的 TEXT 参与唯一约束必须带键长：TEXT [NULL] UNIQUE -> VARCHAR(255) [NULL] UNIQUE
+    $translated = preg_replace('/\bTEXT(\s+(?:NULL\s+)?UNIQUE\b)/i', 'VARCHAR(255)$1', $translated);
 
     // 3c. TEXT 携带字面量默认值：MySQL 8.0.13 以下不支持，统一映射为 VARCHAR(255)
     $translated = preg_replace(
@@ -83,8 +89,8 @@ function translate_sqlite_to_mysql(string $sql): string
     // 6. 剩余裸 INTEGER -> INT（含 INTEGER NOT NULL / INTEGER DEFAULT 0 等）
     $translated = preg_replace('/\bINTEGER\b/i', 'INT', $translated);
 
-    // 7. REAL -> DOUBLE
-    $translated = preg_replace('/\bREAL\b/i', 'DOUBLE', $translated);
+    // 7. REAL -> DECIMAL(12,2)（金额/度量统一定点表示，避免浮点误差，与历史 MySQL 分支的 DECIMAL 语义一致）
+    $translated = preg_replace('/\bREAL\b/i', 'DECIMAL(12,2)', $translated);
 
     // 8. CREATE TABLE 补全存储引擎（若语句为建表且尚无 ENGINE 子句）
     if (preg_match('/^\s*CREATE\s+TABLE\b/i', $translated) && stripos($translated, 'ENGINE') === false) {
