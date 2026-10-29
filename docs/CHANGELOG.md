@@ -334,3 +334,4 @@
 49. 数据库错误分类兼容 MySQL：新增 is_db_unique_violation/is_db_fk_violation/is_db_check_violation 助手，修复表单校验/异常分支在 MySQL 下永不命中的问题（患者、药品、检验项目、挂号等）
 50. 重构：1500+ 行的 Appointment.php 按职责拆分为加载器与六个子模块（Numbering/Registration/Billing/OrderedLabTest/OrderedImagingExam/OrderedDisposal），对外函数接口零变更
 51. 重构：1150+ 行的 DoctorController 转为「类 + 5 个 Traits」结构（_doctor_dashboard/consultation/ordering/order_delete/icd_trait），router/action_handler/index 分发同步切换，对外 URL、表单与行为零变更；顺带清理咨询页遗留的死全局变量引用
+52. 重构：检验/检查/药品分类三张表的重复 CRUD 统一沉淀为 DictionaryCategoryRepository，三个模型文件薄壳化（代码量 411→300 行），接口与行为保持不变

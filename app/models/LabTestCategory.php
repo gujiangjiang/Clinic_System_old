@@ -1,6 +1,8 @@
 <?php
 // 文件路径: app/models/LabTestCategory.php
-// 描述: 检验项目分类模型 (版本2 - 修复 PHP 7.x str_contains 错误)
+// 描述: 检验项目分类模型（薄壳）—— 统一实现见 DictionaryCategoryRepository（消除三表重复代码）。
+
+require_once __DIR__ . '/DictionaryCategoryRepository.php';
 
 /**
  * 获取所有检验项目分类。
@@ -9,18 +11,7 @@
  * @return array
  */
 function getAllLabTestCategories(PDO $pdo, bool $only_active = false): array {
-    try {
-        $sql = "SELECT id, name, description, is_active, created_at FROM lab_test_categories";
-        if ($only_active) {
-            $sql .= " WHERE is_active = 1";
-        }
-        $sql .= " ORDER BY is_active DESC, id ASC";
-        $stmt = $pdo->query($sql);
-        return $stmt->fetchAll(PDO::FETCH_ASSOC);
-    } catch (PDOException $e) {
-        error_log("获取所有检验项目分类失败: " . $e->getMessage());
-        return [];
-    }
+    return (new DictionaryCategoryRepository($pdo, 'lab_test_categories', '检验项目分类'))->getAll($only_active);
 }
 
 /**
@@ -30,15 +21,7 @@ function getAllLabTestCategories(PDO $pdo, bool $only_active = false): array {
  * @return array|false
  */
 function getLabTestCategoryById(PDO $pdo, int $categoryId) {
-    try {
-        $stmt = $pdo->prepare("SELECT id, name, description, is_active FROM lab_test_categories WHERE id = ?");
-        $stmt->execute([$categoryId]);
-        $result = $stmt->fetch(PDO::FETCH_ASSOC);
-        return $result === false ? false : $result;
-    } catch (PDOException $e) {
-        error_log("根据ID获取检验项目分类失败: " . $e->getMessage());
-        return false;
-    }
+    return (new DictionaryCategoryRepository($pdo, 'lab_test_categories', '检验项目分类'))->getById($categoryId);
 }
 
 /**
@@ -48,31 +31,7 @@ function getLabTestCategoryById(PDO $pdo, int $categoryId) {
  * @return string|false Inserted ID or false on failure.
  */
 function createLabTestCategory(PDO $pdo, array $categoryData) {
-    if (empty($categoryData['name'])) {
-        error_log("创建检验项目分类失败：分类名称不能为空。");
-        return false;
-    }
-
-    $sql = "INSERT INTO lab_test_categories (name, description, is_active)
-            VALUES (:name, :description, :is_active)";
-    try {
-        $stmt = $pdo->prepare($sql);
-        $stmt->execute([
-            ':name' => trim($categoryData['name']),
-            ':description' => trim($categoryData['description'] ?? ''),
-            ':is_active' => $categoryData['is_active'] ?? 1,
-        ]);
-        $lastId = $pdo->lastInsertId();
-        return ($lastId && $lastId !== "0") ? $lastId : false;
-    } catch (PDOException $e) {
-        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
-        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
-            error_log("创建检验项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name']) . "' 已存在。");
-        } else {
-            error_log("创建检验项目分类数据库操作失败: " . $e->getMessage());
-        }
-        return false;
-    }
+    return (new DictionaryCategoryRepository($pdo, 'lab_test_categories', '检验项目分类'))->create($categoryData);
 }
 
 /**
@@ -83,56 +42,16 @@ function createLabTestCategory(PDO $pdo, array $categoryData) {
  * @return bool
  */
 function updateLabTestCategory(PDO $pdo, int $categoryId, array $categoryData): bool {
-    $fields = [];
-    $params = [':id' => $categoryId];
-
-    if (isset($categoryData['name']) && trim($categoryData['name']) !== '') {
-        $fields[] = 'name = :name';
-        $params[':name'] = trim($categoryData['name']);
-    }
-    if (array_key_exists('description', $categoryData)) {
-        $fields[] = 'description = :description';
-        $params[':description'] = trim($categoryData['description']);
-    }
-    if (isset($categoryData['is_active'])) {
-        $fields[] = 'is_active = :is_active';
-        $params[':is_active'] = (int)$categoryData['is_active'];
-    }
-
-    if (empty($fields)) {
-        return true; // 没有要更新的字段
-    }
-
-    $sql = "UPDATE lab_test_categories SET " . implode(', ', $fields) . ", updated_at = CURRENT_TIMESTAMP WHERE id = :id";
-    try {
-        $stmt = $pdo->prepare($sql);
-        return $stmt->execute($params);
-    } catch (PDOException $e) {
-        // 替换 str_contains() 为 PHP 7.x 兼容的 strpos() !== false
-        if ($e->getCode() == 23000 || (strpos($e->getMessage(), 'UNIQUE constraint failed') !== false)) {
-            error_log("更新检验项目分类失败：分类名称 '" . htmlspecialchars($categoryData['name'] ?? '') . "' 可能已存在。");
-        } else {
-            error_log("更新检验项目分类数据库操作失败: " . $e->getMessage());
-        }
-        return false;
-    }
+    return (new DictionaryCategoryRepository($pdo, 'lab_test_categories', '检验项目分类'))->update($categoryId, $categoryData);
 }
 
 /**
  * 删除一个检验项目分类。
- * 注意: 删除分类时，关联到此分类的 lab_test_items 的 category_id 会被设为 NULL (ON DELETE SET NULL)。
+ * 注意: 删除分类时，关联条目的 category_id 会被设为 NULL (ON DELETE SET NULL)。
  * @param PDO $pdo
  * @param int $categoryId
  * @return bool
  */
 function deleteLabTestCategory(PDO $pdo, int $categoryId): bool {
-    $sql = "DELETE FROM lab_test_categories WHERE id = ?";
-    try {
-        $stmt = $pdo->prepare($sql);
-        return $stmt->execute([$categoryId]);
-    } catch (PDOException $e) {
-        error_log("删除检验项目分类失败: " . $e->getMessage());
-        return false;
-    }
+    return (new DictionaryCategoryRepository($pdo, 'lab_test_categories', '检验项目分类'))->delete($categoryId);
 }
-?>
