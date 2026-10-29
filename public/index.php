@@ -96,7 +96,7 @@ if (in_array($page, $api_routes)) {
         
         case 'search_icd_codes_action':
             if (user_has_role('doctor') || user_has_role('admin')) {
-                search_icd_codes_action();
+                (new DoctorController($pdo))->search_icd_codes_action();
             } else {
                 header('Content-Type: application/json; charset=utf-8');
                 http_response_code(403);

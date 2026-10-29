@@ -42,7 +42,7 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
                     $receptionController->dashboard();
                     break;
                 case 'doctor':
-                    doctor_dashboard_or_select_department($pdo);
+                    (new DoctorController($pdo))->doctor_dashboard_or_select_department();
                     break;
                 case 'lab_technician':
                     lab_technician_dashboard($pdo);
@@ -169,11 +169,11 @@ function route_request(string $page, PDO $pdo, ?string $user_role): void
         case 'doctor_show_transfer_form':
             if (user_has_role('doctor')) {
                 switch($page) {
-                    case 'doctor_dashboard': doctor_dashboard_or_select_department($pdo); break;
-                    case 'doctor_patient_list': doctor_patient_list($pdo); break;
-                    case 'doctor_consultation': doctor_consultation_page($pdo); break;
-                    case 'doctor_switch_department': doctor_switch_department($pdo); break;
-                    case 'doctor_show_transfer_form': doctor_show_transfer_department_form($pdo); break;
+                    case 'doctor_dashboard': (new DoctorController($pdo))->doctor_dashboard_or_select_department(); break;
+                    case 'doctor_patient_list': (new DoctorController($pdo))->doctor_patient_list(); break;
+                    case 'doctor_consultation': (new DoctorController($pdo))->doctor_consultation_page(); break;
+                    case 'doctor_switch_department': (new DoctorController($pdo))->doctor_switch_department(); break;
+                    case 'doctor_show_transfer_form': (new DoctorController($pdo))->doctor_show_transfer_department_form(); break;
                 }
             } else {
                 // [修复] 如果非医生访问，则加载消息跳转页面

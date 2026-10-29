@@ -60,6 +60,26 @@ function handle_action_request(string $page, PDO $pdo): void
         }
     }
 
+    // [重构] 医生工作站动作：类 + Traits 分发（方法名带 _action 后缀或不带均可命中）
+    if (strpos($page, 'doctor_') === 0) {
+        if (user_has_role('doctor')) {
+            $doctorController = new DoctorController($pdo);
+            $methodName = str_replace('_action', '', $page);
+            if (method_exists($doctorController, $methodName)) {
+                $doctorController->$methodName();
+                exit;
+            }
+            if (method_exists($doctorController, $page)) {
+                $doctorController->$page();
+                exit;
+            }
+        } else {
+            set_error_message("您没有权限执行此操作。");
+            header('Location: ' . APP_BASE_URL . 'index.php?page=dashboard');
+            exit;
+        }
+    }
+
     // 根据动作名称分发请求
     switch ($page) {
         // 管理员动作
@@ -93,19 +113,6 @@ function handle_action_request(string $page, PDO $pdo): void
         case 'admin_update_disposal_item_action': admin_update_disposal_item_action($pdo); break;
         case 'admin_delete_disposal_item_action': admin_delete_disposal_item_action($pdo, (int)($_GET['id'] ?? 0)); break;
 
-        // 医生动作
-        case 'doctor_set_working_department_action': doctor_set_working_department($pdo); break;
-        case 'doctor_save_medical_record_action': doctor_save_medical_record_action($pdo); break;
-        case 'doctor_process_transfer_department_action': doctor_process_transfer_department_action($pdo); break;
-        case 'doctor_order_lab_test_action': doctor_order_lab_test_action($pdo); break;
-        case 'doctor_order_imaging_exam_action': doctor_order_imaging_exam_action($pdo); break;
-        case 'doctor_order_prescription_action': doctor_order_prescription_action($pdo); break;
-        case 'doctor_delete_ordered_lab_test_action': doctor_delete_ordered_lab_test_action($pdo); break;
-        case 'doctor_delete_ordered_imaging_exam_action': doctor_delete_ordered_imaging_exam_action($pdo); break;
-        case 'doctor_delete_prescription_action': doctor_delete_prescription_action($pdo); break;
-        case 'doctor_order_disposal_item_action': doctor_order_disposal_item_action($pdo); break;
-        case 'doctor_delete_ordered_disposal_action': doctor_delete_ordered_disposal_action($pdo); break;
-        case 'doctor_switch_department': doctor_switch_department($pdo); break;
 
         // 其他角色动作
         case 'lab_technician_update_status_action': lab_technician_update_order_status_action($pdo); break;
