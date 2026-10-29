@@ -332,3 +332,4 @@
 47. 药房「今日已发药」按本地日期过滤（基于 UTC 范围换算），修复实际列出全部历史已发药的问题；UTC 范围换算抽为公共助手 get_utc_range_for_local_date，Dashboard 同步复用
 48. getAppointmentByOutpatientId 补充查询 patient_uid 与 id_card_number 字段，修复护士站按门诊号查询时患者ID/身份证恒显示 N/A 的问题
 49. 数据库错误分类兼容 MySQL：新增 is_db_unique_violation/is_db_fk_violation/is_db_check_violation 助手，修复表单校验/异常分支在 MySQL 下永不命中的问题（患者、药品、检验项目、挂号等）
+50. 重构：1500+ 行的 Appointment.php 按职责拆分为加载器与六个子模块（Numbering/Registration/Billing/OrderedLabTest/OrderedImagingExam/OrderedDisposal），对外函数接口零变更
