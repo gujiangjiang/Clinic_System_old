@@ -15,7 +15,6 @@ require_once __DIR__ . '/../app/helpers/csrf_helper.php';
 require_once __DIR__ . '/../app/helpers/status_helper.php';
 require_once __DIR__ . '/../app/helpers/asset_helper.php';
 require_once __DIR__ . '/../app/controllers/AdminController.php';
-require_once __DIR__ . '/../app/controllers/DepartmentController.php';
 require_once __DIR__ . '/../app/controllers/ItemController.php';
 require_once __DIR__ . '/../app/controllers/ReceptionController.php';
 require_once __DIR__ . '/../app/controllers/DoctorController.php';

@@ -337,3 +337,4 @@
 52. 重构：检验/检查/药品分类三张表的重复 CRUD 统一沉淀为 DictionaryCategoryRepository，三个模型文件薄壳化（代码量 411→300 行），接口与行为保持不变
 53. 安全修复：Toast 消息改以 textContent 渲染、跳转消息页改 json_encode，消除消息注入 DOM 的 XSS 面
 54. 新增全局 JS 工具 format_utils.js（escHtml/formatLocalDateTime/todayLocalISO）并由 footer 统一引入；缴费、挂号管理、挂号、就诊页的全部 innerHTML 注入点接入 escHtml 转义，日期格式化收敛为公共实现
+55. 清理 4 个无任何引用的遗留 partial（旧版缴费查找/缴费确认/账单摘要/账单分组视图，功能均由 JS 动态渲染替代）与空控制器 DepartmentController，并移除对应 require
