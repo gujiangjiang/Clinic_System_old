@@ -196,6 +196,8 @@ server {
 
 - 默认 SQLite（`data/clinic.sqlite`）；MySQL 通过 `config/database.php` 中 `DB_DRIVER = 'mysql'` 切换并配置连接参数
 - 迁移文件位于 `app/database/migrations/`，以 `NNN_描述.php` 命名，由 `app/database/migration_runner.php` 在首次访问时按序自动执行，已执行记录存于 `migrations` 表
+- **迁移代码单一书写**：只需以 SQLite 方言书写一份，执行时由 `app/database/sql_dialect.php` 自动翻译为 MySQL
+  （主键自增/类型/NULLABLE/时间列/唯一键键长/默认值/存储引擎；SQLite 触发器自动转换为 ON UPDATE 列属性）
 - 新增表结构变更请**新增迁移文件**，不要修改已执行的历史迁移
 
 ### 6.2 数据表一览（23 张业务表）

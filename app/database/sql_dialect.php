@@ -11,11 +11,14 @@
 // 翻译规则（覆盖本项目迁移使用的全部构造）：
 //   1. INTEGER PRIMARY KEY AUTOINCREMENT  → INT AUTO_INCREMENT PRIMARY KEY
 //   2. INTEGER [NULLABLE]                 → INT [NULL]
-//   3. TEXT NULLABLE                      → TEXT NULL
-//   4. REAL                               → DOUBLE
-//   5. TEXT DEFAULT CURRENT_TIMESTAMP（updated_at 列） → DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
-//   6. TEXT DEFAULT CURRENT_TIMESTAMP（其它列）         → DATETIME DEFAULT CURRENT_TIMESTAMP
-//   7. 尾部 ENGINE 补全（InnoDB / utf8mb4）
+//   3. *_at TEXT NULLABLE                 → *_at DATETIME NULL
+//   4. TEXT NULLABLE                      → TEXT NULL；其余 NULLABLE 一律 → NULL
+//   5. TEXT [NULL] UNIQUE                 → VARCHAR(255) [NULL] UNIQUE（MySQL 的 TEXT 唯一键必须带键长）
+//   6. TEXT 字面量默认值                   → VARCHAR(255) 默认值（兼容 MySQL 8.0.13 以下）
+//   7. TEXT DEFAULT CURRENT_TIMESTAMP     → DATETIME DEFAULT CURRENT_TIMESTAMP
+//      （updated_at 列额外补 ON UPDATE CURRENT_TIMESTAMP，替代 SQLite 触发器）
+//   8. INTEGER → INT；REAL → DECIMAL(12,2)（金额/度量定点表示）
+//   9. CREATE TABLE 尾部补全 ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
 //
 // updated_at 自动更新：
 //   SQLite 以触发器（CREATE TRIGGER ... AFTER UPDATE）实现，迁移中以普通语句书写；

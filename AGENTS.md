@@ -75,7 +75,10 @@ curl -s -b $CK -X POST -H "X-CSRF-Token: $TOKEN" "http://127.0.0.1:8001/index.ph
   禁止 `DATE(列) = 本地日期` 直接比较（本地 0-8 点区间会跨日错位）
 - 药品库存：开方时扣减、删除/退费待缴费处方时恢复，必须成对处理，防止库存漂移
 - 状态与选项映射统一维护（`app/helpers/status_helper.php`、`config/options_data.php`），前后端共用，禁止散落硬编码中文状态
-- 新增迁移文件放 `app/database/migrations/`（`NNN_描述.php`），禁止修改已执行的历史迁移
+- 新增迁移文件放 `app/database/migrations/`（`NNN_描述.php`），**只写 SQLite 方言**（禁止写 `$driver === 'mysql'` 分支），
+  执行统一走 `migration_exec($pdo, $driver, $sql)`（MySQL 自动经 `app/database/sql_dialect.php` 翻译）；
+  updated_at 自动更新在 SQLite 触发器书写、MySQL 由翻译器转为 ON UPDATE 列属性；
+  列存在性判断用 `migration_column_exists()`；禁止修改已执行历史迁移的语义（如需调整请新增迁移）
 - **底层配置一律走独立配置库（ConfigStore）**：`config/database.php` 是固化的默认值文件，
   运行期配置（驱动/凭据/密钥）存放在 `data/config.db`（永远为 SQLite、已 gitignore），
   读写用 `app_config()` / `ConfigStore`，修改用 `tools/config_cli.php`；禁止为改运行配置而修改 `database.php`
