@@ -354,4 +354,4 @@
 
 ### 2026-10-29
 1. 新增独立配置库（ConfigStore）：底层配置（数据库驱动、MySQL 连接凭据、应用密钥 app_key）统一存放于本机独立 SQLite 库 `data/config.db`，与主数据库类型完全解耦；`config/database.php` 转为「固化默认值」文件，运行期配置以 config.db 优先、缺省回退默认值；配置库损坏自动备份为 `config.db.corrupt.<时间戳>` 并降级为默认配置（绝不 500）；删除 config.db 仅恢复默认配置，不影响主业务数据
-
+2. 新增配置库管理 CLI 工具 tools/config_cli.php（init 初始化/补全与密钥生成、list 敏感项打码、get/set 读写、reset-key 重置密钥），并对 db_driver 白名单与配置键格式做强校验
