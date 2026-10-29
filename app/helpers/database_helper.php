@@ -8,6 +8,8 @@
 //   从而根本上解决了所有潜在的时间计算不一致问题。
 
 require_once __DIR__ . '/../../config/database.php';
+// 引入独立配置库（底层配置：驱动/凭据/密钥，config.db 优先，回退 database.php 默认值）
+require_once __DIR__ . '/config_store.php';
 // 引入分离出的迁移执行器
 require_once __DIR__ . '/../database/migration_runner.php';
 
@@ -56,19 +58,20 @@ function get_pdo_connection(): ?PDO
         return $pdo;
     }
 
-    $driver = DB_DRIVER;
+    // 运行期配置以独立配置库 config.db 为准，缺省回退 config/database.php 的默认值
+    $driver = (string)app_config('db_driver', DB_DRIVER);
 
     try {
         switch ($driver) {
             case 'mysql':
                 $dsn = sprintf(
                     'mysql:host=%s;port=%s;dbname=%s;charset=%s',
-                    MYSQL_HOST,
-                    MYSQL_PORT,
-                    MYSQL_DBNAME,
-                    MYSQL_CHARSET
+                    app_config('db_mysql_host', MYSQL_HOST),
+                    app_config('db_mysql_port', MYSQL_PORT),
+                    app_config('db_mysql_dbname', MYSQL_DBNAME),
+                    app_config('db_mysql_charset', MYSQL_CHARSET)
                 );
-                $pdo_instance = new PDO($dsn, MYSQL_USER, MYSQL_PASSWORD, [
+                $pdo_instance = new PDO($dsn, app_config('db_mysql_user', MYSQL_USER), app_config('db_mysql_password', MYSQL_PASSWORD), [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, // 结果集默认为关联数组
                     PDO::ATTR_EMULATE_PREPARES => false,

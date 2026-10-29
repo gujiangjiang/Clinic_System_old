@@ -1,4 +1,7 @@
 data/clinic.sqlite
+data/config.db
+data/config.db-*
+data/config.db.corrupt.*
 /public/storage/uploads
 *.log
 .DS_Store
