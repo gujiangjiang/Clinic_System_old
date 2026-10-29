@@ -14,8 +14,9 @@
 
 ## 强制流程（每次修改必须遵守）
 
-1. **一处修改 = 一次提交**：每完成一个小步骤立即提交一次 commit，提交信息格式（沿用 idcard_generator 约定）：
-   `[新增] 中文描述` / `[优化] 中文描述` / `[修复] 中文描述` / `[重构] 中文描述` / `[文档] 中文描述`
+1. **一处修改 = 一次提交**：每完成一个小步骤立即提交一次 commit，提交信息格式（Angular Conventional Commits + 中文简述）：
+   `<type>(<scope>): 中文描述`，type ∈ `feat`（新功能）/ `fix`（缺陷修复）/ `refactor`（重构）/ `docs`（文档）/ `chore`（杂项）/ `perf` / `style`；
+   示例：`fix(billing): 退费流程幂等加固`、`refactor(models): Appointment 拆分加载器`
 2. **验证后再提交**：提交前必须通过语法检查（`tools/lint/php-lint.php`）；涉及页面、权限、CSRF、流程的改动需在本地测试环境完成冒烟测试
 3. **同步文档**：每次提交前更新 `docs/CHANGELOG.md`（在文件末尾按 `### YYYY-MM-DD` 日期小节追加编号条目）；
    涉及功能、用法、部署变化时同步更新 `README.md`
@@ -61,9 +62,17 @@ curl -s -b $CK -X POST -H "X-CSRF-Token: $TOKEN" "http://127.0.0.1:8001/index.ph
 
 - PHP 8 语法；保持现有中文注释与命名风格
 - 全部 SQL 使用 prepared statement；同时兼容 SQLite 与 MySQL，禁止硬编码数据库方言
-- 控制器按角色拆分；挂号收费（ReceptionController）按 Traits 拆分于 `app/controllers/partials/_reception_*_trait.php`
+- 控制器按角色拆分；挂号收费（`ReceptionController`）与医生工作站（`DoctorController`）均为「类 + Traits」结构，
+  Traits 位于 `app/controllers/partials/_reception_*_trait.php` / `_doctor_*_trait.php`；路由与动作分发按类方法调用
+- **页面渲染函数（经 router 调用）中的错误跳转必须使用 `redirect_with_message_view.php` 视图**（此时 header.php 已输出，`header('Location:')` 会静默失效）；
+  仅动作函数（经 action_handler 在输出前调用）可直接 `header()` 跳转
+- 模型层：`Appointment.php` 为加载器，子模块位于 `app/models/Appointment/`；分类字典表统一走 `DictionaryCategoryRepository` 薄壳
+- 前端公共脚本：`assets/js/format_utils.js`（escHtml/日期格式化）、`assets/js/csrf.js`（自动令牌）由 `layouts/footer.php`/`header.php` 统一引入；
+  **任何将服务端数据拼接进 innerHTML 前必须 `escHtml()` 转义**（禁止裸模板串）
 - 页面级 CSS/JS 资源在 `public/index.php` 中按 `$page` 登记
 - 时间统一使用站点时区（`settings.timezone`）；SQLite 下 `CURRENT_TIMESTAMP` 为 UTC，展示给用户前必须转换
+- **按「本地日期」筛选 UTC 时间戳列（created_at/dispensed_at 等）时必须使用 `get_utc_range_for_local_date()` 换算为 UTC 范围比较**，
+  禁止 `DATE(列) = 本地日期` 直接比较（本地 0-8 点区间会跨日错位）
 - 药品库存：开方时扣减、删除/退费待缴费处方时恢复，必须成对处理，防止库存漂移
 - 状态与选项映射统一维护（`app/helpers/status_helper.php`、`config/options_data.php`），前后端共用，禁止散落硬编码中文状态
 - 新增迁移文件放 `app/database/migrations/`（`NNN_描述.php`），禁止修改已执行的历史迁移
