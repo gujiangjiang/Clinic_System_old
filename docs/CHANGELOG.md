@@ -341,3 +341,4 @@
 56. CSS 修复批次：修复 3 处缺运算符的无效 calc() 与未定义变量（--border-color-strong、--text-color-button-outline-info），消除 .billing-container 自冲突与缴费页硬编码消息色（修复暗色模式），移除自定义属性上无效的 !important，清理全部确认无引用的死样式（qr-code-area/user-info/dashboard-stats/success-message/text-center/entity-card-content），print.css 更新为 print-color-adjust
 57. 前端健壮性：缴费/退费/挂号操作补 response.ok 校验，收费与列表操作改为等待刷新完成后再恢复按钮文案（消除重复提交窗口），失败分支恢复按钮原始文案
 58. 更新 AGENTS.md：提交规范升级为 Conventional Commits，补充类+Traits 架构、页面级跳转陷阱、前端转义约定与 UTC 边界换算规约
+59. 更新 README：同步重构后架构（类+Traits、Appointment 子模块、Repository）、安全/时间/测试基线说明，目录结构补充公共前端脚本
