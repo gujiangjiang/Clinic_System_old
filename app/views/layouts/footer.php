@@ -23,6 +23,7 @@
     <div id="toast-container"></div>
 
     <?php // 核心JS文件，并附加文件修改时间以防止浏览器缓存 ?>
+    <script src="<?php echo APP_BASE_URL; ?>assets/js/format_utils.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/format_utils.js'); ?>"></script>
     <script src="<?php echo APP_BASE_URL; ?>assets/js/toast.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/toast.js'); ?>"></script>
     <script src="<?php echo APP_BASE_URL; ?>assets/js/main_layout.js?v=<?php echo filemtime(PROJECT_ROOT . '/public/assets/js/main_layout.js'); ?>"></script>
 

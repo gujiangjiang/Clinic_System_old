@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
             } else {
                 showToast(result.message || '查询失败', 'error');
-                detailsContainer.innerHTML = `<div class="message error-message">${result.message || '查询失败，请重试。'}</div>`;
+                detailsContainer.innerHTML = `<div class="message error-message">${escHtml(result.message || '查询失败，请重试。')}</div>`;
             }
         } catch (error) {
             console.error('查询账单信息失败:', error);
@@ -73,7 +73,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (data.items_grouped && Object.keys(data.items_grouped).length > 0) {
             const formHtml = `
                 <form id="billingForm" action="${APP_BASE_URL}index.php?page=reception_ajax_process_bill_payment_action" method="POST" class="form-styled">
-                    <input type="hidden" name="original_search_term" value="${searchInput.value.trim()}">
+                    <input type="hidden" name="original_search_term" value="${escHtml(searchInput.value.trim())}">
                     ${Object.values(data.items_grouped).map(group => renderAppointmentGroup(group)).join('')}
                 </form>
             `;
@@ -85,13 +85,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function renderPatientSummary(patient) {
         return `
-            <div class="patient-summary-for-billing" data-patient-name="${patient.name || ''}">
+            <div class="patient-summary-for-billing" data-patient-name="${escHtml(patient.name || '')}">
                 <h4>患者信息</h4>
                 <p>
-                    <strong>患者ID:</strong> ${patient.patient_uid || 'N/A'} |
-                    <strong>姓名:</strong> ${patient.name || 'N/A'}
-                    ${patient.id_card_number ? `| <strong>身份证号:</strong> ${patient.id_card_number}` : ''}
-                    ${patient.current_appointment_for_search ? `| <strong>当前查询门诊号:</strong> ${patient.current_appointment_for_search.full_outpatient_id || ''}` : ''}
+                    <strong>患者ID:</strong> ${escHtml(patient.patient_uid || 'N/A')} |
+                    <strong>姓名:</strong> ${escHtml(patient.name || 'N/A')}
+                    ${patient.id_card_number ? `| <strong>身份证号:</strong> ${escHtml(patient.id_card_number)}` : ''}
+                    ${patient.current_appointment_for_search ? `| <strong>当前查询门诊号:</strong> ${escHtml(patient.current_appointment_for_search.full_outpatient_id || '')}` : ''}
                 </p>
             </div>
         `;
@@ -127,10 +127,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 actionsHtml = `<span class="text-success">已支付</span><small>(${STATUS_MAPS.workflow[item.workflow_status] || item.workflow_status})</small>`;
             }
 
-            let itemNameHtml = item.item_name.replace(/\n/g, '<br>');
+            let itemNameHtml = escHtml(item.item_name).replace(/\n/g, '<br>');
             if (item.item_no && item.item_type !== 'registration') {
                 const label = item.item_type === 'prescription' ? '处方号' : '申请单号';
-                itemNameHtml += `<br><small style="color: var(--text-color-secondary);">(${label}: ${item.item_no})</small>`;
+                itemNameHtml += `<br><small style="color: var(--text-color-secondary);">(${label}: ${escHtml(item.item_no)})</small>`;
             }
 
             return `
@@ -138,8 +138,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     <td style="text-align:center;">${isPayable ? `<input type="checkbox" name="selected_items[]" value="${itemIdVal}" class="bill-item-checkbox" data-price="${subtotal}" data-appointment-id="${item.appointment_id_assoc}">` : ''}</td>
                     <td>${itemNameHtml}</td>
                     <td>${STATUS_MAPS.itemType[item.item_type] || item.item_type}</td>
-                    <td>${item.full_outpatient_id_assoc || 'N/A'}<br><small>(${item.appointment_date_assoc || ''})</small></td>
-                    <td>${item.ordered_by_doctor_name || 'N/A'}</td>
+                    <td>${escHtml(item.full_outpatient_id_assoc || 'N/A')}<br><small>(${escHtml(item.appointment_date_assoc || '')})</small></td>
+                    <td>${escHtml(item.ordered_by_doctor_name || 'N/A')}</td>
                     <td style="text-align: center;">${parseInt(item.quantity) || 1}</td>
                     <td style="text-align: right;">${(parseFloat(item.price) || 0).toFixed(2)}</td>
                     <td style="text-align: right;" class="item-subtotal">${subtotal.toFixed(2)}</td>
@@ -151,7 +151,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return `
             <fieldset class="form-fieldset appointment-item-group" data-group-appointment-id="${group.appointment_id}">
                 <legend>
-                    就诊记录：${group.full_outpatient_id} (日期: ${group.appointment_date})
+                    就诊记录：${escHtml(group.full_outpatient_id)} (日期: ${escHtml(group.appointment_date)})
                     ${groupHasPayableItems ? `<label style="font-weight:normal; font-size:0.9em; margin-left:15px;"><input type="checkbox" class="select-all-in-group"> 全选此单待支付项</label>` : ''}
                 </legend>
                 <div class="table-responsive">

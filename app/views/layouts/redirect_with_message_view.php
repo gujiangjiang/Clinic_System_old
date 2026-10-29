@@ -24,9 +24,9 @@ $message_type = $message_type ?? 'info';
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    // 立即显示一个Toast通知，提供即时反馈
+    // 立即显示一个Toast通知，提供即时反馈（json_encode 保证 JS 字符串上下文安全）
     if (typeof showToast === 'function') {
-        showToast('<?php echo addslashes($redirect_message); ?>', '<?php echo addslashes($message_type); ?>');
+        showToast(<?php echo json_encode($redirect_message, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>, <?php echo json_encode($message_type, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>);
     }
 
     // 开始倒计时
@@ -40,7 +40,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (seconds <= 0) {
             clearInterval(interval);
-            window.location.href = '<?php echo $redirect_url; ?>';
+            window.location.href = <?php echo json_encode($redirect_url, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP); ?>;
         }
     }, 1000);
 });

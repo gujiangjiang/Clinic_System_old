@@ -260,7 +260,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     const ul = document.createElement('ul');
                     results.forEach(item => {
                         const li = document.createElement('li');
-                        li.innerHTML = `<span class="icd-code">${item.diagnosis_code}</span><span class="icd-name">${item.diagnosis_name}</span>`;
+                        li.innerHTML = `<span class="icd-code">${escHtml(item.diagnosis_code)}</span><span class="icd-name">${escHtml(item.diagnosis_name)}</span>`;
                         
                         // [MODIFIED] 点击选择后，将 icdCodeHasBeenSelected 设为 true，以“锁定”搜索
                         li.addEventListener('click', () => {

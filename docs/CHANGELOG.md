@@ -335,3 +335,5 @@
 50. 重构：1500+ 行的 Appointment.php 按职责拆分为加载器与六个子模块（Numbering/Registration/Billing/OrderedLabTest/OrderedImagingExam/OrderedDisposal），对外函数接口零变更
 51. 重构：1150+ 行的 DoctorController 转为「类 + 5 个 Traits」结构（_doctor_dashboard/consultation/ordering/order_delete/icd_trait），router/action_handler/index 分发同步切换，对外 URL、表单与行为零变更；顺带清理咨询页遗留的死全局变量引用
 52. 重构：检验/检查/药品分类三张表的重复 CRUD 统一沉淀为 DictionaryCategoryRepository，三个模型文件薄壳化（代码量 411→300 行），接口与行为保持不变
+53. 安全修复：Toast 消息改以 textContent 渲染、跳转消息页改 json_encode，消除消息注入 DOM 的 XSS 面
+54. 新增全局 JS 工具 format_utils.js（escHtml/formatLocalDateTime/todayLocalISO）并由 footer 统一引入；缴费、挂号管理、挂号、就诊页的全部 innerHTML 注入点接入 escHtml 转义，日期格式化收敛为公共实现

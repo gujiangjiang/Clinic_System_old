@@ -165,7 +165,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const confirmationHtml = `
             <fieldset class="form-fieldset payment-confirmation-section">
                 <legend>挂号费缴费确认</legend>
-                <p>患者 <strong>${apptData.patient_name}</strong> (患者ID: <strong>${apptData.patient_uid}</strong>) (门诊号: <strong>${apptData.outpatient_id}</strong>) ${sequenceText} 已提交挂号，状态：等待缴费。</p>
+                <p>患者 <strong>${escHtml(apptData.patient_name)}</strong> (患者ID: <strong>${escHtml(apptData.patient_uid)}</strong>) (门诊号: <strong>${escHtml(apptData.outpatient_id)}</strong>) ${sequenceText} 已提交挂号，状态：等待缴费。</p>
                 <p><strong>应缴挂号费: ${fee} 元</strong></p>
                 <form action="${APP_BASE_URL}index.php?page=reception_ajax_confirm_payment_action" method="POST" class="form-inline">
                     <input type="hidden" name="appointment_id_for_payment" value="${apptData.appointment_id}">

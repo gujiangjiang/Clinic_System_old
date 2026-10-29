@@ -58,11 +58,15 @@ function showToast(message, type = 'info', duration = 5000) {
                 <span class="toast-timestamp">刚刚</span>
                 <button class="toast-close" type="button" aria-label="关闭">&times;</button>
             </div>
-            <div class="toast-body">
-                ${message}
-            </div>
+            <div class="toast-body"></div>
         </div>
     `;
+
+    // 以 textContent 填充消息正文，避免服务端消息中的 HTML 被注入执行（XSS）
+    const toastBody = toast.querySelector('.toast-body');
+    if (toastBody) {
+        toastBody.textContent = message;
+    }
 
     container.appendChild(toast);
 
