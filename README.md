@@ -67,14 +67,14 @@ Clinic_System/
 │   ├── setup_admin.php         # 首次管理员设置向导
 │   ├── update_theme.php        # 主题偏好更新接口（AJAX）
 │   ├── print_handler.php       # 统一打印入口（挂号凭条 / 病历 / 处方）
-│   ├── assets/                 # CSS / JS / 第三方库（chart.js）
+│   ├── assets/                 # CSS / JS（含公共 format_utils.js / csrf.js） / 第三方库（chart.js）
 │   └── storage/uploads/        # 运行时上传（医院 LOGO 等，不入库）
 ├── app/
 │   ├── core/                   # router.php（页面路由）、action_handler.php（动作分发）
-│   ├── controllers/            # 控制器（按角色拆分；挂号收费用 Traits 拆分）
+│   ├── controllers/            # 控制器（按角色拆分；挂号收费与医生工作站为「类 + Traits」，partials/ 下放 Traits）
 │   ├── database/               # migration_runner.php + migrations/（迁移文件）
-│   ├── helpers/                # 认证 / CSRF / 数据库 / 时间 / 状态 / 校验 / 消息等辅助函数
-│   ├── models/                 # 数据模型（Patient / Appointment / MedicalRecord ...）
+│   ├── helpers/                # 认证 / CSRF / 权限 / 数据库 / 时间 / 状态 / 校验 / 消息等辅助函数
+│   ├── models/                 # 数据模型（Appointment 为加载器，子模块在 Appointment/；分类字典走 DictionaryCategoryRepository）
 │   └── views/                  # 视图：layouts / admin / doctor / receptionist / ... / print_templates
 ├── config/
 │   ├── app.php                 # 全局配置（应用名、角色定义、APP_BASE_URL 推导）
@@ -275,7 +275,19 @@ server {
 
 接口数据格式遵循标准化 JSON，并提供清晰文档。
 
-## 12. 开发与协作
+## 12. 架构与质量基线（2026-10 重构后）
+
+- **控制器**：`ReceptionController` 与 `DoctorController` 采用「类 + Traits」结构（`app/controllers/partials/_*_trait.php`），
+  路由与动作分发按类方法调用；其余控制器保持过程式全局函数风格
+- **模型**：`Appointment.php` 为加载器，职责拆分为 `app/models/Appointment/` 下 6 个子模块（Numbering / Registration / Billing / OrderedLabTest / OrderedImagingExam / OrderedDisposal）；
+  检验/检查/药品分类表统一沉淀为 `DictionaryCategoryRepository`
+- **安全基线**：全局 CSRF（动作请求强制 POST + 令牌）、前端 `escHtml()` 转义约定、上传 MIME/SVG 清洗、
+  医生动作与打印的对象级授权（`permission_helper.php`）、退费/收费幂等（条件更新 + rowCount 判定）、药品库存原子扣减
+- **时间基线**：UTC 存储 + 站点时区展示；按本地日期筛选时间戳列统一走 `get_utc_range_for_local_date()`
+- **测试基线**：`bash tools/lint/smoke.sh`（可重复冒烟：安装/登录/CSRF/CRUD/挂号收费/打印权限/医生工作台）、
+  `tools/lint/php-lint.php`、`tools/lint/js-lint.sh`
+
+## 13. 开发与协作
 
 - 开发流程、提交规范、测试环境详见 [AGENTS.md](./AGENTS.md)
 - 版本变更记录见 [docs/CHANGELOG.md](./docs/CHANGELOG.md)
