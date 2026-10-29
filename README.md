@@ -164,6 +164,32 @@ server {
 - `data/`、`tools/` 不应暴露到公网可访问路径
 - 如部署在子目录，`config/app.php` 中的 `APP_BASE_URL` 会按请求自动推导；反向代理等特殊场景可硬编码覆盖
 
+## 5.3 配置体系（独立配置库 config.db）
+
+底层运行配置与源代码分离：`config/database.php` 是**固化的默认值文件**，实际运行配置统一存放在
+本机独立的 SQLite 配置库 **`data/config.db`**（与主数据库类型无关，删除它仅恢复默认配置、不影响业务数据）：
+
+| 配置项 | 说明 | 默认值来源 |
+| --- | --- | --- |
+| `db_driver` | 主数据库驱动（`sqlite` / `mysql`） | `config/database.php` |
+| `db_mysql_host/port/dbname/user/password/charset` | MySQL 连接凭据 | 同上 |
+| `app_key` | 应用密钥（对接外部系统凭据加密等，64 位十六进制） | `init` 时自动生成 |
+
+```bash
+# 初始化/补全配置库（含生成 app_key；首次使用 MySQL 前建议先执行）
+~/.local/bin/frankenphp php-cli tools/config_cli.php init
+# 列出配置（敏感项打码）
+~/.local/bin/frankenphp php-cli tools/config_cli.php list
+# 切换主数据库为 MySQL 并设置凭据
+~/.local/bin/frankenphp php-cli tools/config_cli.php set db_driver mysql
+~/.local/bin/frankenphp php-cli tools/config_cli.php set db_mysql_host 127.0.0.1
+~/.local/bin/frankenphp php-cli tools/config_cli.php set db_mysql_user root
+~/.local/bin/frankenphp php-cli tools/config_cli.php set db_mysql_password 'your-password'
+```
+
+- 读取优先级：`config.db` 中的键 > `database.php` 默认值；配置库损坏时自动备份为 `config.db.corrupt.<时间戳>` 并降级为默认配置
+- `data/config.db` 已被 `.gitignore` 忽略，**禁止提交**（含凭据与密钥）
+
 ## 6. 数据库
 
 ### 6.1 双驱动与迁移

@@ -76,6 +76,9 @@ curl -s -b $CK -X POST -H "X-CSRF-Token: $TOKEN" "http://127.0.0.1:8001/index.ph
 - 药品库存：开方时扣减、删除/退费待缴费处方时恢复，必须成对处理，防止库存漂移
 - 状态与选项映射统一维护（`app/helpers/status_helper.php`、`config/options_data.php`），前后端共用，禁止散落硬编码中文状态
 - 新增迁移文件放 `app/database/migrations/`（`NNN_描述.php`），禁止修改已执行的历史迁移
+- **底层配置一律走独立配置库（ConfigStore）**：`config/database.php` 是固化的默认值文件，
+  运行期配置（驱动/凭据/密钥）存放在 `data/config.db`（永远为 SQLite、已 gitignore），
+  读写用 `app_config()` / `ConfigStore`，修改用 `tools/config_cli.php`；禁止为改运行配置而修改 `database.php`
 
 ## 安全约定（必须遵守）
 
