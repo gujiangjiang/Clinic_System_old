@@ -339,3 +339,4 @@
 54. 新增全局 JS 工具 format_utils.js（escHtml/formatLocalDateTime/todayLocalISO）并由 footer 统一引入；缴费、挂号管理、挂号、就诊页的全部 innerHTML 注入点接入 escHtml 转义，日期格式化收敛为公共实现
 55. 清理 4 个无任何引用的遗留 partial（旧版缴费查找/缴费确认/账单摘要/账单分组视图，功能均由 JS 动态渲染替代）与空控制器 DepartmentController，并移除对应 require
 56. CSS 修复批次：修复 3 处缺运算符的无效 calc() 与未定义变量（--border-color-strong、--text-color-button-outline-info），消除 .billing-container 自冲突与缴费页硬编码消息色（修复暗色模式），移除自定义属性上无效的 !important，清理全部确认无引用的死样式（qr-code-area/user-info/dashboard-stats/success-message/text-center/entity-card-content），print.css 更新为 print-color-adjust
+57. 前端健壮性：缴费/退费/挂号操作补 response.ok 校验，收费与列表操作改为等待刷新完成后再恢复按钮文案（消除重复提交窗口），失败分支恢复按钮原始文案

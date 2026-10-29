@@ -175,19 +175,23 @@ document.addEventListener('DOMContentLoaded', function() {
         if (actionUrl && confirm(confirmMessage)) {
             target.disabled = true;
             target.textContent = '处理中...';
+            const originalText = target.classList.contains('cancel-appt-btn') ? '取消挂号' : '退费';
             try {
                 const response = await fetch(actionUrl, { method: 'POST', body: formData });
+                if (!response.ok) throw new Error(`服务器响应错误: ${response.status}`);
                 const result = await response.json();
                 showToast(result.message, result.success ? 'success' : 'error');
                 if (result.success) {
-                    fetchAppointments(); 
+                    await fetchAppointments();
                 } else {
-                    target.disabled = false; 
+                    target.disabled = false;
+                    target.textContent = originalText;
                 }
             } catch (error) {
                 console.error('操作失败:', error);
                 showToast('操作失败，请检查网络。', 'error');
                 target.disabled = false;
+                target.textContent = originalText;
             }
         }
     }

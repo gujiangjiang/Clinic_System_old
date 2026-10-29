@@ -258,6 +258,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             try {
                 const response = await fetch(`${APP_BASE_URL}index.php?page=reception_ajax_process_item_refund_action`, { method: 'POST', body: formData });
+                if (!response.ok) throw new Error(`服务器响应错误: ${response.status}`);
                 const result = await response.json();
                 showToast(result.message, result.success ? 'success' : 'error');
                 if (result.success) {
@@ -290,10 +291,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const formData = new FormData(billingForm);
         try {
             const response = await fetch(billingForm.action, { method: 'POST', body: formData });
+            if (!response.ok) throw new Error(`服务器响应错误: ${response.status}`);
             const result = await response.json();
             showToast(result.message, result.success ? 'success' : 'error');
             if (result.success) {
-                fetchBillingInfo(); 
+                // 等待列表刷新完成后再恢复按钮，避免旧表单在刷新期间被二次提交（重复收费）
+                await fetchBillingInfo();
             }
         } catch(error) {
             console.error('收费失败:', error);
