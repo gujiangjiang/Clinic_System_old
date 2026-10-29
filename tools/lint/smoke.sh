@@ -57,6 +57,11 @@ if curl -s -o /dev/null --max-time 3 "$BASE/"; then pass "服务器存活 ($BASE
 info "1. 首次安装流程"
 if [ "$1" = "--reset" ] || [ ! -f "$DB" ]; then
     [ "$1" = "--reset" ] && rm -f "$DB"
+    # 1a. CSRF 负向（必须在正式安装前测试）：未安装状态下无令牌 POST 应被拒绝且不产生安装状态
+    curl -s -o /dev/null -c "$TMP/x.ck" -X POST -d "new_password=hackme1&confirm_password=hackme1" "$BASE/setup_admin.php"
+    SETUP_FLAG="$(sqlrun "SELECT initial_setup_complete FROM settings;")"
+    [ "$SETUP_FLAG" = "0" ] && pass "安装 POST 无令牌被拒绝（未写库）" || fail "安装 POST 无令牌未被拒绝（initial_setup_complete=$SETUP_FLAG）"
+    # 1b. 正式安装
     TOKEN="$(curl -s -c "$CK_ADMIN" "$BASE/setup_admin.php" | get_token)"
     if [ -n "$TOKEN" ]; then
         LOC="$(redirect_of -b "$CK_ADMIN" -c "$CK_ADMIN" -X POST \
@@ -66,9 +71,6 @@ if [ "$1" = "--reset" ] || [ ! -f "$DB" ]; then
     else
         fail "无法获取安装页 CSRF 令牌"
     fi
-    # CSRF 拒绝：无令牌提交应失败
-    LOC="$(redirect_of -c "$TMP/x.ck" -X POST -d "new_password=x" "$BASE/setup_admin.php")"
-    if [ -z "$LOC" ]; then pass "安装 POST 无令牌被拒绝（留在原页）"; else fail "安装 POST 无令牌未被拒绝"; fi
 else
     pass "使用现有数据库（跳过安装流程，--reset 可重置）"
 fi

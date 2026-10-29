@@ -357,3 +357,4 @@
 2. 新增配置库管理 CLI 工具 tools/config_cli.php（init 初始化/补全与密钥生成、list 敏感项打码、get/set 读写、reset-key 重置密钥），并对 db_driver 白名单与配置键格式做强校验
 3. README 新增「配置体系（独立配置库）」章节（含 CLI 用法与优先级说明），AGENTS.md 增加「底层配置一律走 ConfigStore」约定
 4. 新增 SQL 方言翻译器（app/database/sql_dialect.php）：迁移代码统一以 SQLite 方言单一书写，执行时经 migration_exec() 自动翻译为 MySQL（主键/类型/NULLABLE/REAL/时间列/UNIQUE 键长/字面量默认值/存储引擎），SQLite 触发器自动忽略并代之以 ON UPDATE 列属性；附列存在性检查助手 migration_column_exists()
+5. 修正冒烟脚本 --reset 路径的 CSRF 断言顺序：无令牌安装 POST 的负向测试移至正式安装之前（未安装态），避免「已安装重定向」被误判为未被拒绝
